@@ -52,3 +52,7 @@ ft_examples/wasm_add.wasm
 
 # keep the logtool demo input (glob above ignores *.log)
 !examples/logtool/sample.log
+
+*.obj
+*.pdb
+*.ilk
