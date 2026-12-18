@@ -1,0 +1,3 @@
+F shout(s)=C(Upr(s),"!")
+F countChars(s)=Z(s)
+F main(){ O(countChars("lib")) }

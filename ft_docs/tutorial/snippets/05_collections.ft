@@ -1,0 +1,15 @@
+R Item{name,qty:n}
+F main(){
+  xs=[5,1,9,3]
+  O(Srt(xs))
+  O(SrtK(xs,(x)=>0-x))
+  P(xs,7)
+  O(xs)
+  d={}
+  V w Sp("a b a c a"," "){ d[w]=G(d,w,0)+1 }
+  O(d)
+  O(Srt(K(d)))
+  it=Item{name:"pen",qty:3}
+  O(Fmt("{} x{}",it.name,it.qty))
+  O(Enum(["x","y"]))
+}

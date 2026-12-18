@@ -1,0 +1,68 @@
+// wordtool — word frequency top-N from text arg or file.
+// Usage:
+//   python -m ft run examples/wordtool/wordtool.ft "text here"
+//   python -m ft run examples/wordtool/wordtool.ft -f sample.txt
+//   python -m ft run examples/wordtool/wordtool.ft -n 5 "text here"
+F isWord(c){
+  n=Od(c)
+  T n>=97 & n<=122 { true } : { T n>=65 & n<=90 { true } : { T n>=48 & n<=57 { true } : { false } } }
+}
+F words(text){
+  out=[] cur=""
+  V c Sp(text,""){
+    T isWord(c) { cur=cur+c } : {
+      T Z(cur)>0 { P(out,Lwr(cur)) cur="" }
+    }
+  }
+  T Z(cur)>0 { P(out,Lwr(cur)) }
+  out
+}
+F freq(ws){
+  d={}
+  V w ws { d[w]=G(d,w,0)+1 }
+  d
+}
+F topN(d,n){
+  ks=Srt(K(d))
+  ks=SrtK(ks,(k)=>0-G(d,k))
+  out=[]
+  V k ks { T Z(out)<n { P(out,[k,G(d,k)]) } }
+  out
+}
+F parseArgs(args){
+  n=10 file=null rest=[]
+  i=0
+  ~ i<Z(args){
+    a=args[i]
+    T a=="-n" {
+      T i+1<Z(args) { i=i+1 n=Guard(Iv(args[i]),10) }
+    } : {
+      T a=="-f" {
+        T i+1<Z(args) { i=i+1 file=args[i] }
+      } : {
+        P(rest,a)
+      }
+    }
+    i=i+1
+  }
+  [n,file,J(rest," ")]
+}
+F main(){
+  n,file,text=parseArgs(Argv())
+  T file!=null {
+    s=Read(file)
+    T s==null { O("wordtool: cannot read "+file) Exit(1) }
+    text=s
+  }
+  T Z(Trim(text))==0 {
+    O("usage: wordtool [-n N] [-f FILE] [text ...]")
+    Exit(1)
+  }
+  ws=words(text)
+  d=freq(ws)
+  O("words:  "+Sv(Z(ws)))
+  O("unique: "+Sv(Z(K(d))))
+  V pair topN(d,n) {
+    O("  "+Pad(Sv(pair[1]),4)+" "+pair[0])
+  }
+}

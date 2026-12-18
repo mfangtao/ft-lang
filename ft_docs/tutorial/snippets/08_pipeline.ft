@@ -1,0 +1,9 @@
+// test: lesson 8 — asserts + tooling pipeline
+F double(x)=x*2
+F main(){
+  Assert(double(21)==42,"double works")
+  Assert(Z("abc")==3,"len works")
+  r=Ok(double(2))
+  T IsErr(r){ O(r.e) }:{ O(Unwrap(r)) }
+  O("pipeline checks passed")
+}

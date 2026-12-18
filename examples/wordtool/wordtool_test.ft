@@ -1,0 +1,24 @@
+// wordtool tests — run: python -m ft test examples/wordtool
+I "wordtool.ft"
+F main(){
+  ws=words("The quick, brown FOX! the lazy-dog.")
+  Assert(Z(ws)==7,"word count")
+  Assert(ws[0]=="the","lowercased")
+  d=freq(["a","b","a"])
+  Assert(G(d,"a")==2,"freq a")
+  Assert(G(d,"b")==1,"freq b")
+  t=topN(d,2)
+  Assert(Z(t)==2,"topN size")
+  Assert(t[0][0]=="a","topN first key")
+  Assert(t[0][1]==2,"topN first count")
+  n,file,text=parseArgs(["-n","5","hello","world"])
+  Assert(n==5,"parse -n")
+  Assert(file==null,"parse no file")
+  Assert(text=="hello world","parse text")
+  n2,file2,text2=parseArgs(["-f","sample.txt"])
+  Assert(file2=="sample.txt","parse -f")
+  Assert(text2=="","parse empty text")
+  n3,file3,text3=parseArgs([])
+  Assert(n3==10,"default n")
+  O("wordtool tests passed")
+}

@@ -1,0 +1,11 @@
+F main(){
+  p="_tut_tmp.json"
+  data={"lang":"ft","tags":["tiny","fast"],"n":2}
+  O(Write(p,JsonS(data)))
+  s=Read(p)
+  d=JsonP(s)
+  O(d.lang)
+  O(d.tags[0])
+  O(H(d,"n"))
+  O(Exist(p))
+}

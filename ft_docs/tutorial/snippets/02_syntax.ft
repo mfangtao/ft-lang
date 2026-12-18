@@ -1,0 +1,15 @@
+F add(a,b)=a+b
+F grade(score){
+  T score>=90{ "A" }:{ T score>=60{ "B" }:{ "C" } }
+}
+R Pt{x,y}
+F main(){
+  O(add(2,3))
+  O(grade(95))
+  p=Pt{x:3,y:4}
+  O(p.x+p.y)
+  O([1,2,3])
+  O({"a":1})
+  f=(x)=>x*2
+  O(f(21))
+}

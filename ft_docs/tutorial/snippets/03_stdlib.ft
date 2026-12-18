@@ -1,0 +1,12 @@
+F main(){
+  s="  hello ft world  "
+  O(Trim(s))
+  O(Upr("ft"))
+  O(Sp("a,b,c",","))
+  O(J(["a","b"],"|"))
+  O(Fmt("{} + {} = {}",2,3,5))
+  O(Srt([3,1,2]))
+  O(Mp([1,2,3],(x)=>x*10))
+  O(Z("héllo"))
+  O(Sl("abcdef",1,3))
+}

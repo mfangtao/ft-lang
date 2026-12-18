@@ -1,0 +1,5 @@
+I "07_textlib.ft"
+F main(){
+  O(shout("hello"))
+  O(countChars("hello"))
+}

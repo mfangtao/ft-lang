@@ -1,0 +1,5 @@
+F main(){
+  O("Hello, FT!")
+  name=Z(Argv())>0?Argv()[0]:"world"
+  O(C("hi, ",name))
+}
