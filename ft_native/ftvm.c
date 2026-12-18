@@ -1,0 +1,2149 @@
+/* FT native bytecode VM — stack interpreter matching ft/vm.py semantics. */
+#include "ftvm.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <setjmp.h>
+#include <stdarg.h>
+
+#define STACK_MAX   8192
+#define MAX_DEPTH   256
+#define ARENA_CHUNK 65536
+
+/* ---- globals ---- */
+static Value g_stack[STACK_MAX];
+static int   g_sp;
+static int   g_depth;
+static const ModuleDef *g_mod;
+static Frame *g_globals;
+static char **g_argv;
+static int    g_argc;
+
+/* error longjmp target (Guard) */
+typedef struct {
+    jmp_buf  env;
+    int      active;
+    int      saved_sp;
+    int      saved_depth;
+} GuardCtx;
+
+static GuardCtx *g_guard;
+static char g_errmsg[512];
+static int  g_err_line, g_err_col;
+
+/* ---- forward ---- */
+static Value exec_proto(const Proto *p, Frame *frame);
+static Value call_value(Value fn, Value *args, int32_t argc);
+static void  ft_error(const char *fmt, ...);
+static int   ft_truthy(Value v);
+static int   ft_eq(Value a, Value b);
+static char *ft_to_str(Value x, int64_t *out_len); /* malloc'd */
+static Value make_str(const char *s, int64_t n);
+static Value make_str_cstr(const char *s);
+static Value make_list(int64_t n);
+static Value make_map(void);
+static Value make_null(void);
+static Value make_bool(int b);
+static Value make_int(int64_t i);
+static Value make_flt(double d);
+
+/* ---- small helpers ---- */
+static Value make_null(void) { Value v; v.t = VT_NUL; v.u.i = 0; v.pad = 0; return v; }
+static Value make_bool(int b) { Value v; v.t = VT_BOL; v.u.b = b ? 1 : 0; v.pad = 0; return v; }
+static Value make_int(int64_t i) { Value v; v.t = VT_INT; v.u.i = i; v.pad = 0; return v; }
+static Value make_flt(double d) { Value v; v.t = VT_FLT; v.u.d = d; v.pad = 0; return v; }
+
+static void *xmalloc(size_t n) {
+    void *p = malloc(n ? n : 1);
+    if (!p) { fprintf(stderr, "ft: out of memory\n"); exit(2); }
+    return p;
+}
+
+static void *xrealloc(void *p, size_t n) {
+    void *q = realloc(p, n ? n : 1);
+    if (!q) { fprintf(stderr, "ft: out of memory\n"); exit(2); }
+    return q;
+}
+
+static Value make_str(const char *s, int64_t n) {
+    Value v;
+    FtStr *st = (FtStr *)xmalloc(sizeof(FtStr));
+    st->n = n;
+    st->b = (char *)xmalloc((size_t)n + 1);
+    if (n && s) memcpy(st->b, s, (size_t)n);
+    st->b[n] = 0;
+    v.t = VT_STR; v.u.s = st; v.pad = 0;
+    return v;
+}
+
+static Value make_str_cstr(const char *s) {
+    return make_str(s, s ? (int64_t)strlen(s) : 0);
+}
+
+static Value make_list(int64_t n) {
+    Value v;
+    FtLst *l = (FtLst *)xmalloc(sizeof(FtLst));
+    l->n = 0;
+    l->cap = n > 4 ? n : 4;
+    l->it = (Value *)xmalloc(sizeof(Value) * (size_t)l->cap);
+    v.t = VT_LST; v.u.l = l; v.pad = 0;
+    return v;
+}
+
+static void list_push(FtLst *l, Value x) {
+    if (l->n >= l->cap) {
+        l->cap = l->cap ? l->cap * 2 : 4;
+        l->it = (Value *)xrealloc(l->it, sizeof(Value) * (size_t)l->cap);
+    }
+    l->it[l->n++] = x;
+}
+
+static Value make_map(void) {
+    Value v;
+    FtMap *m = (FtMap *)xmalloc(sizeof(FtMap));
+    m->n = 0; m->cap = 4;
+    m->ks = (Value *)xmalloc(sizeof(Value) * 4);
+    m->vs = (Value *)xmalloc(sizeof(Value) * 4);
+    v.t = VT_MAP; v.u.m = m; v.pad = 0;
+    return v;
+}
+
+static void map_grow(FtMap *m) {
+    if (m->n >= m->cap) {
+        m->cap = m->cap ? m->cap * 2 : 4;
+        m->ks = (Value *)xrealloc(m->ks, sizeof(Value) * (size_t)m->cap);
+        m->vs = (Value *)xrealloc(m->vs, sizeof(Value) * (size_t)m->cap);
+    }
+}
+
+/* find key by ft_eq; return index or -1 */
+static int64_t map_find(FtMap *m, Value k) {
+    for (int64_t i = 0; i < m->n; i++) {
+        if (ft_eq(m->ks[i], k)) return i;
+    }
+    return -1;
+}
+
+static void map_set(FtMap *m, Value k, Value v) {
+    int64_t i = map_find(m, k);
+    if (i >= 0) { m->vs[i] = v; return; }
+    map_grow(m);
+    m->ks[m->n] = k;
+    m->vs[m->n] = v;
+    m->n++;
+}
+
+/* ---- frames ---- */
+typedef struct Bind {
+    const char *name;
+    Value       v;
+    struct Bind *next;
+} Bind;
+
+struct Frame {
+    Bind  *binds;
+    Frame *parent;
+};
+
+static Frame *frame_new(Frame *parent) {
+    Frame *f = (Frame *)xmalloc(sizeof(Frame));
+    f->binds = NULL;
+    f->parent = parent;
+    return f;
+}
+
+static Bind *frame_find_local(Frame *f, const char *name) {
+    for (Bind *b = f->binds; b; b = b->next) {
+        if (b->name == name || strcmp(b->name, name) == 0) return b;
+    }
+    return NULL;
+}
+
+static void frame_define(Frame *f, const char *name, Value v) {
+    Bind *b = frame_find_local(f, name);
+    if (b) { b->v = v; return; }
+    b = (Bind *)xmalloc(sizeof(Bind));
+    b->name = name;
+    b->v = v;
+    b->next = f->binds;
+    f->binds = b;
+}
+
+static int frame_get(Frame *f, const char *name, Value *out) {
+    for (; f; f = f->parent) {
+        Bind *b = frame_find_local(f, name);
+        if (b) { *out = b->v; return 1; }
+    }
+    return 0;
+}
+
+/* ---- builtins registry ---- */
+typedef Value (*BifFn)(Value *args, int32_t argc);
+
+static Value bif_O(Value *a, int32_t n);
+static Value bif_Z(Value *a, int32_t n);
+static Value bif_P(Value *a, int32_t n);
+static Value bif_G(Value *a, int32_t n);
+static Value bif_S(Value *a, int32_t n);
+static Value bif_C(Value *a, int32_t n);
+static Value bif_Rg(Value *a, int32_t n);
+static Value bif_Sp(Value *a, int32_t n);
+static Value bif_J(Value *a, int32_t n);
+static Value bif_K(Value *a, int32_t n);
+static Value bif_Vls(Value *a, int32_t n);
+static Value bif_H(Value *a, int32_t n);
+static Value bif_D(Value *a, int32_t n);
+static Value bif_Y(Value *a, int32_t n);
+static Value bif_Iv(Value *a, int32_t n);
+static Value bif_Fv(Value *a, int32_t n);
+static Value bif_Sv(Value *a, int32_t n);
+static Value bif_Bv(Value *a, int32_t n);
+static Value bif_Sm(Value *a, int32_t n);
+static Value bif_Mn(Value *a, int32_t n);
+static Value bif_Mx(Value *a, int32_t n);
+static Value bif_Ab(Value *a, int32_t n);
+static Value bif_Rv(Value *a, int32_t n);
+static Value bif_Cn(Value *a, int32_t n);
+static Value bif_Fd(Value *a, int32_t n);
+static Value bif_Sl(Value *a, int32_t n);
+static Value bif_Od(Value *a, int32_t n);
+static Value bif_Ch(Value *a, int32_t n);
+static Value bif_Srt(Value *a, int32_t n);
+static Value bif_Uniq(Value *a, int32_t n);
+static Value bif_Flatten(Value *a, int32_t n);
+static Value bif_Enum(Value *a, int32_t n);
+static Value bif_Zip(Value *a, int32_t n);
+static Value bif_Starts(Value *a, int32_t n);
+static Value bif_Ends(Value *a, int32_t n);
+static Value bif_Trim(Value *a, int32_t n);
+static Value bif_Upr(Value *a, int32_t n);
+static Value bif_Lwr(Value *a, int32_t n);
+static Value bif_Rep(Value *a, int32_t n);
+static Value bif_Fmt(Value *a, int32_t n);
+static Value bif_Guard(Value *a, int32_t n);
+static Value bif_Or(Value *a, int32_t n);
+static Value bif_Exit(Value *a, int32_t n);
+static Value bif_Assert(Value *a, int32_t n);
+static Value bif_Floor(Value *a, int32_t n);
+static Value bif_Ceil(Value *a, int32_t n);
+static Value bif_Round(Value *a, int32_t n);
+static Value bif_Pow(Value *a, int32_t n);
+static Value bif_Sqrt(Value *a, int32_t n);
+static Value bif_Lines(Value *a, int32_t n);
+static Value bif_Pad(Value *a, int32_t n);
+static Value bif_Argv(Value *a, int32_t n);
+static Value bif_Env(Value *a, int32_t n);
+static Value bif_Ok(Value *a, int32_t n);
+static Value bif_Err(Value *a, int32_t n);
+static Value bif_IsErr(Value *a, int32_t n);
+static Value bif_Unwrap(Value *a, int32_t n);
+static Value bif_Flt(Value *a, int32_t n);
+static Value bif_Mp(Value *a, int32_t n);
+static Value bif_Chunk(Value *a, int32_t n);
+static Value bif_Clamp(Value *a, int32_t n);
+
+enum {
+    BIF_O = 1, BIF_Z, BIF_P, BIF_G, BIF_S, BIF_C, BIF_Rg, BIF_Sp, BIF_J,
+    BIF_K, BIF_Vls, BIF_H, BIF_D, BIF_Y, BIF_Iv, BIF_Fv, BIF_Sv, BIF_Bv,
+    BIF_Sm, BIF_Mn, BIF_Mx, BIF_Ab, BIF_Rv, BIF_Cn, BIF_Fd, BIF_Sl,
+    BIF_Od, BIF_Ch, BIF_Srt, BIF_Uniq, BIF_Flatten, BIF_Enum, BIF_Zip,
+    BIF_Starts, BIF_Ends, BIF_Trim, BIF_Upr, BIF_Lwr, BIF_Rep,
+    BIF_Fmt, BIF_Guard, BIF_Or, BIF_Exit, BIF_Assert,
+    BIF_Floor, BIF_Ceil, BIF_Round, BIF_Pow, BIF_Sqrt,
+    BIF_Lines, BIF_Pad, BIF_Argv, BIF_Env,
+    BIF_Ok, BIF_Err, BIF_IsErr, BIF_Unwrap,
+    BIF_Flt, BIF_Mp, BIF_Chunk, BIF_Clamp
+};
+
+typedef struct { const char *name; int32_t id; BifFn fn; } BifDef;
+
+static const BifDef BIFS[] = {
+    {"O", BIF_O, bif_O}, {"print", BIF_O, bif_O},
+    {"Z", BIF_Z, bif_Z}, {"len", BIF_Z, bif_Z},
+    {"P", BIF_P, bif_P}, {"push", BIF_P, bif_P},
+    {"G", BIF_G, bif_G}, {"get", BIF_G, bif_G},
+    {"S", BIF_S, bif_S}, {"set", BIF_S, bif_S},
+    {"C", BIF_C, bif_C}, {"concat", BIF_C, bif_C},
+    {"Rg", BIF_Rg, bif_Rg}, {"range", BIF_Rg, bif_Rg},
+    {"Sp", BIF_Sp, bif_Sp}, {"split", BIF_Sp, bif_Sp},
+    {"J", BIF_J, bif_J}, {"join", BIF_J, bif_J},
+    {"K", BIF_K, bif_K}, {"keys", BIF_K, bif_K},
+    {"Vls", BIF_Vls, bif_Vls}, {"values", BIF_Vls, bif_Vls},
+    {"H", BIF_H, bif_H}, {"has", BIF_H, bif_H},
+    {"D", BIF_D, bif_D}, {"del", BIF_D, bif_D},
+    {"Y", BIF_Y, bif_Y}, {"type", BIF_Y, bif_Y},
+    {"Iv", BIF_Iv, bif_Iv}, {"int", BIF_Iv, bif_Iv},
+    {"Fv", BIF_Fv, bif_Fv}, {"float", BIF_Fv, bif_Fv},
+    {"Sv", BIF_Sv, bif_Sv}, {"str", BIF_Sv, bif_Sv},
+    {"Bv", BIF_Bv, bif_Bv}, {"bool", BIF_Bv, bif_Bv},
+    {"Sm", BIF_Sm, bif_Sm}, {"sum", BIF_Sm, bif_Sm},
+    {"Mn", BIF_Mn, bif_Mn}, {"min", BIF_Mn, bif_Mn},
+    {"Mx", BIF_Mx, bif_Mx}, {"max", BIF_Mx, bif_Mx},
+    {"Ab", BIF_Ab, bif_Ab}, {"abs", BIF_Ab, bif_Ab},
+    {"Rv", BIF_Rv, bif_Rv}, {"Rev", BIF_Rv, bif_Rv}, {"rev", BIF_Rv, bif_Rv},
+    {"Cn", BIF_Cn, bif_Cn}, {"contains", BIF_Cn, bif_Cn},
+    {"Fd", BIF_Fd, bif_Fd}, {"find", BIF_Fd, bif_Fd},
+    {"Sl", BIF_Sl, bif_Sl}, {"slice", BIF_Sl, bif_Sl},
+    {"Od", BIF_Od, bif_Od}, {"ord", BIF_Od, bif_Od},
+    {"Ch", BIF_Ch, bif_Ch}, {"chr", BIF_Ch, bif_Ch},
+    {"Srt", BIF_Srt, bif_Srt}, {"sort", BIF_Srt, bif_Srt},
+    {"Uniq", BIF_Uniq, bif_Uniq}, {"uniq", BIF_Uniq, bif_Uniq},
+    {"Flatten", BIF_Flatten, bif_Flatten}, {"flatten", BIF_Flatten, bif_Flatten},
+    {"Enum", BIF_Enum, bif_Enum}, {"enumerate", BIF_Enum, bif_Enum},
+    {"Zip", BIF_Zip, bif_Zip}, {"zip", BIF_Zip, bif_Zip},
+    {"Starts", BIF_Starts, bif_Starts}, {"starts", BIF_Starts, bif_Starts},
+    {"Ends", BIF_Ends, bif_Ends}, {"ends", BIF_Ends, bif_Ends},
+    {"Trim", BIF_Trim, bif_Trim}, {"trim", BIF_Trim, bif_Trim},
+    {"Upr", BIF_Upr, bif_Upr}, {"upper", BIF_Upr, bif_Upr},
+    {"Lwr", BIF_Lwr, bif_Lwr}, {"lower", BIF_Lwr, bif_Lwr},
+    {"Rep", BIF_Rep, bif_Rep}, {"replace", BIF_Rep, bif_Rep},
+    {"Fmt", BIF_Fmt, bif_Fmt},
+    {"Guard", BIF_Guard, bif_Guard},
+    {"Or", BIF_Or, bif_Or},
+    {"Exit", BIF_Exit, bif_Exit}, {"exit", BIF_Exit, bif_Exit},
+    {"Assert", BIF_Assert, bif_Assert}, {"assert", BIF_Assert, bif_Assert},
+    {"Floor", BIF_Floor, bif_Floor}, {"floor", BIF_Floor, bif_Floor},
+    {"Ceil", BIF_Ceil, bif_Ceil}, {"ceil", BIF_Ceil, bif_Ceil},
+    {"Round", BIF_Round, bif_Round}, {"round", BIF_Round, bif_Round},
+    {"Pow", BIF_Pow, bif_Pow}, {"pow", BIF_Pow, bif_Pow},
+    {"Sqrt", BIF_Sqrt, bif_Sqrt}, {"sqrt", BIF_Sqrt, bif_Sqrt},
+    {"Lines", BIF_Lines, bif_Lines},
+    {"Pad", BIF_Pad, bif_Pad},
+    {"Argv", BIF_Argv, bif_Argv}, {"argv", BIF_Argv, bif_Argv},
+    {"Env", BIF_Env, bif_Env}, {"env", BIF_Env, bif_Env},
+    {"Ok", BIF_Ok, bif_Ok},
+    {"Err", BIF_Err, bif_Err},
+    {"IsErr", BIF_IsErr, bif_IsErr},
+    {"Unwrap", BIF_Unwrap, bif_Unwrap},
+    {"Flt", BIF_Flt, bif_Flt}, {"filter", BIF_Flt, bif_Flt},
+    {"Mp", BIF_Mp, bif_Mp}, {"map", BIF_Mp, bif_Mp},
+    {"Chunk", BIF_Chunk, bif_Chunk}, {"chunk", BIF_Chunk, bif_Chunk},
+    {"Clamp", BIF_Clamp, bif_Clamp}, {"clamp", BIF_Clamp, bif_Clamp},
+    {NULL, 0, NULL}
+};
+
+static BifFn bif_fn(int32_t id) {
+    for (int i = 0; BIFS[i].name; i++)
+        if (BIFS[i].id == id) return BIFS[i].fn;
+    return NULL;
+}
+
+static int bif_lookup(const char *name, Value *out) {
+    for (int i = 0; BIFS[i].name; i++) {
+        if (strcmp(BIFS[i].name, name) == 0) {
+            out->t = VT_BIF;
+            out->u.bif = BIFS[i].id;
+            out->pad = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* ---- errors ---- */
+static void ft_error(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_errmsg, sizeof(g_errmsg), fmt, ap);
+    va_end(ap);
+    if (g_guard && g_guard->active) {
+        longjmp(g_guard->env, 1);
+    }
+    fprintf(stderr, "ft error: %s\n", g_errmsg);
+    exit(1);
+}
+
+/* ---- equality (ft_eq) ---- */
+static int ft_eq(Value a, Value b) {
+    /* bool is type-strict */
+    if (a.t == VT_BOL || b.t == VT_BOL)
+        return a.t == VT_BOL && b.t == VT_BOL && a.u.b == b.u.b;
+    if ((a.t == VT_INT || a.t == VT_FLT) && (b.t == VT_INT || b.t == VT_FLT)) {
+        double x = (a.t == VT_INT) ? (double)a.u.i : a.u.d;
+        double y = (b.t == VT_INT) ? (double)b.u.i : b.u.d;
+        return x == y;
+    }
+    if (a.t == VT_NUL || b.t == VT_NUL)
+        return a.t == VT_NUL && b.t == VT_NUL;
+    if (a.t == VT_STR || b.t == VT_STR) {
+        if (a.t != VT_STR || b.t != VT_STR) return 0;
+        return a.u.s->n == b.u.s->n && memcmp(a.u.s->b, b.u.s->b, (size_t)a.u.s->n) == 0;
+    }
+    if (a.t == VT_LST || b.t == VT_LST) {
+        if (a.t != VT_LST || b.t != VT_LST) return 0;
+        if (a.u.l->n != b.u.l->n) return 0;
+        for (int64_t i = 0; i < a.u.l->n; i++)
+            if (!ft_eq(a.u.l->it[i], b.u.l->it[i])) return 0;
+        return 1;
+    }
+    if (a.t == VT_MAP && b.t == VT_MAP) {
+        if (a.u.m->n != b.u.m->n) return 0;
+        for (int64_t i = 0; i < a.u.m->n; i++) {
+            int64_t j = map_find(b.u.m, a.u.m->ks[i]);
+            if (j < 0) return 0;
+            if (!ft_eq(a.u.m->vs[i], b.u.m->vs[j])) return 0;
+        }
+        return 1;
+    }
+    if (a.t == VT_REC || b.t == VT_REC) {
+        if (a.t != VT_REC || b.t != VT_REC) return 0;
+        if (strcmp(a.u.r->type_name, b.u.r->type_name) != 0) return 0;
+        if (a.u.r->n != b.u.r->n) return 0;
+        /* field-wise by name */
+        for (int64_t i = 0; i < a.u.r->n; i++) {
+            const char *fn = a.u.r->fn[i];
+            Value *av = &a.u.r->fv[i];
+            Value *bv = NULL;
+            for (int64_t j = 0; j < b.u.r->n; j++) {
+                if (strcmp(b.u.r->fn[j], fn) == 0) { bv = &b.u.r->fv[j]; break; }
+            }
+            if (!bv || !ft_eq(*av, *bv)) return 0;
+        }
+        return 1;
+    }
+    if (a.t == VT_FUN && b.t == VT_FUN)
+        return a.u.f == b.u.f;
+    return 0;
+}
+
+/* ---- truthiness ---- */
+static int ft_truthy(Value v) {
+    switch (v.t) {
+    case VT_NUL: return 0;
+    case VT_BOL: return v.u.b != 0;
+    case VT_INT: return v.u.i != 0;
+    case VT_FLT: return v.u.d != 0.0;
+    case VT_STR: return v.u.s->n != 0;
+    case VT_LST: return v.u.l->n != 0;
+    case VT_MAP: return v.u.m->n != 0;
+    default: return 1;
+    }
+}
+
+/* ---- to_str ---- */
+static int64_t utf8_len(const char *s, int64_t n) {
+    int64_t c = 0;
+    for (int64_t i = 0; i < n; i++)
+        if ((unsigned char)s[i] < 0x80 || ((unsigned char)s[i] & 0xC0) != 0x80)
+            c++;
+    return c;
+}
+
+static void sb_append(char **buf, int64_t *n, int64_t *cap, const char *s, int64_t sn) {
+    if (*n + sn + 1 > *cap) {
+        int64_t nc = (*cap) ? *cap : 32;
+        while (nc < *n + sn + 1) nc *= 2;
+        *buf = (char *)xrealloc(*buf, (size_t)nc);
+        *cap = nc;
+    }
+    memcpy(*buf + *n, s, (size_t)sn);
+    *n += sn;
+    (*buf)[*n] = 0;
+}
+
+static void sb_append_cstr(char **buf, int64_t *n, int64_t *cap, const char *s) {
+    sb_append(buf, n, cap, s, (int64_t)strlen(s));
+}
+
+static void sb_append_flt(char **buf, int64_t *n, int64_t *cap, double d) {
+    char tmp[64];
+    if (d == (double)(int64_t)d && d >= -9007199254740992.0 && d <= 9007199254740992.0) {
+        snprintf(tmp, sizeof(tmp), "%lld", (long long)(int64_t)d);
+    } else {
+        /* Python-like shortest reasonable representation */
+        snprintf(tmp, sizeof(tmp), "%.17g", d);
+        /* trim trailing zeros from decimal form when possible */
+        if (strchr(tmp, '.') && !strchr(tmp, 'e') && !strchr(tmp, 'E')) {
+            char *e = tmp + strlen(tmp) - 1;
+            while (e > tmp && *e == '0') *e-- = 0;
+            if (e > tmp && *e == '.') *e = 0;
+        }
+    }
+    sb_append_cstr(buf, n, cap, tmp);
+}
+
+static void to_str_rec(Value x, char **buf, int64_t *n, int64_t *cap);
+
+static void to_str_rec(Value x, char **buf, int64_t *n, int64_t *cap) {
+    char tmp[32];
+    switch (x.t) {
+    case VT_NUL:
+        sb_append_cstr(buf, n, cap, "null");
+        break;
+    case VT_BOL:
+        sb_append_cstr(buf, n, cap, x.u.b ? "true" : "false");
+        break;
+    case VT_INT:
+        snprintf(tmp, sizeof(tmp), "%lld", (long long)x.u.i);
+        sb_append_cstr(buf, n, cap, tmp);
+        break;
+    case VT_FLT:
+        sb_append_flt(buf, n, cap, x.u.d);
+        break;
+    case VT_STR:
+        sb_append(buf, n, cap, x.u.s->b, x.u.s->n);
+        break;
+    case VT_LST: {
+        sb_append_cstr(buf, n, cap, "[");
+        for (int64_t i = 0; i < x.u.l->n; i++) {
+            if (i) sb_append_cstr(buf, n, cap, ",");
+            to_str_rec(x.u.l->it[i], buf, n, cap);
+        }
+        sb_append_cstr(buf, n, cap, "]");
+        break;
+    }
+    case VT_MAP: {
+        sb_append_cstr(buf, n, cap, "{");
+        for (int64_t i = 0; i < x.u.m->n; i++) {
+            if (i) sb_append_cstr(buf, n, cap, ",");
+            to_str_rec(x.u.m->ks[i], buf, n, cap);
+            sb_append_cstr(buf, n, cap, ":");
+            to_str_rec(x.u.m->vs[i], buf, n, cap);
+        }
+        sb_append_cstr(buf, n, cap, "}");
+        break;
+    }
+    case VT_REC: {
+        sb_append_cstr(buf, n, cap, x.u.r->type_name);
+        sb_append_cstr(buf, n, cap, "{");
+        for (int64_t i = 0; i < x.u.r->n; i++) {
+            if (i) sb_append_cstr(buf, n, cap, ",");
+            sb_append_cstr(buf, n, cap, x.u.r->fn[i]);
+            sb_append_cstr(buf, n, cap, ":");
+            to_str_rec(x.u.r->fv[i], buf, n, cap);
+        }
+        sb_append_cstr(buf, n, cap, "}");
+        break;
+    }
+    case VT_FUN:
+        sb_append_cstr(buf, n, cap, "<fn>");
+        break;
+    case VT_BIF:
+        sb_append_cstr(buf, n, cap, "<builtin>");
+        break;
+    default:
+        sb_append_cstr(buf, n, cap, "?");
+    }
+}
+
+static char *ft_to_str(Value x, int64_t *out_len) {
+    char *buf = NULL;
+    int64_t n = 0, cap = 0;
+    to_str_rec(x, &buf, &n, &cap);
+    if (!buf) {
+        buf = (char *)xmalloc(1);
+        buf[0] = 0;
+        n = 0;
+    }
+    if (out_len) *out_len = n;
+    return buf;
+}
+
+/* ---- numeric helpers (Python semantics) ---- */
+static double as_num(Value v, const char *what) {
+    if (v.t == VT_INT) return (double)v.u.i;
+    if (v.t == VT_FLT) return v.u.d;
+    ft_error("not a number: %s", what);
+    return 0;
+}
+
+static int64_t as_int(Value v) {
+    if (v.t == VT_INT) return v.u.i;
+    if (v.t == VT_FLT) return (int64_t)v.u.d;
+    ft_error("not a number");
+    return 0;
+}
+
+/* Python floor-div for ints */
+static int64_t floordiv_i(int64_t a, int64_t b) {
+    if (b == 0) ft_error("div0");
+    /* C99 truncates toward zero; Python floors */
+    int64_t q = a / b;
+    if ((a % b != 0) && ((a < 0) != (b < 0))) q--;
+    return q;
+}
+
+/* Python modulo for ints (sign of divisor) */
+static int64_t mod_i(int64_t a, int64_t b) {
+    if (b == 0) ft_error("mod0");
+    int64_t r = a % b;
+    if (r != 0 && ((r < 0) != (b < 0))) r += b;
+    return r;
+}
+
+static double floordiv_d(double a, double b) {
+    if (b == 0.0) ft_error("div0");
+    return floor(a / b);
+}
+
+static double mod_d(double a, double b) {
+    if (b == 0.0) ft_error("mod0");
+    double r = fmod(a, b);
+    if (r != 0.0 && ((r < 0.0) != (b < 0.0))) r += b;
+    return r;
+}
+
+static int cmp_values(Value a, Value b, int *ok) {
+    *ok = 1;
+    /* numbers */
+    if ((a.t == VT_INT || a.t == VT_FLT || a.t == VT_BOL) &&
+        (b.t == VT_INT || b.t == VT_FLT || b.t == VT_BOL)) {
+        /* bools compare as 0/1 for ordering (Python) */
+        double x = (a.t == VT_INT) ? (double)a.u.i : (a.t == VT_FLT) ? a.u.d : (double)a.u.b;
+        double y = (b.t == VT_INT) ? (double)b.u.i : (b.t == VT_FLT) ? b.u.d : (double)b.u.b;
+        if (x < y) return -1;
+        if (x > y) return 1;
+        return 0;
+    }
+    if (a.t == VT_STR && b.t == VT_STR) {
+        int64_t n = a.u.s->n < b.u.s->n ? a.u.s->n : b.u.s->n;
+        int c = memcmp(a.u.s->b, b.u.s->b, (size_t)n);
+        if (c) return c < 0 ? -1 : 1;
+        if (a.u.s->n < b.u.s->n) return -1;
+        if (a.u.s->n > b.u.s->n) return 1;
+        return 0;
+    }
+    *ok = 0;
+    return 0;
+}
+
+/* ---- stack ---- */
+static void push(Value v) {
+    if (g_sp >= STACK_MAX) ft_error("stack overflow");
+    g_stack[g_sp++] = v;
+}
+
+static Value pop(void) {
+    if (g_sp <= 0) ft_error("stack underflow");
+    return g_stack[--g_sp];
+}
+
+static Value peek(void) {
+    if (g_sp <= 0) ft_error("stack underflow");
+    return g_stack[g_sp - 1];
+}
+
+/* ---- index / field ---- */
+static Value index_get(Value obj, Value ix) {
+    if (obj.t == VT_MAP) {
+        int64_t i = map_find(obj.u.m, ix);
+        if (i < 0) ft_error("index get: key not found");
+        return obj.u.m->vs[i];
+    }
+    if (obj.t == VT_LST) {
+        if (ix.t != VT_INT && ix.t != VT_FLT) ft_error("index get: not indexable");
+        int64_t i = as_int(ix);
+        if (i < 0) i += obj.u.l->n;
+        if (i < 0 || i >= obj.u.l->n) ft_error("index get: out of range");
+        return obj.u.l->it[i];
+    }
+    if (obj.t == VT_STR) {
+        if (ix.t != VT_INT && ix.t != VT_FLT) ft_error("index get: not indexable");
+        int64_t i = as_int(ix);
+        int64_t clen = utf8_len(obj.u.s->b, obj.u.s->n);
+        if (i < 0) i += clen;
+        if (i < 0 || i >= clen) ft_error("index get: out of range");
+        int64_t ci = 0;
+        for (int64_t p = 0; p < obj.u.s->n; ) {
+            unsigned char c0 = (unsigned char)obj.u.s->b[p];
+            int64_t adv = 1;
+            if (c0 < 0x80) adv = 1;
+            else if ((c0 & 0xE0) == 0xC0) adv = 2;
+            else if ((c0 & 0xF0) == 0xE0) adv = 3;
+            else if ((c0 & 0xF8) == 0xF0) adv = 4;
+            if (ci == i) return make_str(obj.u.s->b + p, adv);
+            p += adv;
+            ci++;
+        }
+        ft_error("index get: out of range");
+    }
+    ft_error("index get: not indexable");
+    return make_null();
+}
+
+static void index_set(Value obj, Value ix, Value val) {
+    if (obj.t == VT_MAP) {
+        map_set(obj.u.m, ix, val);
+        return;
+    }
+    if (obj.t == VT_LST) {
+        if (ix.t != VT_INT && ix.t != VT_FLT) ft_error("index set: not assignable");
+        int64_t i = as_int(ix);
+        if (i < 0) i += obj.u.l->n;
+        if (i < 0 || i >= obj.u.l->n) ft_error("index set: out of range");
+        obj.u.l->it[i] = val;
+        return;
+    }
+    ft_error("index set: not assignable");
+}
+
+static Value field_get(Value obj, const char *name) {
+    if (obj.t == VT_REC) {
+        for (int64_t i = 0; i < obj.u.r->n; i++) {
+            if (strcmp(obj.u.r->fn[i], name) == 0) return obj.u.r->fv[i];
+        }
+        ft_error("no field %s", name);
+    }
+    if (obj.t == VT_MAP) {
+        Value k = make_str_cstr(name);
+        int64_t i = map_find(obj.u.m, k);
+        return i < 0 ? make_null() : obj.u.m->vs[i];
+    }
+    ft_error("field on non-record");
+    return make_null();
+}
+
+/* ---- binop / unop ---- */
+static Value binop(int32_t code, Value a, Value b) {
+    /* fast path: both pure ints */
+    if (a.t == VT_INT && b.t == VT_INT) {
+        int64_t x = a.u.i, y = b.u.i;
+        switch (code) {
+        case B_ADD: return make_int(x + y);
+        case B_SUB: return make_int(x - y);
+        case B_MUL: return make_int(x * y);
+        case B_DIV: return make_int(floordiv_i(x, y));
+        case B_MOD: return make_int(mod_i(x, y));
+        case B_EQ:  return make_bool(x == y);
+        case B_NE:  return make_bool(x != y);
+        case B_LT:  return make_bool(x < y);
+        case B_GT:  return make_bool(x > y);
+        case B_LE:  return make_bool(x <= y);
+        case B_GE:  return make_bool(x >= y);
+        default: break;
+        }
+    }
+    switch (code) {
+    case B_ADD:
+        if (a.t == VT_STR || b.t == VT_STR) {
+            int64_t la, lb;
+            char *sa = ft_to_str(a, &la);
+            char *sb = ft_to_str(b, &lb);
+            Value r = make_str(NULL, la + lb);
+            memcpy(r.u.s->b, sa, (size_t)la);
+            memcpy(r.u.s->b + la, sb, (size_t)lb);
+            free(sa); free(sb);
+            return r;
+        }
+        if (a.t == VT_LST && b.t == VT_LST) {
+            Value r = make_list(a.u.l->n + b.u.l->n);
+            for (int64_t i = 0; i < a.u.l->n; i++) list_push(r.u.l, a.u.l->it[i]);
+            for (int64_t i = 0; i < b.u.l->n; i++) list_push(r.u.l, b.u.l->it[i]);
+            return r;
+        }
+        if (a.t == VT_INT && b.t == VT_INT) return make_int(a.u.i + b.u.i);
+        return make_flt(as_num(a, "+") + as_num(b, "+"));
+    case B_SUB:
+        if (a.t == VT_INT && b.t == VT_INT) return make_int(a.u.i - b.u.i);
+        return make_flt(as_num(a, "-") - as_num(b, "-"));
+    case B_MUL:
+        if (a.t == VT_INT && b.t == VT_INT) return make_int(a.u.i * b.u.i);
+        return make_flt(as_num(a, "*") * as_num(b, "*"));
+    case B_DIV: {
+        if (a.t == VT_INT && b.t == VT_INT) return make_int(floordiv_i(a.u.i, b.u.i));
+        /* bools and mixed: true division (bools rejected by as_num) */
+        if (a.t == VT_BOL || b.t == VT_BOL) ft_error("not a number");
+        double y = as_num(b, "/");
+        if (y == 0.0) ft_error("div0");
+        return make_flt(as_num(a, "/") / y);
+    }
+    case B_MOD: {
+        if (a.t == VT_INT && b.t == VT_INT) return make_int(mod_i(a.u.i, b.u.i));
+        if (a.t == VT_BOL || b.t == VT_BOL) ft_error("not a number");
+        if (a.t == VT_INT && b.t == VT_INT) return make_int(mod_i(a.u.i, b.u.i));
+        if ((a.t == VT_INT || a.t == VT_FLT) && (b.t == VT_INT || b.t == VT_FLT)) {
+            double x = (a.t == VT_INT) ? (double)a.u.i : a.u.d;
+            double y = (b.t == VT_INT) ? (double)b.u.i : b.u.d;
+            return make_flt(mod_d(x, y));
+        }
+        ft_error("not a number");
+        break;
+    }
+    case B_EQ: return make_bool(ft_eq(a, b));
+    case B_NE: return make_bool(!ft_eq(a, b));
+    case B_LT: case B_GT: case B_LE: case B_GE: {
+        int ok = 0;
+        int c = cmp_values(a, b, &ok);
+        if (!ok) ft_error("cannot compare");
+        if (code == B_LT) return make_bool(c < 0);
+        if (code == B_GT) return make_bool(c > 0);
+        if (code == B_LE) return make_bool(c <= 0);
+        return make_bool(c >= 0);
+    }
+    case B_AND: return make_bool(ft_truthy(a) && ft_truthy(b));
+    case B_OR:  return make_bool(ft_truthy(a) || ft_truthy(b));
+    case B_IN: {
+        if (b.t == VT_STR) {
+            int64_t la;
+            char *sa = ft_to_str(a, &la);
+            int found = 0;
+            if (la <= b.u.s->n) {
+                for (int64_t i = 0; i + la <= b.u.s->n; i++) {
+                    if (memcmp(b.u.s->b + i, sa, (size_t)la) == 0) { found = 1; break; }
+                }
+            }
+            free(sa);
+            return make_bool(found);
+        }
+        if (b.t == VT_LST) {
+            for (int64_t i = 0; i < b.u.l->n; i++)
+                if (ft_eq(a, b.u.l->it[i])) return make_bool(1);
+            return make_bool(0);
+        }
+        if (b.t == VT_MAP) {
+            for (int64_t i = 0; i < b.u.m->n; i++)
+                if (ft_eq(a, b.u.m->ks[i])) return make_bool(1);
+            return make_bool(0);
+        }
+        ft_error("in: right operand not a list/string/map");
+        break;
+    }
+    default:
+        ft_error("bad op");
+    }
+    return make_null();
+}
+
+static Value unop(int32_t code, Value a) {
+    if (code == U_NEG) {
+        if (a.t == VT_INT) return make_int(-a.u.i);
+        return make_flt(-as_num(a, "-"));
+    }
+    if (code == U_NOT) return make_bool(!ft_truthy(a));
+    ft_error("bad unop");
+    return make_null();
+}
+
+/* ---- calls ---- */
+static Value call_value(Value fn, Value *args, int32_t argc) {
+    if (fn.t == VT_FUN) {
+        const Proto *p = &g_mod->protos[fn.u.f->proto_idx];
+        if (argc != p->nparams)
+            ft_error("%s expects %d args, got %d", p->name, (int)p->nparams, (int)argc);
+        if (g_depth >= MAX_DEPTH)
+            ft_error("recursion limit: %d", MAX_DEPTH);
+        Frame *parent = fn.u.f->closure ? fn.u.f->closure : g_globals;
+        Frame *nf = frame_new(parent);
+        for (int32_t i = 0; i < argc; i++)
+            frame_define(nf, p->params[i], args[i]);
+        g_depth++;
+        Value r = exec_proto(p, nf);
+        g_depth--;
+        return r;
+    }
+    if (fn.t == VT_BIF) {
+        BifFn f = bif_fn(fn.u.bif);
+        if (!f) ft_error("bad builtin");
+        return f(args, argc);
+    }
+    ft_error("not callable");
+    return make_null();
+}
+
+/* ---- iterator state (per-call, stack of iterators) ---- */
+typedef struct {
+    Value  *items;   /* materialized sequence */
+    int64_t n, i;
+} Iter;
+
+#define ITER_MAX 64
+static Iter g_iters[ITER_MAX];
+static int  g_iter_sp;
+
+static void iter_new(Value it) {
+    if (g_iter_sp >= ITER_MAX) ft_error("too many nested iterators");
+    Iter *I = &g_iters[g_iter_sp];
+    if (it.t == VT_LST) {
+        I->n = it.u.l->n;
+        I->items = (Value *)xmalloc(sizeof(Value) * (size_t)(I->n ? I->n : 1));
+        for (int64_t i = 0; i < I->n; i++) I->items[i] = it.u.l->it[i];
+    } else if (it.t == VT_MAP) {
+        I->n = it.u.m->n;
+        I->items = (Value *)xmalloc(sizeof(Value) * (size_t)(I->n ? I->n : 1));
+        for (int64_t i = 0; i < I->n; i++) {
+            Value pair = make_list(2);
+            list_push(pair.u.l, it.u.m->ks[i]);
+            list_push(pair.u.l, it.u.m->vs[i]);
+            I->items[i] = pair;
+        }
+    } else if (it.t == VT_STR) {
+        /* iterate characters (UTF-8 code points) */
+        int64_t nch = utf8_len(it.u.s->b, it.u.s->n);
+        I->n = nch;
+        I->items = (Value *)xmalloc(sizeof(Value) * (size_t)(nch ? nch : 1));
+        int64_t ci = 0;
+        for (int64_t p = 0; p < it.u.s->n; ) {
+            unsigned char c0 = (unsigned char)it.u.s->b[p];
+            int64_t adv = 1;
+            if (c0 < 0x80) adv = 1;
+            else if ((c0 & 0xE0) == 0xC0) adv = 2;
+            else if ((c0 & 0xF0) == 0xE0) adv = 3;
+            else if ((c0 & 0xF8) == 0xF0) adv = 4;
+            I->items[ci++] = make_str(it.u.s->b + p, adv);
+            p += adv;
+        }
+    } else {
+        ft_error("not iterable");
+    }
+    I->i = 0;
+    g_iter_sp++;
+}
+
+/* ---- execute ---- */
+static Value exec_proto(const Proto *p, Frame *frame) {
+    const Ins *code = p->code;
+    int32_t ncode = p->ncode;
+    int32_t pc = 0;
+    Value result = make_null();
+
+    while (pc < ncode) {
+        const Ins *ins = &code[pc++];
+        switch (ins->op) {
+        case OP_LOAD_CONST: {
+            const Const *c = &p->consts[ins->a0];
+            Value v;
+            switch (c->k) {
+            case C_NUL: v = make_null(); break;
+            case C_BOL: v = make_bool((int)c->i); break;
+            case C_INT: v = make_int(c->i); break;
+            case C_FLT: v = make_flt(c->d); break;
+            case C_STR: v = make_str(c->s, (int64_t)strlen(c->s)); break;
+            default: v = make_null(); break;
+            }
+            push(v);
+            break;
+        }
+        case OP_LOAD_NAME: {
+            const char *nm = p->names[ins->a0];
+            Value v;
+            if (frame_get(frame, nm, &v)) {
+                push(v);
+            } else if (bif_lookup(nm, &v)) {
+                push(v);
+            } else {
+                /* named protos pre-bound in globals */
+                ft_error("undefined name %s", nm);
+            }
+            break;
+        }
+        case OP_STORE_NAME:
+            frame_define(frame, p->names[ins->a0], pop());
+            break;
+        case OP_LOAD_INDEX: {
+            Value ix = pop();
+            Value obj = pop();
+            push(index_get(obj, ix));
+            break;
+        }
+        case OP_STORE_INDEX: {
+            /* stack: value, idx1..idxn; a0 = name_idx, a1 = n */
+            int32_t cnt = ins->a1;
+            Value idxs[16];
+            if (cnt > 16) ft_error("too many indices");
+            for (int32_t i = cnt - 1; i >= 0; i--) idxs[i] = pop();
+            Value val = pop();
+            const char *nm = p->names[ins->a0];
+            Value obj;
+            if (!frame_get(frame, nm, &obj))
+                ft_error("undefined name %s", nm);
+            for (int32_t i = 0; i < cnt - 1; i++)
+                obj = index_get(obj, idxs[i]);
+            index_set(obj, idxs[cnt - 1], val);
+            break;
+        }
+        case OP_LOAD_FIELD: {
+            Value obj = pop();
+            push(field_get(obj, p->names[ins->a0]));
+            break;
+        }
+        case OP_BINOP: {
+            Value b = pop();
+            Value a = pop();
+            push(binop(ins->a0, a, b));
+            break;
+        }
+        case OP_UNOP: {
+            Value a = pop();
+            push(unop(ins->a0, a));
+            break;
+        }
+        case OP_CALL: {
+            int32_t argc = ins->a0;
+            Value args[32];
+            if (argc > 32) ft_error("too many args");
+            for (int32_t i = argc - 1; i >= 0; i--) args[i] = pop();
+            Value fn = pop();
+            push(call_value(fn, args, argc));
+            break;
+        }
+        case OP_MAKE_LIST: {
+            int32_t n = ins->a0;
+            Value r = make_list(n);
+            /* items are on stack in source order */
+            for (int32_t i = 0; i < n; i++)
+                r.u.l->it[i] = g_stack[g_sp - n + i];
+            r.u.l->n = n;
+            g_sp -= n;
+            push(r);
+            break;
+        }
+        case OP_MAKE_MAP: {
+            int32_t n = ins->a0;
+            Value m = make_map();
+            /* stack: k0,v0,k1,v1,...,kn-1,vn-1 (source order) */
+            for (int32_t i = 0; i < n; i++) {
+                Value k = g_stack[g_sp - 2 * n + 2 * i];
+                Value v = g_stack[g_sp - 2 * n + 2 * i + 1];
+                map_set(m.u.m, k, v);
+            }
+            g_sp -= 2 * n;
+            push(m);
+            break;
+        }
+        case OP_MAKE_REC: {
+            int32_t n = ins->a1;
+            int32_t koff = ins->a2;
+            Value r;
+            FtRec *rec = (FtRec *)xmalloc(sizeof(FtRec));
+            rec->type_name = p->names[ins->a0];
+            rec->n = n;
+            rec->fn = (const char **)xmalloc(sizeof(char *) * (size_t)(n ? n : 1));
+            rec->fv = (Value *)xmalloc(sizeof(Value) * (size_t)(n ? n : 1));
+            for (int32_t i = 0; i < n; i++) {
+                rec->fn[i] = g_mod->rec_keys[koff + i];
+                rec->fv[i] = g_stack[g_sp - n + i];
+            }
+            g_sp -= n;
+            r.t = VT_REC;
+            r.u.r = rec;
+            r.pad = 0;
+            push(r);
+            break;
+        }
+        case OP_MAKE_LAMBDA:
+        case OP_BUILD_FN: {
+            FtFun *f = (FtFun *)xmalloc(sizeof(FtFun));
+            f->proto_idx = ins->a0;
+            f->closure = frame;
+            Value v;
+            v.t = VT_FUN;
+            v.u.f = f;
+            v.pad = 0;
+            push(v);
+            break;
+        }
+        case OP_JUMP:
+            pc = ins->a0;
+            break;
+        case OP_JUMP_IF_FALSE:
+            if (!ft_truthy(pop())) pc = ins->a0;
+            break;
+        case OP_JUMP_IF_TRUE:
+            if (ft_truthy(pop())) pc = ins->a0;
+            break;
+        case OP_RETURN: {
+            result = pop();
+            /* drop any open iterators owned by this frame? they are per-C-call.
+               Python nests iters per exec_proto. We use a global stack — clean up
+               any iters opened in this call by saving g_iter_sp. */
+            return result;
+        }
+        case OP_POP:
+            pop();
+            break;
+        case OP_DUP:
+            push(peek());
+            break;
+        case OP_ITER_NEW:
+            iter_new(pop());
+            break;
+        case OP_ITER_NEXT: {
+            Iter *I = &g_iters[g_iter_sp - 1];
+            if (I->i >= I->n) {
+                free(I->items);
+                g_iter_sp--;
+                pc = ins->a0;
+            } else {
+                push(I->items[I->i++]);
+            }
+            break;
+        }
+        case OP_ITER_POP: {
+            if (g_iter_sp > 0) {
+                free(g_iters[g_iter_sp - 1].items);
+                g_iter_sp--;
+            }
+            break;
+        }
+        default:
+            ft_error("bad opcode %d", ins->op);
+        }
+    }
+    if (g_sp > 0) result = pop();
+    return result;
+}
+
+/* ---- builtins ---- */
+static Value bif_O(Value *a, int32_t n) {
+    if (n == 0) {
+        printf("\n");
+    } else {
+        int64_t len;
+        char *s = ft_to_str(a[0], &len);
+        fwrite(s, 1, (size_t)len, stdout);
+        fputc('\n', stdout);
+        free(s);
+    }
+    return make_null();
+}
+
+static Value bif_Z(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_STR) return make_int(utf8_len(a[0].u.s->b, a[0].u.s->n));
+    if (a[0].t == VT_LST) return make_int(a[0].u.l->n);
+    if (a[0].t == VT_MAP) return make_int(a[0].u.m->n);
+    ft_error("len: not a sequence");
+    return make_null();
+}
+
+static Value bif_P(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t != VT_LST) ft_error("push: not a list");
+    list_push(a[0].u.l, a[1]);
+    return a[0];
+}
+
+static Value bif_G(Value *a, int32_t n) {
+    Value dflt = (n >= 3) ? a[2] : make_null();
+    if (a[0].t == VT_MAP) {
+        int64_t i = map_find(a[0].u.m, a[1]);
+        return i < 0 ? dflt : a[0].u.m->vs[i];
+    }
+    if (a[0].t == VT_LST) {
+        if (a[1].t != VT_INT && a[1].t != VT_FLT) return dflt;
+        int64_t i = as_int(a[1]);
+        if (i < 0) i += a[0].u.l->n;
+        if (i < 0 || i >= a[0].u.l->n) return dflt;
+        return a[0].u.l->it[i];
+    }
+    return dflt;
+}
+
+static Value bif_S(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_MAP) { map_set(a[0].u.m, a[1], a[2]); return a[0]; }
+    if (a[0].t == VT_LST) {
+        int64_t i = as_int(a[1]);
+        if (i < 0) i += a[0].u.l->n;
+        if (i < 0 || i >= a[0].u.l->n) ft_error("set: out of range");
+        a[0].u.l->it[i] = a[2];
+        return a[0];
+    }
+    ft_error("set: not assignable");
+    return make_null();
+}
+
+static Value bif_C(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_STR || a[1].t == VT_STR) {
+        int64_t la, lb;
+        char *sa = ft_to_str(a[0], &la);
+        char *sb = ft_to_str(a[1], &lb);
+        Value r = make_str(NULL, la + lb);
+        memcpy(r.u.s->b, sa, (size_t)la);
+        memcpy(r.u.s->b + la, sb, (size_t)lb);
+        free(sa); free(sb);
+        return r;
+    }
+    if (a[0].t == VT_LST && a[1].t == VT_LST) {
+        Value r = make_list(a[0].u.l->n + a[1].u.l->n);
+        for (int64_t i = 0; i < a[0].u.l->n; i++) list_push(r.u.l, a[0].u.l->it[i]);
+        for (int64_t i = 0; i < a[1].u.l->n; i++) list_push(r.u.l, a[1].u.l->it[i]);
+        return r;
+    }
+    ft_error("C: cannot concat");
+    return make_null();
+}
+
+static Value bif_Rg(Value *a, int32_t n) {
+    int64_t lo, hi;
+    if (n == 1) { lo = 0; hi = as_int(a[0]); }
+    else { lo = as_int(a[0]); hi = as_int(a[1]); }
+    Value r = make_list(hi > lo ? hi - lo : 0);
+    for (int64_t i = lo; i < hi; i++) list_push(r.u.l, make_int(i));
+    return r;
+}
+
+static Value bif_Sp(Value *a, int32_t n) {
+    int64_t slen;
+    char *s = ft_to_str(a[0], &slen);
+    const char *sep = " ";
+    int64_t seplen = 1;
+    char *sepbuf = NULL;
+    if (n >= 2) {
+        sepbuf = ft_to_str(a[1], &seplen);
+        sep = sepbuf;
+    }
+    Value r = make_list(4);
+    if (seplen == 0) {
+        /* split into chars */
+        int64_t ci = 0;
+        for (int64_t p = 0; p < slen; ) {
+            unsigned char c0 = (unsigned char)s[p];
+            int64_t adv = 1;
+            if (c0 < 0x80) adv = 1;
+            else if ((c0 & 0xE0) == 0xC0) adv = 2;
+            else if ((c0 & 0xF0) == 0xE0) adv = 3;
+            else if ((c0 & 0xF8) == 0xF0) adv = 4;
+            list_push(r.u.l, make_str(s + p, adv));
+            p += adv;
+            ci++;
+        }
+    } else {
+        int64_t start = 0;
+        for (int64_t i = 0; i + seplen <= slen; ) {
+            if (memcmp(s + i, sep, (size_t)seplen) == 0) {
+                list_push(r.u.l, make_str(s + start, i - start));
+                i += seplen;
+                start = i;
+            } else {
+                i++;
+            }
+        }
+        list_push(r.u.l, make_str(s + start, slen - start));
+    }
+    free(s);
+    if (sepbuf) free(sepbuf);
+    return r;
+}
+
+static Value bif_J(Value *a, int32_t n) {
+    int64_t seplen = 0;
+    char *sep = (n >= 2) ? ft_to_str(a[1], &seplen) : (char *)xmalloc(1);
+    if (n < 2) { sep[0] = 0; seplen = 0; }
+    if (a[0].t != VT_LST) ft_error("J: not a list");
+    char *buf = NULL; int64_t ln = 0, cap = 0;
+    for (int64_t i = 0; i < a[0].u.l->n; i++) {
+        if (i) sb_append(&buf, &ln, &cap, sep, seplen);
+        int64_t pl;
+        char *ps = ft_to_str(a[0].u.l->it[i], &pl);
+        sb_append(&buf, &ln, &cap, ps, pl);
+        free(ps);
+    }
+    Value r = make_str(buf ? buf : "", ln);
+    free(buf);
+    free(sep);
+    return r;
+}
+
+static Value bif_K(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_MAP) {
+        Value r = make_list(a[0].u.m->n);
+        for (int64_t i = 0; i < a[0].u.m->n; i++) list_push(r.u.l, a[0].u.m->ks[i]);
+        return r;
+    }
+    ft_error("K: not a map");
+    return make_null();
+}
+
+static Value bif_Vls(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_MAP) {
+        Value r = make_list(a[0].u.m->n);
+        for (int64_t i = 0; i < a[0].u.m->n; i++) list_push(r.u.l, a[0].u.m->vs[i]);
+        return r;
+    }
+    ft_error("Vls: not a map");
+    return make_null();
+}
+
+static Value bif_H(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_MAP) return make_bool(map_find(a[0].u.m, a[1]) >= 0);
+    if (a[0].t == VT_LST) {
+        for (int64_t i = 0; i < a[0].u.l->n; i++)
+            if (ft_eq(a[1], a[0].u.l->it[i])) return make_bool(1);
+        return make_bool(0);
+    }
+    if (a[0].t == VT_STR) {
+        int64_t la;
+        char *sa = ft_to_str(a[1], &la);
+        int found = 0;
+        if (la <= a[0].u.s->n) {
+            for (int64_t i = 0; i + la <= a[0].u.s->n; i++)
+                if (memcmp(a[0].u.s->b + i, sa, (size_t)la) == 0) { found = 1; break; }
+        }
+        free(sa);
+        return make_bool(found);
+    }
+    return make_bool(0);
+}
+
+static Value bif_D(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t != VT_MAP) ft_error("D: not a map");
+    int64_t i = map_find(a[0].u.m, a[1]);
+    if (i >= 0) {
+        for (int64_t j = i; j < a[0].u.m->n - 1; j++) {
+            a[0].u.m->ks[j] = a[0].u.m->ks[j + 1];
+            a[0].u.m->vs[j] = a[0].u.m->vs[j + 1];
+        }
+        a[0].u.m->n--;
+    }
+    return a[0];
+}
+
+static Value bif_Y(Value *a, int32_t n) {
+    (void)n;
+    switch (a[0].t) {
+    case VT_BOL: return make_str_cstr("b");
+    case VT_INT: return make_str_cstr("n");
+    case VT_FLT: return make_str_cstr("f");
+    case VT_STR: return make_str_cstr("s");
+    case VT_LST: return make_str_cstr("l");
+    case VT_MAP: return make_str_cstr("m");
+    case VT_REC: return make_str_cstr(a[0].u.r->type_name);
+    case VT_FUN: case VT_BIF: return make_str_cstr("F");
+    default: return make_str_cstr("u");
+    }
+}
+
+static Value bif_Iv(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_BOL) return make_int(a[0].u.b);
+    if (a[0].t == VT_INT) return make_int(a[0].u.i);
+    if (a[0].t == VT_FLT) return make_int((int64_t)a[0].u.d);
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    /* trim */
+    char *p = s;
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+    char *end = p + strlen(p);
+    while (end > p && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\n' || end[-1] == '\r')) end--;
+    char buf[128];
+    int64_t bl = (int64_t)(end - p);
+    if (bl > 120) bl = 120;
+    memcpy(buf, p, (size_t)bl);
+    buf[bl] = 0;
+    free(s);
+    char *e = NULL;
+    long long v = strtoll(buf, &e, 10);
+    if (e && *e == 0) return make_int((int64_t)v);
+    if (buf[0] == '0' && (buf[1] == 'x' || buf[1] == 'X')) {
+        v = strtoll(buf + 2, &e, 16);
+        if (e && *e == 0) return make_int((int64_t)v);
+    }
+    double d = strtod(buf, &e);
+    if (e && *e == 0) return make_int((int64_t)d);
+    ft_error("Iv: cannot convert to int");
+    return make_null();
+}
+
+static Value bif_Fv(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_BOL) return make_flt((double)a[0].u.b);
+    if (a[0].t == VT_INT) return make_flt((double)a[0].u.i);
+    if (a[0].t == VT_FLT) return make_flt(a[0].u.d);
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    char *e = NULL;
+    double d = strtod(s, &e);
+    while (e && (*e == ' ' || *e == '\t' || *e == '\n' || *e == '\r')) e++;
+    if (!e || *e != 0) {
+        free(s);
+        ft_error("Fv: cannot convert to float");
+    }
+    free(s);
+    return make_flt(d);
+}
+
+static Value bif_Sv(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    Value r = make_str(s, len);
+    free(s);
+    return r;
+}
+
+static Value bif_Bv(Value *a, int32_t n) {
+    (void)n;
+    return make_bool(ft_truthy(a[0]));
+}
+
+static Value bif_Sm(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t != VT_LST) ft_error("Sm: not a list");
+    int all_int = 1;
+    int64_t isum = 0;
+    double dsum = 0;
+    for (int64_t i = 0; i < a[0].u.l->n; i++) {
+        Value x = a[0].u.l->it[i];
+        if (x.t == VT_INT) { isum += x.u.i; dsum += (double)x.u.i; }
+        else if (x.t == VT_FLT) { all_int = 0; dsum += x.u.d; }
+        else ft_error("Sm: not a number");
+    }
+    return all_int ? make_int(isum) : make_flt(dsum);
+}
+
+static Value minmax(Value *args, int32_t n, int is_max) {
+    Value *items = args;
+    int32_t cnt = n;
+    Value tmp;
+    if (n == 1 && args[0].t == VT_LST) {
+        if (args[0].u.l->n == 0) ft_error("empty sequence");
+        items = args[0].u.l->it;
+        cnt = (int32_t)args[0].u.l->n;
+    } else if (n == 1) {
+        ft_error("empty sequence");
+    }
+    if (cnt == 0) ft_error("empty sequence");
+    tmp = items[0];
+    for (int32_t i = 1; i < cnt; i++) {
+        int ok;
+        int c = cmp_values(items[i], tmp, &ok);
+        if (!ok) ft_error("elements not comparable");
+        if (is_max ? c > 0 : c < 0) tmp = items[i];
+    }
+    return tmp;
+}
+
+static Value bif_Mn(Value *a, int32_t n) { return minmax(a, n, 0); }
+static Value bif_Mx(Value *a, int32_t n) { return minmax(a, n, 1); }
+
+static Value bif_Ab(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_INT) return make_int(a[0].u.i < 0 ? -a[0].u.i : a[0].u.i);
+    double d = as_num(a[0], "Ab");
+    return make_flt(d < 0 ? -d : d);
+}
+
+static Value bif_Rv(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t != VT_LST) ft_error("Rv: not a list");
+    Value r = make_list(a[0].u.l->n);
+    for (int64_t i = a[0].u.l->n - 1; i >= 0; i--) list_push(r.u.l, a[0].u.l->it[i]);
+    return r;
+}
+
+static Value bif_Cn(Value *a, int32_t n) { return bif_H(a, n); }
+
+static Value bif_Fd(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_LST) {
+        for (int64_t i = 0; i < a[0].u.l->n; i++)
+            if (ft_eq(a[1], a[0].u.l->it[i])) return make_int(i);
+        return make_int(-1);
+    }
+    if (a[0].t == VT_STR) {
+        int64_t la;
+        char *sa = ft_to_str(a[1], &la);
+        int64_t found = -1;
+        if (la <= a[0].u.s->n) {
+            for (int64_t i = 0; i + la <= a[0].u.s->n; i++)
+                if (memcmp(a[0].u.s->b + i, sa, (size_t)la) == 0) { found = utf8_len(a[0].u.s->b, i); break; }
+        }
+        free(sa);
+        return make_int(found);
+    }
+    if (a[0].t == VT_MAP) {
+        int64_t i = 0;
+        for (; i < a[0].u.m->n; i++)
+            if (ft_eq(a[1], a[0].u.m->ks[i])) return make_int(i);
+        return make_int(-1);
+    }
+    return make_int(-1);
+}
+
+static Value bif_Sl(Value *a, int32_t n) {
+    int64_t len;
+    char *s = NULL;
+    int64_t lo = as_int(a[1]);
+    int64_t hi = (n >= 3) ? as_int(a[2]) : -1;
+    if (a[0].t == VT_LST) {
+        int64_t n0 = a[0].u.l->n;
+        int64_t l = lo < 0 ? lo + n0 : lo;
+        int64_t h = (n < 3 || hi < 0) ? (n < 3 ? n0 : hi + n0) : hi;
+        if (l < 0) l = 0;
+        if (h > n0) h = n0;
+        if (l > h) l = h;
+        Value r = make_list(h - l);
+        for (int64_t i = l; i < h; i++) list_push(r.u.l, a[0].u.l->it[i]);
+        return r;
+    }
+    if (a[0].t == VT_STR) {
+        /* operate on chars */
+        int64_t n0 = utf8_len(a[0].u.s->b, a[0].u.s->n);
+        int64_t l = lo < 0 ? lo + n0 : lo;
+        int64_t h = (n < 3) ? n0 : (hi < 0 ? hi + n0 : hi);
+        if (l < 0) l = 0;
+        if (h > n0) h = n0;
+        if (l > h) l = h;
+        /* find byte offsets */
+        int64_t ci = 0, bstart = -1, bend = a[0].u.s->n;
+        for (int64_t p = 0; p < a[0].u.s->n; ) {
+            unsigned char c0 = (unsigned char)a[0].u.s->b[p];
+            int64_t adv = 1;
+            if (c0 < 0x80) adv = 1;
+            else if ((c0 & 0xE0) == 0xC0) adv = 2;
+            else if ((c0 & 0xF0) == 0xE0) adv = 3;
+            else if ((c0 & 0xF8) == 0xF0) adv = 4;
+            if (ci == l) bstart = p;
+            if (ci == h) { bend = p; break; }
+            p += adv;
+            ci++;
+        }
+        if (bstart < 0) bstart = a[0].u.s->n;
+        return make_str(a[0].u.s->b + bstart, bend - bstart);
+    }
+    (void)s; (void)len;
+    ft_error("Sl: not a sequence");
+    return make_null();
+}
+
+static Value bif_Od(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    if (len <= 0) { free(s); ft_error("Od: empty string"); }
+    /* first code point */
+    unsigned char c0 = (unsigned char)s[0];
+    long cp;
+    if (c0 < 0x80) cp = c0;
+    else if ((c0 & 0xE0) == 0xC0) cp = ((c0 & 0x1F) << 6) | (s[1] & 0x3F);
+    else if ((c0 & 0xF0) == 0xE0) cp = ((c0 & 0x0F) << 12) | ((s[1] & 0x3F) << 6) | (s[2] & 0x3F);
+    else cp = ((c0 & 0x07) << 18) | ((s[1] & 0x3F) << 12) | ((s[2] & 0x3F) << 6) | (s[3] & 0x3F);
+    free(s);
+    return make_int(cp);
+}
+
+static Value bif_Ch(Value *a, int32_t n) {
+    (void)n;
+    int64_t cp = as_int(a[0]);
+    char buf[8];
+    int len;
+    if (cp < 0x80) { buf[0] = (char)cp; len = 1; }
+    else if (cp < 0x800) {
+        buf[0] = (char)(0xC0 | (cp >> 6));
+        buf[1] = (char)(0x80 | (cp & 0x3F));
+        len = 2;
+    } else if (cp < 0x10000) {
+        buf[0] = (char)(0xE0 | (cp >> 12));
+        buf[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        buf[2] = (char)(0x80 | (cp & 0x3F));
+        len = 3;
+    } else {
+        buf[0] = (char)(0xF0 | (cp >> 18));
+        buf[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+        buf[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        buf[3] = (char)(0x80 | (cp & 0x3F));
+        len = 4;
+    }
+    return make_str(buf, len);
+}
+
+static int val_cmp_qsort(const void *pa, const void *pb) {
+    Value a = *(const Value *)pa, b = *(const Value *)pb;
+    int ok;
+    int c = cmp_values(a, b, &ok);
+    if (!ok) {
+        /* stable-ish: compare to_str */
+        char *sa = ft_to_str(a, NULL);
+        char *sb = ft_to_str(b, NULL);
+        c = strcmp(sa, sb);
+        free(sa); free(sb);
+    }
+    return c;
+}
+
+static Value bif_Srt(Value *a, int32_t n) {
+    (void)n;
+    Value seq;
+    if (a[0].t == VT_LST) {
+        seq = make_list(a[0].u.l->n);
+        for (int64_t i = 0; i < a[0].u.l->n; i++) list_push(seq.u.l, a[0].u.l->it[i]);
+    } else if (a[0].t == VT_MAP) {
+        seq = make_list(a[0].u.m->n);
+        for (int64_t i = 0; i < a[0].u.m->n; i++) list_push(seq.u.l, a[0].u.m->ks[i]);
+    } else if (a[0].t == VT_STR) {
+        seq = make_list(4);
+        for (int64_t p = 0; p < a[0].u.s->n; ) {
+            unsigned char c0 = (unsigned char)a[0].u.s->b[p];
+            int64_t adv = 1;
+            if (c0 < 0x80) adv = 1;
+            else if ((c0 & 0xE0) == 0xC0) adv = 2;
+            else if ((c0 & 0xF0) == 0xE0) adv = 3;
+            else if ((c0 & 0xF8) == 0xF0) adv = 4;
+            list_push(seq.u.l, make_str(a[0].u.s->b + p, adv));
+            p += adv;
+        }
+    } else {
+        ft_error("Srt: not a sequence");
+        return make_null();
+    }
+    qsort(seq.u.l->it, (size_t)seq.u.l->n, sizeof(Value), val_cmp_qsort);
+    return seq;
+}
+
+static Value bif_Uniq(Value *a, int32_t n) {
+    (void)n;
+    Value r = make_list(4);
+    Value seq = a[0];
+    int64_t cnt = 0;
+    Value *items = NULL;
+    if (seq.t == VT_LST) { items = seq.u.l->it; cnt = seq.u.l->n; }
+    else if (seq.t == VT_MAP) {
+        items = (Value *)xmalloc(sizeof(Value) * (size_t)(seq.u.m->n ? seq.u.m->n : 1));
+        for (int64_t i = 0; i < seq.u.m->n; i++) items[i] = seq.u.m->ks[i];
+        cnt = seq.u.m->n;
+    } else if (seq.t == VT_STR) {
+        items = (Value *)xmalloc(sizeof(Value) * (size_t)(utf8_len(seq.u.s->b, seq.u.s->n) + 1));
+        cnt = 0;
+        for (int64_t p = 0; p < seq.u.s->n; ) {
+            unsigned char c0 = (unsigned char)seq.u.s->b[p];
+            int64_t adv = 1;
+            if (c0 < 0x80) adv = 1;
+            else if ((c0 & 0xE0) == 0xC0) adv = 2;
+            else if ((c0 & 0xF0) == 0xE0) adv = 3;
+            else if ((c0 & 0xF8) == 0xF0) adv = 4;
+            items[cnt++] = make_str(seq.u.s->b + p, adv);
+            p += adv;
+        }
+    } else ft_error("Uniq: not a sequence");
+    for (int64_t i = 0; i < cnt; i++) {
+        int seen = 0;
+        for (int64_t j = 0; j < r.u.l->n; j++)
+            if (ft_eq(items[i], r.u.l->it[j])) { seen = 1; break; }
+        if (!seen) list_push(r.u.l, items[i]);
+    }
+    return r;
+}
+
+static void flatten_into(Value x, FtLst *out) {
+    if (x.t == VT_LST) {
+        for (int64_t i = 0; i < x.u.l->n; i++) flatten_into(x.u.l->it[i], out);
+    } else {
+        list_push(out, x);
+    }
+}
+
+static Value bif_Flatten(Value *a, int32_t n) {
+    (void)n;
+    Value r = make_list(8);
+    flatten_into(a[0], r.u.l);
+    return r;
+}
+
+static Value bif_Enum(Value *a, int32_t n) {
+    (void)n;
+    Value r = make_list(4);
+    if (a[0].t == VT_LST) {
+        for (int64_t i = 0; i < a[0].u.l->n; i++) {
+            Value pair = make_list(2);
+            list_push(pair.u.l, make_int(i));
+            list_push(pair.u.l, a[0].u.l->it[i]);
+            list_push(r.u.l, pair);
+        }
+    } else if (a[0].t == VT_MAP) {
+        for (int64_t i = 0; i < a[0].u.m->n; i++) {
+            Value pair = make_list(2);
+            list_push(pair.u.l, make_int(i));
+            Value kv = make_list(2);
+            list_push(kv.u.l, a[0].u.m->ks[i]);
+            list_push(kv.u.l, a[0].u.m->vs[i]);
+            list_push(pair.u.l, kv);
+            list_push(r.u.l, pair);
+        }
+    } else if (a[0].t == VT_STR) {
+        Value tmp = make_str(a[0].u.s->b, a[0].u.s->n);
+        Value args[1]; args[0] = tmp;
+        /* reuse char iteration */
+        int64_t ci = 0;
+        for (int64_t p = 0; p < a[0].u.s->n; ) {
+            unsigned char c0 = (unsigned char)a[0].u.s->b[p];
+            int64_t adv = 1;
+            if (c0 < 0x80) adv = 1;
+            else if ((c0 & 0xE0) == 0xC0) adv = 2;
+            else if ((c0 & 0xF0) == 0xE0) adv = 3;
+            else if ((c0 & 0xF8) == 0xF0) adv = 4;
+            Value pair = make_list(2);
+            list_push(pair.u.l, make_int(ci++));
+            list_push(pair.u.l, make_str(a[0].u.s->b + p, adv));
+            list_push(r.u.l, pair);
+            p += adv;
+        }
+    } else ft_error("Enum: not a sequence");
+    return r;
+}
+
+static Value bif_Zip(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t != VT_LST || a[1].t != VT_LST) ft_error("Zip: not a list");
+    int64_t m = a[0].u.l->n < a[1].u.l->n ? a[0].u.l->n : a[1].u.l->n;
+    Value r = make_list(m);
+    for (int64_t i = 0; i < m; i++) {
+        Value pair = make_list(2);
+        list_push(pair.u.l, a[0].u.l->it[i]);
+        list_push(pair.u.l, a[1].u.l->it[i]);
+        list_push(r.u.l, pair);
+    }
+    return r;
+}
+
+static Value bif_Starts(Value *a, int32_t n) {
+    (void)n;
+    int64_t la, lb;
+    char *sa = ft_to_str(a[0], &la);
+    char *sb = ft_to_str(a[1], &lb);
+    int ok = lb <= la && memcmp(sa, sb, (size_t)lb) == 0;
+    free(sa); free(sb);
+    return make_bool(ok);
+}
+
+static Value bif_Ends(Value *a, int32_t n) {
+    (void)n;
+    int64_t la, lb;
+    char *sa = ft_to_str(a[0], &la);
+    char *sb = ft_to_str(a[1], &lb);
+    int ok = lb <= la && memcmp(sa + (la - lb), sb, (size_t)lb) == 0;
+    free(sa); free(sb);
+    return make_bool(ok);
+}
+
+static Value bif_Trim(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    char *p = s, *e = s + len;
+    while (p < e && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' || *p == '\f' || *p == '\v')) p++;
+    while (e > p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\n' || e[-1] == '\r' || e[-1] == '\f' || e[-1] == '\v')) e--;
+    Value r = make_str(p, e - p);
+    free(s);
+    return r;
+}
+
+static Value bif_Upr(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    for (int64_t i = 0; i < len; i++)
+        if (s[i] >= 'a' && s[i] <= 'z') s[i] = (char)(s[i] - 32);
+    Value r = make_str(s, len);
+    free(s);
+    return r;
+}
+
+static Value bif_Lwr(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    for (int64_t i = 0; i < len; i++)
+        if (s[i] >= 'A' && s[i] <= 'Z') s[i] = (char)(s[i] + 32);
+    Value r = make_str(s, len);
+    free(s);
+    return r;
+}
+
+static Value bif_Rep(Value *a, int32_t n) {
+    (void)n;
+    int64_t ls, la, lb;
+    char *s = ft_to_str(a[0], &ls);
+    char *from = ft_to_str(a[1], &la);
+    char *to = ft_to_str(a[2], &lb);
+    if (la == 0) {
+        Value r = make_str(s, ls);
+        free(s); free(from); free(to);
+        return r;
+    }
+    char *buf = NULL; int64_t ln = 0, cap = 0;
+    for (int64_t i = 0; i < ls; ) {
+        if (i + la <= ls && memcmp(s + i, from, (size_t)la) == 0) {
+            sb_append(&buf, &ln, &cap, to, lb);
+            i += la;
+        } else {
+            sb_append(&buf, &ln, &cap, s + i, 1);
+            i++;
+        }
+    }
+    Value r = make_str(buf ? buf : "", ln);
+    free(buf); free(s); free(from); free(to);
+    return r;
+}
+
+static Value bif_Fmt(Value *a, int32_t n) {
+    /* Fmt(template, ...args) — {} auto, {n} 1-indexed, {{ }} escapes */
+    int64_t slen;
+    char *s = ft_to_str(a[0], &slen);
+    char *buf = NULL; int64_t ln = 0, cap = 0;
+    int auto_i = 0;
+    int32_t nargs = n - 1;
+    Value *args = a + 1;
+    for (int64_t i = 0; i < slen; ) {
+        char ch = s[i];
+        if (ch == '{') {
+            if (i + 1 < slen && s[i + 1] == '{') {
+                sb_append(&buf, &ln, &cap, "{", 1);
+                i += 2;
+                continue;
+            }
+            int64_t j = i + 1;
+            while (j < slen && s[j] != '}') j++;
+            if (j >= slen) { free(s); free(buf); ft_error("Fmt: unmatched '{'"); }
+            char spec[32];
+            int64_t speclen = j - (i + 1);
+            if (speclen > 30) { free(s); free(buf); ft_error("Fmt: bad placeholder"); }
+            memcpy(spec, s + i + 1, (size_t)speclen);
+            spec[speclen] = 0;
+            int32_t idx;
+            if (speclen == 0) {
+                idx = auto_i++;
+            } else {
+                int ok = 1;
+                for (int64_t k = 0; k < speclen; k++)
+                    if (spec[k] < '0' || spec[k] > '9') ok = 0;
+                if (!ok || spec[0] == '0') { free(s); free(buf); ft_error("Fmt: bad placeholder"); }
+                int k = atoi(spec);
+                if (k < 1) { free(s); free(buf); ft_error("Fmt: index must be >= 1"); }
+                idx = k - 1;
+                if (auto_i < k) auto_i = k;
+            }
+            if (idx >= nargs) { free(s); free(buf); ft_error("Fmt: not enough arguments"); }
+            int64_t pl;
+            char *ps = ft_to_str(args[idx], &pl);
+            sb_append(&buf, &ln, &cap, ps, pl);
+            free(ps);
+            i = j + 1;
+            continue;
+        }
+        if (ch == '}') {
+            if (i + 1 < slen && s[i + 1] == '}') {
+                sb_append(&buf, &ln, &cap, "}", 1);
+                i += 2;
+                continue;
+            }
+            free(s); free(buf);
+            ft_error("Fmt: unmatched '}'");
+        }
+        sb_append(&buf, &ln, &cap, &ch, 1);
+        i++;
+    }
+    Value r = make_str(buf ? buf : "", ln);
+    free(buf); free(s);
+    return r;
+}
+
+static Value bif_Guard(Value *a, int32_t n) {
+    (void)n;
+    GuardCtx ctx;
+    ctx.active = 1;
+    ctx.saved_sp = g_sp;
+    ctx.saved_depth = g_depth;
+    GuardCtx *prev = g_guard;
+    g_guard = &ctx;
+    if (setjmp(ctx.env) == 0) {
+        Value r = call_value(a[0], NULL, 0);
+        g_guard = prev;
+        return r;
+    } else {
+        g_sp = ctx.saved_sp;
+        g_depth = ctx.saved_depth;
+        g_guard = prev;
+        return a[1];
+    }
+}
+
+static Value bif_Or(Value *a, int32_t n) {
+    (void)n;
+    return a[0].t == VT_NUL ? a[1] : a[0];
+}
+
+static Value bif_Exit(Value *a, int32_t n) {
+    int code = n >= 1 ? (int)as_int(a[0]) : 0;
+    exit(code);
+}
+
+static Value bif_Assert(Value *a, int32_t n) {
+    if (ft_truthy(a[0])) return make_null();
+    if (n >= 2) {
+        int64_t len;
+        char *s = ft_to_str(a[1], &len);
+        char msg[256];
+        snprintf(msg, sizeof(msg), "assert failed: %s", s);
+        free(s);
+        ft_error("%s", msg);
+    } else {
+        ft_error("assert failed: assert failed");
+    }
+    return make_null();
+}
+
+static Value bif_Floor(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_INT) return make_int(a[0].u.i);
+    return make_int((int64_t)floor(as_num(a[0], "Floor")));
+}
+
+static Value bif_Ceil(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_INT) return make_int(a[0].u.i);
+    return make_int((int64_t)ceil(as_num(a[0], "Ceil")));
+}
+
+static Value bif_Round(Value *a, int32_t n) {
+    (void)n;
+    double v = as_num(a[0], "Round");
+    double r = floor(fabs(v) + 0.5);
+    return make_int((int64_t)(v < 0 ? -r : r));
+}
+
+static Value bif_Pow(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_INT && a[1].t == VT_INT && a[1].u.i >= 0) {
+        int64_t r = 1, base = a[0].u.i, e = a[1].u.i;
+        while (e > 0) {
+            if (e & 1) r *= base;
+            base *= base;
+            e >>= 1;
+        }
+        return make_int(r);
+    }
+    double x = as_num(a[0], "Pow"), y = as_num(a[1], "Pow");
+    if (x < 0 && y != (double)(int64_t)y) ft_error("Pow: negative base with non-integer exponent");
+    return make_flt(pow(x, y));
+}
+
+static Value bif_Sqrt(Value *a, int32_t n) {
+    (void)n;
+    double v = as_num(a[0], "Sqrt");
+    if (v < 0) ft_error("Sqrt: negative input");
+    return make_flt(sqrt(v));
+}
+
+static Value bif_Lines(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    Value r = make_list(4);
+    if (len == 0) { free(s); return r; }
+    int64_t start = 0;
+    for (int64_t i = 0; i <= len; i++) {
+        if (i == len || s[i] == '\n') {
+            int64_t ln = i - start;
+            if (ln > 0 && s[start + ln - 1] == '\r') ln--;
+            /* Python: split on \n; last empty line after trailing \n is popped */
+            if (i == len && s[i - 1] == '\n') {
+                /* trailing newline → drop empty last part */
+                break;
+            }
+            list_push(r.u.l, make_str(s + start, ln));
+            start = i + 1;
+        }
+    }
+    free(s);
+    return r;
+}
+
+static Value bif_Pad(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    int64_t w = as_int(a[1]);
+    if (w <= len) {
+        Value r = make_str(s, len);
+        free(s);
+        return r;
+    }
+    Value r = make_str(NULL, w);
+    int64_t padn = w - len;
+    memset(r.u.s->b, ' ', (size_t)padn);
+    memcpy(r.u.s->b + padn, s, (size_t)len);
+    free(s);
+    return r;
+}
+
+static Value bif_Argv(Value *a, int32_t n) {
+    (void)a; (void)n;
+    Value r = make_list(g_argc > 1 ? g_argc - 1 : 0);
+    for (int i = 1; i < g_argc; i++)
+        list_push(r.u.l, make_str_cstr(g_argv[i]));
+    return r;
+}
+
+static Value bif_Env(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *k = ft_to_str(a[0], &len);
+    const char *v = getenv(k);
+    Value r = v ? make_str_cstr(v) : make_null();
+    free(k);
+    return r;
+}
+
+static Value make_record(const char *type, int nfields, const char **names, Value *vals) {
+    Value v;
+    FtRec *rec = (FtRec *)xmalloc(sizeof(FtRec));
+    rec->type_name = type;
+    rec->n = nfields;
+    rec->fn = (const char **)xmalloc(sizeof(char *) * (size_t)(nfields ? nfields : 1));
+    rec->fv = (Value *)xmalloc(sizeof(Value) * (size_t)(nfields ? nfields : 1));
+    for (int i = 0; i < nfields; i++) { rec->fn[i] = names[i]; rec->fv[i] = vals[i]; }
+    v.t = VT_REC;
+    v.u.r = rec;
+    v.pad = 0;
+    return v;
+}
+
+static Value bif_Ok(Value *a, int32_t n) {
+    (void)n;
+    const char *nm[] = {"v"};
+    Value vs[1] = { n >= 1 ? a[0] : make_null() };
+    return make_record("Ok", 1, nm, vs);
+}
+
+static Value bif_Err(Value *a, int32_t n) {
+    (void)n;
+    const char *nm[] = {"e"};
+    Value vs[1] = { n >= 1 ? a[0] : make_null() };
+    return make_record("Err", 1, nm, vs);
+}
+
+static Value bif_IsErr(Value *a, int32_t n) {
+    (void)n;
+    return make_bool(a[0].t == VT_REC && strcmp(a[0].u.r->type_name, "Err") == 0);
+}
+
+static Value bif_Unwrap(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_REC && strcmp(a[0].u.r->type_name, "Ok") == 0) {
+        for (int64_t i = 0; i < a[0].u.r->n; i++)
+            if (strcmp(a[0].u.r->fn[i], "v") == 0) return a[0].u.r->fv[i];
+        return make_null();
+    }
+    if (a[0].t == VT_REC && strcmp(a[0].u.r->type_name, "Err") == 0) {
+        ft_error("Unwrap: Err");
+    }
+    ft_error("Unwrap: not a Result");
+    return make_null();
+}
+
+static Value bif_Flt(Value *a, int32_t n) {
+    (void)n;
+    Value r = make_list(4);
+    if (a[0].t != VT_LST) ft_error("Flt: not a list");
+    for (int64_t i = 0; i < a[0].u.l->n; i++) {
+        Value arg = a[0].u.l->it[i];
+        Value keep = call_value(a[1], &arg, 1);
+        if (ft_truthy(keep)) list_push(r.u.l, arg);
+    }
+    return r;
+}
+
+static Value bif_Mp(Value *a, int32_t n) {
+    (void)n;
+    Value r = make_list(4);
+    if (a[0].t != VT_LST) ft_error("Mp: not a list");
+    for (int64_t i = 0; i < a[0].u.l->n; i++) {
+        Value arg = a[0].u.l->it[i];
+        list_push(r.u.l, call_value(a[1], &arg, 1));
+    }
+    return r;
+}
+
+static Value bif_Chunk(Value *a, int32_t n) {
+    (void)n;
+    int64_t k = as_int(a[1]);
+    if (k <= 0) ft_error("Chunk: size must be > 0");
+    Value r = make_list(4);
+    if (a[0].t == VT_LST) {
+        for (int64_t i = 0; i < a[0].u.l->n; i += k) {
+            int64_t m = a[0].u.l->n - i;
+            if (m > k) m = k;
+            Value part = make_list(m);
+            for (int64_t j = 0; j < m; j++) list_push(part.u.l, a[0].u.l->it[i + j]);
+            list_push(r.u.l, part);
+        }
+    } else if (a[0].t == VT_STR) {
+        /* chunk chars back into strings */
+        int64_t nch = utf8_len(a[0].u.s->b, a[0].u.s->n);
+        int64_t ci = 0, bstart = 0, c0count = 0;
+        char *buf = NULL; int64_t ln = 0, cap = 0;
+        for (int64_t p = 0; p < a[0].u.s->n; ) {
+            unsigned char c0 = (unsigned char)a[0].u.s->b[p];
+            int64_t adv = 1;
+            if (c0 < 0x80) adv = 1;
+            else if ((c0 & 0xE0) == 0xC0) adv = 2;
+            else if ((c0 & 0xF0) == 0xE0) adv = 3;
+            else if ((c0 & 0xF8) == 0xF0) adv = 4;
+            sb_append(&buf, &ln, &cap, a[0].u.s->b + p, adv);
+            p += adv;
+            c0count++;
+            if (c0count == k || p >= a[0].u.s->n) {
+                list_push(r.u.l, make_str(buf, ln));
+                ln = 0; if (buf) buf[0] = 0;
+                c0count = 0;
+            }
+            ci++;
+        }
+        free(buf);
+        (void)nch; (void)bstart;
+    } else ft_error("Chunk: not a sequence");
+    return r;
+}
+
+static Value bif_Clamp(Value *a, int32_t n) {
+    (void)n;
+    double v = as_num(a[0], "Clamp"), lo = as_num(a[1], "Clamp"), hi = as_num(a[2], "Clamp");
+    if (lo > hi) ft_error("Clamp: lo > hi");
+    if (v < lo) return a[1];
+    if (v > hi) return a[2];
+    return a[0];
+}
+
+/* ---- module binding / main ---- */
+static void bind_named_functions(void) {
+    for (int32_t i = 0; i < g_mod->nprotos; i++) {
+        const Proto *p = &g_mod->protos[i];
+        if (p->name && p->name[0] != '<') {
+            FtFun *f = (FtFun *)xmalloc(sizeof(FtFun));
+            f->proto_idx = i;
+            f->closure = g_globals;
+            Value v;
+            v.t = VT_FUN;
+            v.u.f = f;
+            v.pad = 0;
+            frame_define(g_globals, p->name, v);
+        }
+    }
+}
+
+int ftvm_main(const ModuleDef *mod, int argc, char **argv) {
+    g_mod = mod;
+    g_argc = argc;
+    g_argv = argv;
+    g_sp = 0;
+    g_depth = 0;
+    g_iter_sp = 0;
+    g_globals = frame_new(NULL);
+    bind_named_functions();
+
+    /* find last proto named "main" */
+    int32_t main_idx = -1;
+    for (int32_t i = 0; i < mod->nprotos; i++) {
+        if (mod->protos[i].name && strcmp(mod->protos[i].name, "main") == 0)
+            main_idx = i;
+    }
+    if (main_idx < 0) {
+        fprintf(stderr, "ft error: no main()\n");
+        return 1;
+    }
+    Frame *mf = frame_new(g_globals);
+    const Proto *mp = &mod->protos[main_idx];
+    for (int32_t i = 0; i < mp->nparams; i++)
+        frame_define(mf, mp->params[i], make_null());
+    g_depth = 1;
+    exec_proto(mp, mf);
+    return 0;
+}
