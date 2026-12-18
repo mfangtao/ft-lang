@@ -20,14 +20,85 @@
 #include <windows.h>
 #endif
 
+/* ---- threads (Win32 / pthreads) ----
+   Interpreter state (stack, iterators, error slots, guard) is thread-local so
+   Go() can run real OS threads. Shared values (lists/maps/records/Chan) are
+   not locked — same contract as the Python VM (see ft_docs/CONCURRENCY.md). */
+#if defined(_WIN32)
+typedef CRITICAL_SECTION FtMutex;
+typedef CONDITION_VARIABLE FtCond;
+typedef HANDLE FtThread;
+#if defined(_MSC_VER)
+#define FT_TLS __declspec(thread)
+#else
+#define FT_TLS __thread
+#endif
+static void ft_mutex_init(FtMutex *m) { InitializeCriticalSection(m); }
+static void ft_mutex_lock(FtMutex *m) { EnterCriticalSection(m); }
+static void ft_mutex_unlock(FtMutex *m) { LeaveCriticalSection(m); }
+static void ft_cond_init(FtCond *c) { InitializeConditionVariable(c); }
+static void ft_cond_wait(FtCond *c, FtMutex *m) { SleepConditionVariableCS(c, m, INFINITE); }
+static void ft_cond_signal(FtCond *c) { WakeConditionVariable(c); }
+static void ft_cond_broadcast(FtCond *c) { WakeAllConditionVariable(c); }
+static void ft_task_main(void *arg); /* defined with concurrency builtins */
+static DWORD WINAPI ft_thread_trampoline(LPVOID p) {
+    ft_task_main(p);
+    return 0;
+}
+static int ft_thread_spawn(FtThread *th, void *arg) {
+    HANDLE h = CreateThread(NULL, 0, ft_thread_trampoline, arg, 0, NULL);
+    if (!h) return 0;
+    *th = h;
+    return 1;
+}
+static void ft_thread_join(FtThread th) {
+    WaitForSingleObject(th, INFINITE);
+    CloseHandle(th);
+}
+static void ft_sleep_ms(int64_t ms) {
+    if (ms <= 0) return;
+    if (ms > 0x7fffffff) ms = 0x7fffffff;
+    Sleep((DWORD)ms);
+}
+#else
+#include <pthread.h>
+typedef pthread_mutex_t FtMutex;
+typedef pthread_cond_t  FtCond;
+typedef pthread_t       FtThread;
+#if defined(_MSC_VER)
+#define FT_TLS __declspec(thread)
+#else
+#define FT_TLS __thread
+#endif
+static void ft_mutex_init(FtMutex *m) { pthread_mutex_init(m, NULL); }
+static void ft_mutex_lock(FtMutex *m) { pthread_mutex_lock(m); }
+static void ft_mutex_unlock(FtMutex *m) { pthread_mutex_unlock(m); }
+static void ft_cond_init(FtCond *c) { pthread_cond_init(c, NULL); }
+static void ft_cond_wait(FtCond *c, FtMutex *m) { pthread_cond_wait(c, m); }
+static void ft_cond_signal(FtCond *c) { pthread_cond_signal(c); }
+static void ft_cond_broadcast(FtCond *c) { pthread_cond_broadcast(c); }
+static void ft_task_main(void *arg); /* defined with concurrency builtins */
+static int ft_thread_spawn(FtThread *th, void *arg) {
+    return pthread_create(th, NULL, (void *(*)(void *))ft_task_main, arg) == 0;
+}
+static void ft_thread_join(FtThread th) { pthread_join(th, NULL); }
+static void ft_sleep_ms(int64_t ms) {
+    if (ms <= 0) return;
+    struct timespec ts;
+    ts.tv_sec = (time_t)(ms / 1000);
+    ts.tv_nsec = (long)((ms % 1000) * 1000000L);
+    nanosleep(&ts, NULL);
+}
+#endif
+
 #define STACK_MAX   8192
 #define MAX_DEPTH   256
 #define ARENA_CHUNK 65536
 
-/* ---- globals ---- */
-static Value g_stack[STACK_MAX];
-static int   g_sp;
-static int   g_depth;
+/* ---- globals (interpreter state is per-thread) ---- */
+static FT_TLS Value g_stack[STACK_MAX];
+static FT_TLS int   g_sp;
+static FT_TLS int   g_depth;
 static const ModuleDef *g_mod;
 static Frame *g_globals;
 static char **g_argv;
@@ -41,10 +112,15 @@ typedef struct {
     int      saved_depth;
 } GuardCtx;
 
-static GuardCtx *g_guard;
-static char g_errmsg[512];
-static int  g_err_line, g_err_col;      /* last synced source pos (innermost op) */
-static int  g_cur_ins_line, g_cur_ins_col; /* currently executing instruction's own pos */
+static FT_TLS GuardCtx *g_guard;
+static FT_TLS char g_errmsg[512];
+static FT_TLS int  g_err_line, g_err_col;      /* last synced source pos (innermost op) */
+static FT_TLS int  g_cur_ins_line, g_cur_ins_col; /* currently executing instruction's own pos */
+
+/* line-atomic O() across Go threads */
+static FtMutex g_print_mu;
+static void print_lock(void) { ft_mutex_lock(&g_print_mu); }
+static void print_unlock(void) { ft_mutex_unlock(&g_print_mu); }
 
 /* ---- forward ---- */
 static Value exec_proto(const Proto *p, Frame *frame);
@@ -270,6 +346,13 @@ static Value bif_Now(Value *a, int32_t n);
 static Value bif_FmtTime(Value *a, int32_t n);
 static Value bif_Since(Value *a, int32_t n);
 static Value bif_Match(Value *a, int32_t n);
+static Value bif_Go(Value *a, int32_t n);
+static Value bif_Wait(Value *a, int32_t n);
+static Value bif_Sleep(Value *a, int32_t n);
+static Value bif_Chan(Value *a, int32_t n);
+static Value bif_Put(Value *a, int32_t n);
+static Value bif_Take(Value *a, int32_t n);
+static Value bif_Par(Value *a, int32_t n);
 
 enum {
     BIF_O = 1, BIF_Z, BIF_P, BIF_G, BIF_S, BIF_C, BIF_Rg, BIF_Sp, BIF_J,
@@ -283,7 +366,8 @@ enum {
     BIF_Ok, BIF_Err, BIF_IsErr, BIF_Unwrap,
     BIF_Flt, BIF_Mp, BIF_Chunk, BIF_Clamp,
     BIF_SrtK, BIF_Read, BIF_Write, BIF_Exist, BIF_App,
-    BIF_JsonP, BIF_JsonS, BIF_Now, BIF_FmtTime, BIF_Since, BIF_Match
+    BIF_JsonP, BIF_JsonS, BIF_Now, BIF_FmtTime, BIF_Since, BIF_Match,
+    BIF_Go, BIF_Wait, BIF_Sleep, BIF_Chan, BIF_Put, BIF_Take, BIF_Par
 };
 
 typedef struct { const char *name; int32_t id; BifFn fn; } BifDef;
@@ -361,6 +445,13 @@ static const BifDef BIFS[] = {
     {"FmtTime", BIF_FmtTime, bif_FmtTime},
     {"Since", BIF_Since, bif_Since},
     {"Match", BIF_Match, bif_Match},
+    {"Go", BIF_Go, bif_Go}, {"go", BIF_Go, bif_Go},
+    {"Wait", BIF_Wait, bif_Wait}, {"wait", BIF_Wait, bif_Wait},
+    {"Sleep", BIF_Sleep, bif_Sleep}, {"sleep", BIF_Sleep, bif_Sleep},
+    {"Chan", BIF_Chan, bif_Chan},
+    {"Put", BIF_Put, bif_Put},
+    {"Take", BIF_Take, bif_Take},
+    {"Par", BIF_Par, bif_Par},
     {NULL, 0, NULL}
 };
 
@@ -453,6 +544,10 @@ static int ft_eq(Value a, Value b) {
     }
     if (a.t == VT_FUN && b.t == VT_FUN)
         return a.u.f == b.u.f;
+    if (a.t == VT_TASK && b.t == VT_TASK)
+        return a.u.task == b.u.task;
+    if (a.t == VT_CHAN && b.t == VT_CHAN)
+        return a.u.chan == b.u.chan;
     return 0;
 }
 
@@ -577,6 +672,12 @@ static void to_str_rec(Value x, char **buf, int64_t *n, int64_t *cap) {
         break;
     case VT_BIF:
         sb_append_cstr(buf, n, cap, "<builtin>");
+        break;
+    case VT_TASK:
+        sb_append_cstr(buf, n, cap, "<task>");
+        break;
+    case VT_CHAN:
+        sb_append_cstr(buf, n, cap, "<chan>");
         break;
     default:
         sb_append_cstr(buf, n, cap, "?");
@@ -904,8 +1005,8 @@ typedef struct {
 } Iter;
 
 #define ITER_MAX 64
-static Iter g_iters[ITER_MAX];
-static int  g_iter_sp;
+static FT_TLS Iter g_iters[ITER_MAX];
+static FT_TLS int  g_iter_sp;
 
 static void iter_new(Value it) {
     if (g_iter_sp >= ITER_MAX) ft_error("too many nested iterators");
@@ -1158,12 +1259,16 @@ static Value exec_proto(const Proto *p, Frame *frame) {
 /* ---- builtins ---- */
 static Value bif_O(Value *a, int32_t n) {
     if (n == 0) {
+        print_lock();
         printf("\n");
+        print_unlock();
     } else {
         int64_t len;
         char *s = ft_to_str(a[0], &len);
+        print_lock();
         fwrite(s, 1, (size_t)len, stdout);
         fputc('\n', stdout);
+        print_unlock();
         free(s);
     }
     return make_null();
@@ -1377,6 +1482,8 @@ static Value bif_Y(Value *a, int32_t n) {
     case VT_MAP: return make_str_cstr("m");
     case VT_REC: return make_str_cstr(a[0].u.r->type_name);
     case VT_FUN: case VT_BIF: return make_str_cstr("F");
+    case VT_TASK: return make_str_cstr("t");
+    case VT_CHAN: return make_str_cstr("c");
     default: return make_str_cstr("u");
     }
 }
@@ -2731,6 +2838,227 @@ static Value bif_Match(Value *a, int32_t n) {
     return make_bool(matched);
 }
 
+/* ---- concurrency: Go / Wait / Sleep / Chan / Put / Take / Par ----
+   Real OS threads (Win32 / pthreads). Interpreter stack is thread-local;
+   heap values are shared without locks (matches Python VM contract). */
+
+struct FtTask {
+    FtMutex  mu;
+    FtCond   cv;
+    int      done;
+    Value    result;
+    int      has_err;
+    char     errmsg[512];
+    int      err_line, err_col;
+    FtThread th;
+    int      joined;
+    Value    fn;
+    Value   *args;
+    int32_t  argc;
+};
+
+typedef struct FtChanNode {
+    Value v;
+    struct FtChanNode *next;
+} FtChanNode;
+
+struct FtChan {
+    FtMutex mu;
+    FtCond  cv;
+    FtChanNode *head, *tail;
+};
+
+/* registry of every Go() task — joined at process end (join-all on exit) */
+static FtTask **g_tasks;
+static int g_ntasks, g_task_cap;
+static FtMutex g_tasks_mu;
+
+static void task_register(FtTask *t) {
+    ft_mutex_lock(&g_tasks_mu);
+    if (g_ntasks >= g_task_cap) {
+        g_task_cap = g_task_cap ? g_task_cap * 2 : 8;
+        g_tasks = (FtTask **)xrealloc(g_tasks, sizeof(FtTask *) * (size_t)g_task_cap);
+    }
+    g_tasks[g_ntasks++] = t;
+    ft_mutex_unlock(&g_tasks_mu);
+}
+
+static void task_wait_done(FtTask *t) {
+    ft_mutex_lock(&t->mu);
+    while (!t->done) ft_cond_wait(&t->cv, &t->mu);
+    ft_mutex_unlock(&t->mu);
+    if (!t->joined) {
+        ft_thread_join(t->th);
+        t->joined = 1;
+    }
+}
+
+static void join_pending_tasks(void) {
+    ft_mutex_lock(&g_tasks_mu);
+    int n = g_ntasks;
+    FtTask **ts = g_tasks;
+    ft_mutex_unlock(&g_tasks_mu);
+    for (int i = 0; i < n; i++) {
+        FtTask *t = ts[i];
+        if (!t) continue;
+        task_wait_done(t);
+    }
+}
+
+static void ft_task_main(void *arg) {
+    FtTask *t = (FtTask *)arg;
+    GuardCtx ctx;
+    ctx.active = 1;
+    ctx.saved_sp = 0;
+    ctx.saved_depth = 0;
+    GuardCtx *prev = g_guard;
+    g_guard = &ctx;
+    if (setjmp(ctx.env) == 0) {
+        t->result = call_value(t->fn, t->args, t->argc);
+        t->has_err = 0;
+    } else {
+        t->has_err = 1;
+        memcpy(t->errmsg, g_errmsg, sizeof(t->errmsg));
+        t->errmsg[sizeof(t->errmsg) - 1] = 0;
+        t->err_line = g_err_line ? g_err_line : g_cur_ins_line;
+        t->err_col  = g_err_col  ? g_err_col  : g_cur_ins_col;
+    }
+    g_guard = prev;
+    ft_mutex_lock(&t->mu);
+    t->done = 1;
+    ft_cond_broadcast(&t->cv);
+    ft_mutex_unlock(&t->mu);
+}
+
+static int is_callable(Value v) {
+    return v.t == VT_FUN || v.t == VT_BIF;
+}
+
+static Value make_task(Value fn, Value *args, int32_t argc) {
+    FtTask *t = (FtTask *)xmalloc(sizeof(FtTask));
+    memset(t, 0, sizeof(*t));
+    ft_mutex_init(&t->mu);
+    ft_cond_init(&t->cv);
+    t->fn = fn;
+    t->argc = argc;
+    t->args = NULL;
+    if (argc > 0) {
+        t->args = (Value *)xmalloc(sizeof(Value) * (size_t)argc);
+        for (int32_t i = 0; i < argc; i++) t->args[i] = args[i];
+    }
+    task_register(t);
+    if (!ft_thread_spawn(&t->th, t)) {
+        /* spawn failed: run inline so Wait still yields a value */
+        ft_task_main(t);
+        t->joined = 1; /* no OS thread to join */
+    }
+    Value v;
+    v.t = VT_TASK; v.u.task = t; v.pad = 0;
+    return v;
+}
+
+static Value wait_one(Value x) {
+    if (x.t != VT_TASK)
+        ft_error("Wait: expected a Task from Go(...)");
+    FtTask *t = x.u.task;
+    task_wait_done(t);
+    if (t->has_err) {
+        /* surface the original error site (matches Python re-raise) */
+        g_err_line = t->err_line;
+        g_err_col = t->err_col;
+        ft_error("%s", t->errmsg);
+    }
+    return t->result;
+}
+
+static Value bif_Go(Value *a, int32_t n) {
+    if (n < 1) ft_error("Go: first argument must be a function");
+    if (!is_callable(a[0]))
+        ft_error("Go: first argument must be a function");
+    return make_task(a[0], n > 1 ? a + 1 : NULL, n - 1);
+}
+
+static Value bif_Wait(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t == VT_LST) {
+        int64_t k = a[0].u.l->n;
+        Value out = make_list(k);
+        for (int64_t i = 0; i < k; i++)
+            list_push(out.u.l, wait_one(a[0].u.l->it[i]));
+        return out;
+    }
+    return wait_one(a[0]);
+}
+
+static Value bif_Sleep(Value *a, int32_t n) {
+    (void)n;
+    int64_t ms = as_int(a[0]);
+    ft_sleep_ms(ms);
+    return make_null();
+}
+
+static Value bif_Chan(Value *a, int32_t n) {
+    (void)a; (void)n;
+    FtChan *c = (FtChan *)xmalloc(sizeof(FtChan));
+    memset(c, 0, sizeof(*c));
+    ft_mutex_init(&c->mu);
+    ft_cond_init(&c->cv);
+    Value v;
+    v.t = VT_CHAN; v.u.chan = c; v.pad = 0;
+    return v;
+}
+
+static Value bif_Put(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t != VT_CHAN)
+        ft_error("Put: first argument must be a Chan");
+    FtChan *c = a[0].u.chan;
+    FtChanNode *node = (FtChanNode *)xmalloc(sizeof(FtChanNode));
+    node->v = a[1];
+    node->next = NULL;
+    ft_mutex_lock(&c->mu);
+    if (c->tail) c->tail->next = node;
+    else c->head = node;
+    c->tail = node;
+    ft_cond_signal(&c->cv);
+    ft_mutex_unlock(&c->mu);
+    return a[1];
+}
+
+static Value bif_Take(Value *a, int32_t n) {
+    (void)n;
+    if (a[0].t != VT_CHAN)
+        ft_error("Take: first argument must be a Chan");
+    FtChan *c = a[0].u.chan;
+    ft_mutex_lock(&c->mu);
+    while (!c->head) ft_cond_wait(&c->cv, &c->mu);
+    FtChanNode *node = c->head;
+    c->head = node->next;
+    if (!c->head) c->tail = NULL;
+    ft_mutex_unlock(&c->mu);
+    Value v = node->v;
+    free(node);
+    return v;
+}
+
+static Value bif_Par(Value *a, int32_t n) {
+    (void)n;
+    if (!is_callable(a[1]))
+        ft_error("Par: second argument must be a function");
+    Value seq = seq_copy(a[0], "Par");
+    int64_t k = 0;
+    if (seq.t == VT_LST) k = seq.u.l->n;
+    Value tasks = make_list(k);
+    for (int64_t i = 0; i < k; i++) {
+        Value arg = seq.u.l->it[i];
+        list_push(tasks.u.l, make_task(a[1], &arg, 1));
+    }
+    Value out = make_list(k);
+    for (int64_t i = 0; i < k; i++)
+        list_push(out.u.l, wait_one(tasks.u.l->it[i]));
+    return out;
+}
+
 /* ---- module binding / main ---- */
 static void bind_named_functions(void) {
     for (int32_t i = 0; i < g_mod->nprotos; i++) {
@@ -2755,6 +3083,8 @@ int ftvm_main(const ModuleDef *mod, int argc, char **argv) {
     g_sp = 0;
     g_depth = 0;
     g_iter_sp = 0;
+    ft_mutex_init(&g_tasks_mu);
+    ft_mutex_init(&g_print_mu);
     g_globals = frame_new(NULL);
     bind_named_functions();
 
@@ -2774,5 +3104,7 @@ int ftvm_main(const ModuleDef *mod, int argc, char **argv) {
         frame_define(mf, mp->params[i], make_null());
     g_depth = 1;
     exec_proto(mp, mf);
+    /* join-all on exit: fire-and-forget Go() tasks finish before process end */
+    join_pending_tasks();
     return 0;
 }

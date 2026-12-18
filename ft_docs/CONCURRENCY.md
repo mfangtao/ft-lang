@@ -22,8 +22,9 @@
 | 后端 | 行为 |
 |---|---|
 | **Python VM** (`ft run`) | **真线程**（`threading`）。`Go` 即开线程；`Wait` join；`Sleep` 真睡眠。 |
+| **native ftvm** (`ft buildx` / `ft nativevm`) | **真线程**（Win32 / pthreads）。解释器栈 thread-local；`Chan` 无界队列；退出前 join-all。`ccall` 仍编译期拒绝。 |
 | **JS** (`ft build` → node) | **顺序执行**：`Go(fn)` 立即调用并缓存结果，`Wait` 取结果。无并行加速。`Sleep` 为空操作。 |
-| **C** (`ft buildc`) | **未实现**。使用 `Go/Wait/Sleep/Chan/Put/Take/Par` 时 `buildc` 编译期拒绝（同文件/JSON/时间组策略）。 |
+| **C99 独立后端** (`ft buildc`) | **未实现**。使用 `Go/Wait/Sleep/Chan/Put/Take/Par` 时 `buildc` 编译期拒绝（同文件/JSON/时间组策略）。 |
 
 ## 示例（可运行）
 
@@ -62,8 +63,8 @@ F main(){
 3. **打印交错**：并发 `O()` 行可能交错。测试勿断言打印顺序，只断言 `Wait` 后的值。
 4. **Lambda 体是表达式**：`()=>…` 不能写语句块。多语句任务请用命名函数 `F work(){…}`。
 5. **`Wait` 非 Task 会报错**；Task 只能 `Wait` 一次结果语义（重复 Wait 返回同一结果）。
-6. **JS 后端无并行**：需要真并行请用 VM 或未来 async 后端。
-7. **递归深度**按线程计（thread-local），互不影响。
+6. **JS 后端无并行**：需要真并行请用 VM 或 native ftvm（`ft buildx`）。
+7. **递归深度**按线程计（thread-local），互不影响。native ftvm 同（解释器栈 TLS）。
 
 ## 设计取舍
 
@@ -76,7 +77,12 @@ F main(){
 
 `ft_tests/test_concurrency.py`（14 项）覆盖：值可见、参数传递、lambda、Wait 列表顺序、共享 list 副作用、Sleep 并行重叠、Chan、Par、fire-and-forget、错误信息。
 
+native ftvm 差分：`ft_tests/test_native_vm.py` 的 `go_*` / `chan_*` / `par_*` /
+`task_type` / `sleep_seq` 对等用例 + `wait_err` 错误格式（`Wait` 重抛保留原
+`line:col`）。
+
 ```bash
 python -m pytest ft_tests/test_concurrency.py -q
+python -m ft_tests.test_native_vm
 python ft_bench/run_cookbook.py   # 含 31–40 并发/算法样例
 ```

@@ -269,11 +269,11 @@ int main(int argc, char **argv) {
     return header + "".join(proto_parts) + rec_keys_decl + rec_defs + proto_table + rec_table + main_fn
 
 
-# Concurrency + ccall: the native ftvm has no threads/channels/FFI. Refuse at
-# compile time with a clear error instead of failing at runtime.
+# ccall: the native ftvm has no host FFI registry. Refuse at compile time with
+# a clear error instead of failing at runtime. Concurrency (Go/Wait/Sleep/
+# Chan/Put/Take/Par) is implemented in ft_native/ftvm.c (Win32 / pthreads).
 _NATIVE_UNSUPPORTED = (
-    "Go", "Wait", "Sleep", "Chan", "Put", "Take", "Par", "ccall",
-    "go", "wait", "sleep",
+    "ccall",
 )
 
 
@@ -351,7 +351,8 @@ def compile_multi_to_exe(c_paths: List[str], exe_path: str,
     else:
         files = " ".join('"%s"' % c for c in abs_cs)
         incflags = " ".join('-I"%s"' % d for d in incs)
-        cmd = '"%s" -O2 -std=c99 %s -o "%s" %s -lm' % (compiler["cc"], incflags, exe_abs, files)
+        cmd = '"%s" -O2 -std=c99 %s -o "%s" %s -lm -lpthread' % (
+            compiler["cc"], incflags, exe_abs, files)
     try:
         r = subprocess.run(cmd, shell=True, cwd=out_dir, capture_output=True, text=True,
                            encoding="utf-8", errors="replace")

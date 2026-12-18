@@ -20,7 +20,9 @@ enum {
     VT_MAP = 6,
     VT_REC = 7,
     VT_FUN = 8,
-    VT_BIF = 9
+    VT_BIF = 9,
+    VT_TASK = 10,   /* Go(...) handle */
+    VT_CHAN = 11    /* Chan() unbounded MPMC queue */
 };
 
 typedef struct FtStr  FtStr;
@@ -28,6 +30,8 @@ typedef struct FtLst  FtLst;
 typedef struct FtMap  FtMap;
 typedef struct FtRec  FtRec;
 typedef struct FtFun  FtFun;
+typedef struct FtTask FtTask;
+typedef struct FtChan FtChan;
 typedef struct Frame Frame;
 
 typedef struct Value {
@@ -42,6 +46,8 @@ typedef struct Value {
         FtMap  *m;
         FtRec  *r;
         FtFun  *f;
+        FtTask *task;
+        FtChan *chan;
         int32_t bif;
     } u;
 } Value;

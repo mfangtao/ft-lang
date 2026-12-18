@@ -98,8 +98,31 @@ Native ftvm agrees with the VM here. Full table in `ft_docs/NUMPOLICY.md` §1
 Assert Floor Ceil Round Pow Sqrt Lines Pad Argv Env Ok Err IsErr Unwrap
 Flt Mp Chunk Clamp` (+ English aliases).
 
-Not in v1: `Go/Wait/Sleep/Chan/Par`, file/json/time (`Read/Write/JsonP/Now/...`),
-`SrtK`, `ccall`.
+File/json/time + SrtK: `Read Write Exist App JsonP JsonS Now FmtTime Since
+Match Lines Pad SrtK`.
+
+**Concurrency (real OS threads):** `Go/Wait/Sleep` + `Chan/Put/Take` + `Par`
+(+ aliases `go`/`wait`/`sleep`). Win32 threads on MSVC, pthreads elsewhere.
+`Y(task)="t"`, `Y(chan)="c"`. Join-all on exit. See `ft_docs/CONCURRENCY.md`.
+
+Not in v1: `ccall` (compile-time refuse; no host FFI table in ftvm).
+
+## Concurrency in ftvm
+
+| Rule | Behavior |
+|------|----------|
+| `Go(fn,…)` | real OS thread; returns Task immediately |
+| `Wait(t)` / `Wait([t…])` | join; re-raises the task error at its original `line:col` |
+| `Sleep(ms)` | blocks the current thread |
+| `Chan`/`Put`/`Take` | unbounded MPMC queue (mutex + condvar) |
+| `Par(xs,fn)` | one `Go` per item, `Wait` all |
+| exit | join every pending task (fire-and-forget) |
+| shared containers | **not locked** — same contract as the Python VM |
+
+Interpreter state (stack, iterators, error slots, Guard) is **thread-local**.
+Heap values (list/map/record/string) are shared without locks; use `Chan` or
+per-task structures for hand-off. Covered by the `go_*` / `chan_*` / `par_*`
+parity cases and `wait_err` error-format case in `ft_tests/test_native_vm.py`.
 
 ## Performance (MSVC /O2, warm)
 

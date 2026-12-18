@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.3 — 2026-12-18 (native concurrency)
+
+- **Native ftvm concurrency**: `Go/Wait/Sleep` + `Chan/Put/Take` + `Par` run on
+  real OS threads (Win32 / pthreads). Interpreter stack is thread-local;
+  `Chan` is an unbounded MPMC queue; join-all on exit. `Wait` re-raises task
+  errors at the original `line:col` (parity with the Python VM).
+- `Y(task)="t"` / `Y(chan)="c"` match the VM. `ccall` remains compile-time
+  refused on native (no host FFI table).
+- Differential tests: `go_*` / `chan_*` / `par_*` / `task_type` / `sleep_seq`
+  parity + `wait_err` error format. Docs: `NATIVE_VM.md`, `CONCURRENCY.md`.
+
 ## 1.4.2 — 2026-12-18 (native C VM)
 
 - **Native bytecode VM** (`ft_native/ftvm.c`): `ft buildx` / `ft nativevm` — fib(22) **~10 ms** vs ~380 ms Python VM

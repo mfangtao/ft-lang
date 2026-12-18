@@ -127,6 +127,22 @@ CASES = [
     ("jsonp", r'F main(){O(Y(JsonP("1"))) O(Y(JsonP("1.5"))) O(JsonS(JsonP("{\"b\":1,\"a\":[1,2]}"))) O(JsonS(JsonP("[true,false,null,3.5]")))}'),
     ("fmttime", "F main(){O(FmtTime(0)) O(FmtTime(1700000000))}"),
     ("now_since", "F main(){t=Now() O(t>1700000000) O(Since(t)<10.0) O(Since(t)>=0.0)}"),
+    ("go_wait", "F add(a,b){return a+b}\nF main(){t=Go(add,1,2) O(Wait(t)) O(Wait(Go(add,1,2)))}"),
+    ("go_wait_list",
+     "F id(x){return x}\nF main(){ts=[Go(id,1),Go(id,2),Go(id,3)] O(Wait(ts))}"),
+    ("go_lambda", "F main(){t=Go(()=>7*6) O(Wait(t))}"),
+    ("go_args", "F add(a,b){return a+b}\nF main(){O(Wait(Go(add,10,20)))}"),
+    ("go_side_effect",
+     "F bump(xs){P(xs,99) return 0}\nF main(){xs=[] t=Go(bump,xs) Wait(t) O(xs)}"),
+    ("chan_put_take",
+     "F produce(ch){Put(ch,10) Put(ch,20) return 0}\n"
+     "F main(){ch=Chan() t=Go(produce,ch) O(Take(ch)) O(Take(ch)) Wait(t)}"),
+    ("chan_values",
+     "F produce(ch){Put(ch,\"a\") Put(ch,\"b\") return 0}\n"
+     "F main(){ch=Chan() t=Go(produce,ch) acc=[] acc=P(acc,Take(ch)) acc=P(acc,Take(ch)) Wait(t) O(acc)}"),
+    ("par_map", "F sq(x){return x*x}\nF main(){O(Par([1,2,3,4],sq)) O(Par([],sq)) O(Par([2,4],(x)=>x+1))}"),
+    ("task_type", "F main(){t=Go(()=>1) O(Y(t)) O(Y(Chan()))}"),
+    ("sleep_seq", "F main(){Sleep(1) O(\"slept\")}"),
 ]
 
 
@@ -185,17 +201,12 @@ def test_file_json_time_paths() -> None:
         print("OK time_file")
 
 
-def test_native_refuses_concurrency() -> None:
+def test_native_refuses_ccall() -> None:
     from ft.codegen_native import compile_to_c
     from ft.errors import FTError
+    # ccall still refused (no host FFI registry in ftvm). Concurrency
+    # (Go/Wait/Sleep/Chan/Put/Take/Par) is implemented — see CASES.
     cases = [
-        ("Go", "F main(){Go(()=>1)}"),
-        ("Wait", "F main(){Wait(1)}"),
-        ("Sleep", "F main(){Sleep(1)}"),
-        ("Chan", "F main(){Chan()}"),
-        ("Put", "F main(){Put(Chan(),1)}"),
-        ("Take", "F main(){Take(Chan())}"),
-        ("Par", "F main(){Par([1],(x)=>x)}"),
         ("ccall", 'F main(){ccall("x")}'),
     ]
     for name, src in cases:
@@ -206,7 +217,23 @@ def test_native_refuses_concurrency() -> None:
             assert name in str(e), e
         else:
             raise AssertionError(f"expected refusal for {name}")
-    print("OK refuses concurrency/ccall")
+    print("OK refuses ccall")
+
+
+def test_native_concurrency_compiles() -> None:
+    """Go/Wait/Sleep/Chan/Put/Take/Par must no longer be compile-refused."""
+    from ft.codegen_native import compile_to_c
+    srcs = [
+        "F main(){t=Go(()=>1) O(Wait(t))}",
+        "F main(){Sleep(1)}",
+        "F main(){ch=Chan() Put(ch,1) O(Take(ch))}",
+        "F main(){O(Par([1,2],(x)=>x))}",
+        "F main(){t=go(()=>1) Wait(t) sleep(1)}",
+    ]
+    for src in srcs:
+        c = compile_to_c(src)
+        assert "ftvm_main" in c
+    print("OK concurrency compiles")
 
 
 def test_examples_parity() -> None:
@@ -282,6 +309,7 @@ def test_uncaught_error_format() -> None:
         ("undefined", "F main(){O(nope)}"),
         ("assert", "F main(){Assert(false)}"),
         ("recursion", "F f(n)=f(n+1)\nF main(){f(0)}"),
+        ("wait_err", "F boom(){return 1/0}\nF main(){t=Go(boom) O(Wait(t))}"),
     ]
     with tempfile.TemporaryDirectory(prefix="ft_native_err_") as td:
         workdir = Path(td)
@@ -336,7 +364,8 @@ def main() -> int:
     tests = [
         test_native_vm_parity,
         test_file_json_time_paths,
-        test_native_refuses_concurrency,
+        test_native_refuses_ccall,
+        test_native_concurrency_compiles,
         test_examples_parity,
         test_fib22_under_20ms,
         test_uncaught_error_format,
