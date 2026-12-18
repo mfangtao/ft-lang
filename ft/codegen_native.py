@@ -28,6 +28,20 @@ from .compiler import Module, Proto
 
 NATIVE_DIR = Path(__file__).resolve().parent.parent / "ft_native"
 
+
+def _native_dir() -> Path:
+    """Locate ft_native/: beside the package (repo/extracted portable zip),
+    then beside the entry script (zipapp: ft.pyz + ft_native/ side by side)."""
+    candidates = [
+        NATIVE_DIR,
+        Path(sys.argv[0]).resolve().parent / "ft_native",
+        Path.cwd() / "ft_native",
+    ]
+    for d in candidates:
+        if (d / "ftvm.c").is_file():
+            return d
+    return NATIVE_DIR
+
 # BINOP string → C enum (keep in sync with ftvm.h)
 _BINOP_CODE = {
     "+": 0, "-": 1, "*": 2, "/": 3, "%": 4,
@@ -249,7 +263,7 @@ def compile_file_to_c(path: str) -> str:
 
 
 def _vt_path() -> Path:
-    p = NATIVE_DIR / "ftvm.c"
+    p = _native_dir() / "ftvm.c"
     if not p.is_file():
         raise FileNotFoundError(f"missing native runtime: {p}")
     return p
@@ -343,7 +357,7 @@ def buildx(file: str, out: Optional[str] = None,
 
     ok, cmd, outtxt = compile_multi_to_exe(
         [str(_vt_path()), str(c_path)], str(exe_path), compiler,
-        include_dirs=[str(NATIVE_DIR)],
+        include_dirs=[str(_native_dir())],
     )
     if not ok:
         print(f"ft error: C compile failed: {cmd}\n{outtxt}", file=sys.stderr)

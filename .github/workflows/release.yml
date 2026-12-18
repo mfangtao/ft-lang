@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build-portable:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,14 +26,65 @@ jobs:
           python ft_bench/build_portable.py
           mkdir -p dist_out
           cp ft/dist/ft.pyz dist_out/
-          cp dist/ft-portable.zip dist_out/ || cp -r dist/ft-portable.zip dist_out/ || true
+          cp dist/ft-portable.zip dist_out/
+          ls -la dist_out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-portable
+          path: dist_out/
+          if-no-files-found: error
+
+  build-native-demo:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build native ftvm fib demo (MSVC)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist_out | Out-Null
+          python -m ft buildx ft_examples/fib.ft -o dist_out/ftvm-fib-demo.exe
+          $out = & .\dist_out\ftvm-fib-demo.exe | Out-String
+          Write-Host $out
+          if ($out -notmatch "55" -or $out -notmatch "6765") { throw "unexpected fib demo output: $out" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-native
+          path: dist_out/ftvm-fib-demo.exe
+          if-no-files-found: error
+
+  release:
+    needs: [build-portable, build-native-demo]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist_out
+          merge-multiple: true
+      - name: Compose release body (native VM notes)
+        run: |
+          {
+            echo "## Native C VM (ftvm)"
+            echo
+            echo "- **Prebuilt demo**: \`ftvm-fib-demo.exe\` — Windows x64 (MSVC /O2) build of \`ft_examples/fib.ft\` on the native bytecode VM (\`ft_native/ftvm.c\`)."
+            echo "- **Sources**: \`ft_native/ftvm.c\`, \`ft_native/ftvm.h\` — also inside \`ft-portable.zip\` under \`ft_native/\`."
+            echo "- **Docs**: \`ft_docs/NATIVE_VM.md\` — also inside \`ft-portable.zip\` under \`docs/NATIVE_VM.md\`."
+            echo "- **Build any program**: \`python -m ft buildx file.ft -o prog\` (writes prog.exe) or \`python -m ft nativevm file.ft\` (build to temp and run)."
+            echo
+            cat ft_docs/NATIVE_VM.md
+          } > dist_out/release_body.md
           ls -la dist_out
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          body_path: dist_out/release_body.md
           files: |
             dist_out/ft.pyz
             dist_out/ft-portable.zip
+            dist_out/ftvm-fib-demo.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

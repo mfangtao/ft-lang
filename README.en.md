@@ -110,10 +110,27 @@ add=(a,b)=>a+b                       # lambda
 
 Medium programs: FT often 0.6–0.85× Python on tokens/chars. Details: [ft_bench/](ft_bench/).
 
+## Native C VM
+
+`buildx` embeds FT bytecode as C data and links it with `ft_native/ftvm.c` into a
+native exe (MSVC / gcc / clang); `nativevm` builds to a temp dir and runs it:
+
+```bash
+python -m ft buildx ft_examples/fib.ft -o prog     # → prog.exe (+ prog.bc.c)
+python -m ft nativevm ft_examples/fib.ft           # build to temp and run
+```
+
+| program | Python stack VM | native ftvm |
+|---|---:|---:|
+| `fib(22)` | ~380 ms | **~10 ms** |
+
+Semantics match `ft/vm.py` (floor div, Python `%`, type-strict `==`).
+Details: [ft_docs/NATIVE_VM.md](ft_docs/NATIVE_VM.md); sources in [ft_native/](ft_native/).
+
 ## Toolchain
 
 ```bash
-python -m ft run|check|fmt|build|buildc|buildw|native|repl|lsp|test|gen|stats|doctor|pkg|translate
+python -m ft run|check|fmt|build|buildc|buildw|buildx|nativevm|native|repl|lsp|test|gen|stats|doctor|pkg|translate
 ```
 
 See [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) and [docs site](https://mfangtao.github.io/ft-lang/).

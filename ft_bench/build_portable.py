@@ -34,6 +34,9 @@ def main() -> int:
 
     shutil.copytree(ROOT / "ft", stage / "ft",
                     ignore=shutil.ignore_patterns("dist", "__pycache__", "*.pyc"))
+    # native C VM runtime (ftvm.c/ftvm.h) so `ft buildx`/`ft nativevm` work offline
+    shutil.copytree(ROOT / "ft_native", stage / "ft_native",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.obj", "*.o", "*.exe"))
     shutil.copytree(ROOT / "ft_docs" / "cookbook", stage / "cookbook")
 
     docs = stage / "docs"
@@ -41,6 +44,10 @@ def main() -> int:
     shutil.copy(ROOT / "README.md", docs / "README.md")
     shutil.copy(ROOT / "ft_docs" / "SPEC.md", docs / "SPEC.md")
     shutil.copy(ROOT / "ft_docs" / "PROMPT.md", docs / "PROMPT.md")
+    shutil.copy(ROOT / "ft_docs" / "NATIVE_VM.md", docs / "NATIVE_VM.md")
+    perf = ROOT / "ft_docs" / "PERF.md"
+    if perf.exists():
+        shutil.copy(perf, docs / "PERF.md")
     card = ROOT / "ft_docs" / "AGENT_CARD.md"
     if card.exists():
         shutil.copy(card, docs / "AGENT_CARD.md")
@@ -61,14 +68,17 @@ python ft.pyz run examples/fib.ft          # 栈 VM 运行
 python ft.pyz check examples/fib.ft        # 静态检查
 python ft.pyz tok examples/fib.ft          # 词法/token 统计
 python ft.pyz build examples/fib.ft -o fib.js   # 生成独立 JS
+python ft.pyz buildx examples/fib.ft -o fib     # 原生 ftvm exe（需 gcc/cl）
+python ft.pyz nativevm examples/fib.ft     # 原生构建到临时目录并运行
 ```
 
 目录 / Layout:
 - `ft.pyz`  独立 zipapp 运行器 / standalone runner
-- `ft/`     Python 包源码 / package source
+- `ft/`     Python 包源码（含 codegen_native.py）/ package source
+- `ft_native/`  原生 C VM（ftvm.c/ftvm.h）/ native C VM runtime
 - `cookbook/`  可运行示例（含 expect 输出）/ runnable examples
 - `examples/`  小示例 / tiny examples
-- `docs/`   SPEC / PROMPT / AGENT_CARD / prompt_card
+- `docs/`   SPEC / PROMPT / NATIVE_VM / AGENT_CARD / prompt_card
 """, encoding="utf-8")
 
     DIST.mkdir(exist_ok=True)

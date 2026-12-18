@@ -135,11 +135,29 @@ python ft_bench/run_gen.py && node ft_bench/count_gen.mjs
 
 工具链详见 [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md)；生成质量实测见 [ft_bench/gen_report.md](ft_bench/gen_report.md)。
 
+## Native C VM（原生 C 虚拟机）
+
+`buildx` 把 FT 字节码嵌入 C 数据，与 `ft_native/ftvm.c` 链接成原生 exe（需 MSVC/gcc/clang）；
+`nativevm` 一步构建到临时目录并直接运行：
+
+```bash
+python -m ft buildx ft_examples/fib.ft -o prog     # → prog.exe（+ prog.bc.c）
+python -m ft nativevm ft_examples/fib.ft           # 构建到临时目录并运行
+```
+
+| 程序 | Python 栈 VM | native ftvm |
+|---|---:|---:|
+| `fib(22)` | ~380 ms | **~10 ms** |
+
+语义与 `ft/vm.py` 一致（floor 除法、Python `%`、类型严格 `==`）；
+详见 [ft_docs/NATIVE_VM.md](ft_docs/NATIVE_VM.md)，源码在 [ft_native/](ft_native/)。
+
 ## 目录
 
 | 路径 | 内容 |
 |---|---|
 | `ft/` | 解释器：lexer / parser / compiler / stack VM / checker / JS codegen / sigla |
+| `ft_native/` | 原生 C VM（ftvm.c/ftvm.h，`buildx`/`nativevm` 后端） |
 | `ft_examples/` | 可运行示例 |
 | `ft_tests/` | 测试 |
 | `ft_bench/` | Token 与生成实测 |

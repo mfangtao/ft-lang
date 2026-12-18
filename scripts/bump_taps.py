@@ -18,6 +18,10 @@ and commits each tap repo if its files changed. The script never pushes;
 `git push` is left to you (or to .github/workflows/bump-taps.yml, which needs
 the TAP_TOKEN secret to push cross-repo).
 
+Release asset scope: the taps track ONLY `ft-portable.zip` (name + sha256).
+Extra release assets (ft.pyz, ftvm-fib-demo.exe, native VM sources in the zip)
+need no change here — `ASSET` below selects the zip by name and ignores the rest.
+
 Idempotent: running it for the version the taps already track changes nothing
 and creates no commit.
 
