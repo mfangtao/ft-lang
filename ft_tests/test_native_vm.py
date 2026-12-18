@@ -360,6 +360,76 @@ def test_int64_overflow_wrap() -> None:
         print("OK int64 overflow wraps")
 
 
+def test_vm_large_int_print() -> None:
+    """VM ints are unbounded (Python bigint); print shows the full value.
+
+    No C compiler needed. Policy: ft_docs/NUMPOLICY.md §6.
+    Cross-backend parity with native/JS is intentionally SKIPPED for these
+    expressions (see test_cross_backend_overflow_differs).
+    """
+    out = _vm_output(
+        "F main(){O(9223372036854775807+1) O(9223372036854775807*2)"
+        " O(10000000000000000000000000)}")
+    lines = out.strip().splitlines()
+    assert lines[0] == "9223372036854775808", f"vm big add: {out!r}"
+    assert lines[1] == "18446744073709551614", f"vm big mul: {out!r}"
+    assert lines[2] == "10000000000000000000000000", f"vm big lit: {out!r}"
+    # doubling loop reaches 2^70 exactly
+    out2 = _vm_output("F main(){x=1 i=0 ~i<70{x=x*2 i=i+1} O(x)}")
+    assert out2.strip() == "1180591620717411303424", f"vm 2^70: {out2!r}"
+    print("OK vm large-int print (bigint)")
+
+
+def test_native_large_int_wrap_print() -> None:
+    """Native wraps computed large ints (2^70 via doubling → 0).
+
+    Also pins literal behavior: values in [2^63, 2^64) wrap at compile time;
+    values ≥ 2^64 fail to compile (MSVC C2177 "constant too large").
+    Do NOT parity-check this against the VM — wrap is a deliberate divergence.
+    Policy: ft_docs/NUMPOLICY.md §6 / NATIVE_VM.md.
+    """
+    if not find_c_compiler():
+        _skip("no C compiler")
+        return
+    with tempfile.TemporaryDirectory(prefix="ft_native_big_") as td:
+        workdir = Path(td)
+        # 2^70 via doubling: 64 shifts clear the low 64 bits → 0
+        code, out, err = _native_run(
+            "F main(){x=1 i=0 ~i<70{x=x*2 i=i+1} O(x)}", workdir, tag="big_dbl")
+        assert code == 0, f"big_dbl failed: {err}"
+        assert out.strip() == "0", f"native 2^70 wrap: {out!r}"
+        # literal 2^64-1 wraps to signed -1 at compile time
+        code, out, err = _native_run(
+            "F main(){O(18446744073709551615)}", workdir, tag="big_lit")
+        assert code == 0, f"big_lit failed: {err}"
+        assert out.strip() == "-1", f"native 2^64-1 wrap: {out!r}"
+        # literal ≥ 2^64 does not compile (constant too large — not a runtime wrap)
+        ft64 = workdir / "big_lit64.ft"
+        ft64.write_text("F main(){O(18446744073709551616)}", encoding="utf-8")
+        build_code, _ = buildx(str(ft64), str(workdir / "big_lit64.exe"))
+        assert build_code != 0, "2^64 literal should fail to compile"
+        print("OK native large-int wrap print")
+
+
+def test_cross_backend_overflow_differs() -> None:
+    """Pin the VM↔native overflow mismatch so parity suites skip these cases.
+
+    VM prints unbounded bigint; native wraps. Asserting the *difference*
+    documents why `test_diff_backend` must not include overflow programs.
+    """
+    if not find_c_compiler():
+        _skip("no C compiler")
+        return
+    src = "F main(){O(9223372036854775807+1)}"
+    vm = _vm_output(src).strip()
+    with tempfile.TemporaryDirectory(prefix="ft_native_xb_") as td:
+        nat = _native_output(src, Path(td)).strip()
+    assert vm == "9223372036854775808", f"vm: {vm!r}"
+    assert nat == "-9223372036854775808", f"native: {nat!r}"
+    assert vm != nat, "overflow must diverge (otherwise parity could be enabled)"
+    print("OK cross-backend overflow differs (parity skip justified)")
+
+
 def main() -> int:
     tests = [
         test_native_vm_parity,
@@ -370,6 +440,9 @@ def main() -> int:
         test_fib22_under_20ms,
         test_uncaught_error_format,
         test_int64_overflow_wrap,
+        test_vm_large_int_print,
+        test_native_large_int_wrap_print,
+        test_cross_backend_overflow_differs,
     ]
     failed = 0
     for t in tests:

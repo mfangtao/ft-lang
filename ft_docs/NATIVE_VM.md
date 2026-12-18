@@ -58,17 +58,25 @@ assert, recursion limit).
 
 ## int overflow: WRAP (not arbitrary-precision)
 
+**Authoritative policy: `ft_docs/NUMPOLICY.md` §6** (VM unbounded / native int64 wrap /
+JS double). This section is the native-side detail.
+
 Native `VT_INT` is 64-bit and **wraps on overflow** (two's complement). This is
 a deliberate divergence from the Python VM (arbitrary-precision ints):
 
-| expr | Python VM | native ftvm |
-|------|-----------|-------------|
-| `9223372036854775807 + 1` | `9223372036854775808` | `-9223372036854775808` |
-| `9223372036854775807 * 2` | `18446744073709551614` | `-2` |
+| expr | Python VM | native ftvm | JS (double) |
+|------|-----------|-------------|-------------|
+| `9223372036854775807 + 1` | `9223372036854775808` | `-9223372036854775808` | `9223372036854775808` |
+| `9223372036854775807 * 2` | `18446744073709551614` | `-2` | `18446744073709551616` |
+| doubling loop to 2^70 | `1180591620717411303424` | `0` | `1180591620717411303424` |
 
-In-range arithmetic is exact and matches the VM. Policy pinned by
-`test_native_vm.test_int64_overflow_wrap`. (Do not rely on overflow for
-cross-backend parity; keep values within ±2^63.)
+In-range arithmetic is exact and matches the VM. **Overflow is not an error** —
+it wraps (not `FTError`). Policy pinned by `test_native_vm.test_int64_overflow_wrap`
+and `test_native_vm.test_native_large_int_wrap_print`. (Do not rely on overflow for
+cross-backend parity; keep values within ±2^63. VM large-int print is pinned by
+`test_native_vm.test_vm_large_int_print`; the VM↔native divergence itself is
+pinned by `test_native_vm.test_cross_backend_overflow_differs` — parity suites
+must **skip** overflow/large-int cases.)
 
 ## Float representation
 

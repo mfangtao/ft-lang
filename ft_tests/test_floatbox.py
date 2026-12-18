@@ -191,6 +191,26 @@ def test_op_assign_float():
             "3.5\nf\n6\nn\n0\nn")
 
 
+# NUMPOLICY §6: JS double limits — exact integers only to ±2^53-1.
+# This is a deliberate divergence from the VM (unbounded bigint) and from
+# native ftvm (int64 wrap). Cross-backend parity is SKIPPED for these values.
+def test_js_double_limits():
+    # VM: 2^53+1 stays exact (bigint)
+    vm = run_capture("F main(){O(9007199254740993) O(9007199254740992+1)}")
+    assert vm.split() == ["9007199254740993", "9007199254740993"], f"vm 2^53: {vm!r}"
+    if shutil.which("node") is None:
+        return
+    # JS: 2^53+1 is not representable — rounds to 2^53 (NOT int64 wrap)
+    js = _run_js("F main(){O(9007199254740993) O(9007199254740992+1)}")
+    assert js.split() == ["9007199254740992", "9007199254740992"], f"js 2^53: {js!r}"
+    # JS does NOT wrap like int64: 2^70 is a power of two and stays exact
+    js2 = _run_js("F main(){x=1 i=0 ~i<70{x=x*2 i=i+1} O(x)}")
+    assert js2.strip() == "1180591620717411303424", f"js 2^70: {js2!r}"
+    # JS 2^53+3 rounds up to 2^53+4; VM keeps +3 (parity skip)
+    js3 = _run_js("F main(){O(9007199254740992+3)}")
+    assert js3.strip() == "9007199254740996", f"js 2^53+3: {js3!r}"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

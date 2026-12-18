@@ -5,6 +5,11 @@
 - C: `python -m ft buildc` + a C compiler (skipped if no compiler)
 
 Run: python -m pytest ft_tests/test_diff_backend.py -q
+
+NOTE (NUMPOLICY §6): overflow / large-int programs are intentionally NOT in
+this list. VM ints are unbounded, native/C wraps at int64, JS loses precision
+past 2^53 — those divergences are pinned per-backend in
+`ft_tests/test_native_vm.py` and `ft_tests/test_floatbox.py`, not here.
 """
 from __future__ import annotations
 
