@@ -90,7 +90,8 @@ python -m ft native ft_examples/hello.ft
 更多可运行示例见 [ft_docs/cookbook/](ft_docs/cookbook/)（30 个）；
 8 课入门教程见 [docs/tutorial/](docs/tutorial/)（含示例项目 [examples/wordtool/](examples/wordtool/)、[examples/logtool/](examples/logtool/)）；
 采用案例与可复制片段见 [docs/ADOPTION.md](docs/ADOPTION.md)；
-博客：[FT 1.4: a language shaped for AI](docs/blog/2026-12-ft-1.4.md)；
+博客：[FT 1.4: a language shaped for AI](docs/blog/2026-12-ft-1.4.md)、
+[FT 1.4.2: 原生 C VM（ftvm）](docs/blog/2026-12-ft-1.4.2.md)；
 把 [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) 交给 LLM 即可生成正确的 FT。
 
 ## 实测结果（6 个等价算法）
