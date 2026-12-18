@@ -1,0 +1,23 @@
+F parseCsv(line){
+  cells=Sp(line,",") out=[]
+  V c cells{P(out,Trim(c))}
+  out
+}
+F main(){
+  rows=[]
+  V line Sp("name,qty,price\napple,3,2\npear,5,1","\n"){
+    P(rows,parseCsv(line))
+  }
+  O(rows)
+  O(rows[1])
+  O(rows[2][0])
+  total=0
+  V r Sl(rows,1,Z(rows)){
+    total=total+Iv(r[1])*Iv(r[2])
+  }
+  O(total)
+}
+// expect: [[name,qty,price],[apple,3,2],[pear,5,1]]
+// expect: [apple,3,2]
+// expect: pear
+// expect: 11

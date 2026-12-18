@@ -1,0 +1,242 @@
+[
+  {
+    "case": "fib",
+    "lang": "mint",
+    "chars": 59,
+    "bytes": 59,
+    "o200k": 28,
+    "cl100k": null
+  },
+  {
+    "case": "fib",
+    "lang": "python",
+    "chars": 79,
+    "bytes": 79,
+    "o200k": 31,
+    "cl100k": null
+  },
+  {
+    "case": "fib",
+    "lang": "javascript",
+    "chars": 69,
+    "bytes": 69,
+    "o200k": 27,
+    "cl100k": null
+  },
+  {
+    "case": "fib",
+    "lang": "lua",
+    "chars": 91,
+    "bytes": 91,
+    "o200k": 32,
+    "cl100k": null
+  },
+  {
+    "case": "fib",
+    "lang": "sexpr",
+    "chars": 84,
+    "bytes": 84,
+    "o200k": 36,
+    "cl100k": null
+  },
+  {
+    "case": "sum_list",
+    "lang": "mint",
+    "chars": 81,
+    "bytes": 81,
+    "o200k": 45,
+    "cl100k": null
+  },
+  {
+    "case": "sum_list",
+    "lang": "python",
+    "chars": 125,
+    "bytes": 125,
+    "o200k": 53,
+    "cl100k": null
+  },
+  {
+    "case": "sum_list",
+    "lang": "javascript",
+    "chars": 99,
+    "bytes": 99,
+    "o200k": 45,
+    "cl100k": null
+  },
+  {
+    "case": "sum_list",
+    "lang": "lua",
+    "chars": 116,
+    "bytes": 116,
+    "o200k": 48,
+    "cl100k": null
+  },
+  {
+    "case": "sum_list",
+    "lang": "sexpr",
+    "chars": 101,
+    "bytes": 101,
+    "o200k": 51,
+    "cl100k": null
+  },
+  {
+    "case": "word_count",
+    "lang": "mint",
+    "chars": 120,
+    "bytes": 120,
+    "o200k": 49,
+    "cl100k": null
+  },
+  {
+    "case": "word_count",
+    "lang": "python",
+    "chars": 186,
+    "bytes": 186,
+    "o200k": 59,
+    "cl100k": null
+  },
+  {
+    "case": "word_count",
+    "lang": "javascript",
+    "chars": 141,
+    "bytes": 141,
+    "o200k": 50,
+    "cl100k": null
+  },
+  {
+    "case": "word_count",
+    "lang": "lua",
+    "chars": 155,
+    "bytes": 155,
+    "o200k": 56,
+    "cl100k": null
+  },
+  {
+    "case": "word_count",
+    "lang": "sexpr",
+    "chars": 164,
+    "bytes": 164,
+    "o200k": 64,
+    "cl100k": null
+  },
+  {
+    "case": "pipeline",
+    "lang": "mint",
+    "chars": 105,
+    "bytes": 105,
+    "o200k": 44,
+    "cl100k": null
+  },
+  {
+    "case": "pipeline",
+    "lang": "python",
+    "chars": 159,
+    "bytes": 159,
+    "o200k": 51,
+    "cl100k": null
+  },
+  {
+    "case": "pipeline",
+    "lang": "javascript",
+    "chars": 125,
+    "bytes": 125,
+    "o200k": 45,
+    "cl100k": null
+  },
+  {
+    "case": "pipeline",
+    "lang": "lua",
+    "chars": 150,
+    "bytes": 150,
+    "o200k": 53,
+    "cl100k": null
+  },
+  {
+    "case": "pipeline",
+    "lang": "sexpr",
+    "chars": 139,
+    "bytes": 139,
+    "o200k": 57,
+    "cl100k": null
+  },
+  {
+    "case": "struct_fn",
+    "lang": "mint",
+    "chars": 197,
+    "bytes": 197,
+    "o200k": 83,
+    "cl100k": null
+  },
+  {
+    "case": "struct_fn",
+    "lang": "python",
+    "chars": 318,
+    "bytes": 318,
+    "o200k": 112,
+    "cl100k": null
+  },
+  {
+    "case": "struct_fn",
+    "lang": "javascript",
+    "chars": 196,
+    "bytes": 196,
+    "o200k": 72,
+    "cl100k": null
+  },
+  {
+    "case": "struct_fn",
+    "lang": "lua",
+    "chars": 203,
+    "bytes": 203,
+    "o200k": 72,
+    "cl100k": null
+  },
+  {
+    "case": "struct_fn",
+    "lang": "sexpr",
+    "chars": 286,
+    "bytes": 286,
+    "o200k": 115,
+    "cl100k": null
+  },
+  {
+    "case": "control",
+    "lang": "mint",
+    "chars": 198,
+    "bytes": 198,
+    "o200k": 94,
+    "cl100k": null
+  },
+  {
+    "case": "control",
+    "lang": "python",
+    "chars": 298,
+    "bytes": 298,
+    "o200k": 115,
+    "cl100k": null
+  },
+  {
+    "case": "control",
+    "lang": "javascript",
+    "chars": 266,
+    "bytes": 266,
+    "o200k": 109,
+    "cl100k": null
+  },
+  {
+    "case": "control",
+    "lang": "lua",
+    "chars": 312,
+    "bytes": 312,
+    "o200k": 119,
+    "cl100k": null
+  },
+  {
+    "case": "control",
+    "lang": "sexpr",
+    "chars": 260,
+    "bytes": 260,
+    "o200k": 130,
+    "cl100k": null
+  }
+]

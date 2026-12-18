@@ -1,0 +1,2466 @@
+"""Compile FT AST to a single self-contained C99 file.
+
+The generated C embeds a tiny tagged value runtime (int/float/string/
+list/map/record/function) plus all FT builtins, so the binary runs with
+no Python and no Node.  Semantics follow ft/vm.py (the reference).
+"""
+from __future__ import annotations
+
+from typing import List, Optional, Tuple
+
+from . import ast as A
+from .parser import parse
+
+# ---------------------------------------------------------------------------
+# C runtime: value model, collections, environment, printing
+# ---------------------------------------------------------------------------
+
+_RT_CORE = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <math.h>
+#include <setjmp.h>
+
+typedef struct Env Env;
+typedef struct Value Value;
+typedef Value (*FnCode)(Value* a, int64_t na, Env* env);
+
+typedef struct Str { int64_t n; char b[]; } Str;
+typedef struct List { int64_t n, cap; Value* it; } List;
+typedef struct Map { int64_t n, cap; Value* ks; Value* vs; } Map;
+typedef struct Rec { const char* t; int64_t n; const char** fn; Value* fv; } Rec;
+typedef struct FnV { FnCode code; Env* env; const char* name; int64_t arity; } FnV;
+
+struct Value { int tag; int64_t i; double f; void* p; };
+struct Env { Env* parent; int64_t n, cap; const char** nm; Value* vl; };
+
+#define T_NUL 0
+#define T_BOO 1
+#define T_INT 2
+#define T_FLT 3
+#define T_STR 4
+#define T_LST 5
+#define T_MAP 6
+#define T_REC 7
+#define T_FUN 8
+#define T_TUP 9
+
+#define FT_GUARD_MAX 32
+static jmp_buf FT_GUARDS[FT_GUARD_MAX];
+static int FT_GUARD_N = 0;
+
+static void ft_die(const char* msg) {
+    if (FT_GUARD_N > 0) {
+        FT_GUARD_N--;
+        longjmp(FT_GUARDS[FT_GUARD_N], 1);
+    }
+    fprintf(stderr, "ft error: %s\n", msg);
+    exit(1);
+}
+static void ft_die1(const char* what, const char* name) {
+    char t[256];
+    snprintf(t, sizeof t, "%s %s", what, name);
+    ft_die(t);
+}
+
+static Value v_nul(void) { Value v; v.tag = T_NUL; v.i = 0; v.f = 0; v.p = 0; return v; }
+static Value v_boo(int b) { Value v; v.tag = T_BOO; v.i = b ? 1 : 0; v.f = 0; v.p = 0; return v; }
+static Value v_int(int64_t x) { Value v; v.tag = T_INT; v.i = x; v.f = 0; v.p = 0; return v; }
+static Value v_flt(double x) { Value v; v.tag = T_FLT; v.i = 0; v.f = x; v.p = 0; return v; }
+
+static Value v_str_n(const char* s, int64_t n) {
+    Str* p = (Str*)malloc(sizeof(Str) + (size_t)n + 1);
+    if (!p) ft_die("oom");
+    p->n = n;
+    if (n) memcpy(p->b, s, (size_t)n);
+    p->b[n] = 0;
+    Value v; v.tag = T_STR; v.i = 0; v.f = 0; v.p = p; return v;
+}
+static Value v_str(const char* s) { return v_str_n(s, (int64_t)strlen(s)); }
+
+static List* list_new(int64_t cap) {
+    List* p = (List*)malloc(sizeof(List));
+    if (!p) ft_die("oom");
+    p->n = 0;
+    p->cap = cap > 4 ? cap : 4;
+    p->it = (Value*)malloc(sizeof(Value) * (size_t)p->cap);
+    if (!p->it) ft_die("oom");
+    return p;
+}
+static void list_push(List* p, Value v) {
+    if (p->n >= p->cap) {
+        p->cap *= 2;
+        p->it = (Value*)realloc(p->it, sizeof(Value) * (size_t)p->cap);
+        if (!p->it) ft_die("oom");
+    }
+    p->it[p->n++] = v;
+}
+static Value v_lst(List* p) { Value v; v.tag = T_LST; v.i = 0; v.f = 0; v.p = p; return v; }
+static Value v_tup(List* p) { Value v; v.tag = T_TUP; v.i = 0; v.f = 0; v.p = p; return v; }
+
+static Map* map_new(void) {
+    Map* p = (Map*)malloc(sizeof(Map));
+    if (!p) ft_die("oom");
+    p->n = 0; p->cap = 4;
+    p->ks = (Value*)malloc(sizeof(Value) * 4);
+    p->vs = (Value*)malloc(sizeof(Value) * 4);
+    if (!p->ks || !p->vs) ft_die("oom");
+    return p;
+}
+static Value v_map(Map* p) { Value v; v.tag = T_MAP; v.i = 0; v.f = 0; v.p = p; return v; }
+
+static int is_num_tag(int t) { return t == T_BOO || t == T_INT || t == T_FLT; }
+static int is_seq_tag(int t) { return t == T_LST || t == T_TUP; }
+
+static int v_eq(Value a, Value b);
+
+static int64_t map_find(Map* m, Value k) {
+    int64_t i;
+    for (i = 0; i < m->n; i++) if (v_eq(m->ks[i], k)) return i;
+    return -1;
+}
+static void key_check(Value k) {
+    if (!(k.tag == T_NUL || k.tag == T_BOO || k.tag == T_INT || k.tag == T_FLT || k.tag == T_STR))
+        ft_die("unhashable key");
+}
+static void map_set(Map* m, Value k, Value v) {
+    key_check(k);
+    int64_t i = map_find(m, k);
+    if (i >= 0) { m->vs[i] = v; return; }
+    if (m->n >= m->cap) {
+        m->cap *= 2;
+        m->ks = (Value*)realloc(m->ks, sizeof(Value) * (size_t)m->cap);
+        m->vs = (Value*)realloc(m->vs, sizeof(Value) * (size_t)m->cap);
+        if (!m->ks || !m->vs) ft_die("oom");
+    }
+    m->ks[m->n] = k; m->vs[m->n] = v; m->n++;
+}
+static int map_get(Map* m, Value k, Value* out) {
+    int64_t i = map_find(m, k);
+    if (i < 0) return 0;
+    if (out) *out = m->vs[i];
+    return 1;
+}
+
+static Value v_rec(const char* t, int64_t n, const char** fn, Value* fv) {
+    Rec* p = (Rec*)malloc(sizeof(Rec));
+    if (!p) ft_die("oom");
+    p->t = t; p->n = n; p->fn = fn; p->fv = fv;
+    Value v; v.tag = T_REC; v.i = 0; v.f = 0; v.p = p; return v;
+}
+
+static Value v_fn(FnCode code, Env* env, const char* name, int64_t arity) {
+    FnV* f = (FnV*)malloc(sizeof(FnV));
+    if (!f) ft_die("oom");
+    f->code = code; f->env = env; f->name = name; f->arity = arity;
+    Value v; v.tag = T_FUN; v.i = 0; v.f = 0; v.p = f; return v;
+}
+
+static Env* env_new(Env* parent) {
+    Env* e = (Env*)malloc(sizeof(Env));
+    if (!e) ft_die("oom");
+    e->parent = parent; e->n = 0; e->cap = 4;
+    e->nm = (const char**)malloc(sizeof(char*) * 4);
+    e->vl = (Value*)malloc(sizeof(Value) * 4);
+    if (!e->nm || !e->vl) ft_die("oom");
+    return e;
+}
+static void env_define(Env* e, const char* name, Value v) {
+    int64_t i;
+    for (i = 0; i < e->n; i++) {
+        if (strcmp(e->nm[i], name) == 0) { e->vl[i] = v; return; }
+    }
+    if (e->n >= e->cap) {
+        e->cap *= 2;
+        e->nm = (const char**)realloc(e->nm, sizeof(char*) * (size_t)e->cap);
+        e->vl = (Value*)realloc(e->vl, sizeof(Value) * (size_t)e->cap);
+        if (!e->nm || !e->vl) ft_die("oom");
+    }
+    e->nm[e->n] = name;
+    e->vl[e->n] = v;
+    e->n++;
+}
+
+/* ---- strings / buffers ---- */
+
+typedef struct Buf { char* b; int64_t n, cap; } Buf;
+static void buf_add(Buf* bf, const char* s, int64_t n) {
+    if (bf->n + n + 1 > bf->cap) {
+        while (bf->n + n + 1 > bf->cap) bf->cap = bf->cap ? bf->cap * 2 : 64;
+        bf->b = (char*)realloc(bf->b, (size_t)bf->cap);
+        if (!bf->b) ft_die("oom");
+    }
+    memcpy(bf->b + bf->n, s, (size_t)n);
+    bf->n += n;
+    bf->b[bf->n] = 0;
+}
+static void buf_puts(Buf* bf, const char* s) { buf_add(bf, s, (int64_t)strlen(s)); }
+static void buf_ch(Buf* bf, char c) { buf_add(bf, &c, 1); }
+static Value buf_str(Buf* bf) {
+    Value v = v_str_n(bf->b ? bf->b : "", bf->n);
+    free(bf->b);
+    return v;
+}
+
+/* codepoint-aware helpers (Python str semantics) */
+static int64_t u8_cp_len(unsigned char c) {
+    if (c < 0x80) return 1;
+    if ((c & 0xE0) == 0xC0) return 2;
+    if ((c & 0xF0) == 0xE0) return 3;
+    if ((c & 0xF8) == 0xF0) return 4;
+    return 1;
+}
+static int64_t u8_count(const char* s, int64_t n) {
+    int64_t i = 0, c = 0;
+    while (i < n) { i += u8_cp_len((unsigned char)s[i]); c++; }
+    return c;
+}
+static int64_t u8_off(const char* s, int64_t n, int64_t idx) {
+    int64_t i = 0, c = 0;
+    if (idx < 0) return -1;
+    while (i < n && c < idx) { i += u8_cp_len((unsigned char)s[i]); c++; }
+    return (c == idx) ? i : -1;
+}
+static long u8_decode(const char* s, int64_t n, int64_t* adv) {
+    unsigned char c = (unsigned char)s[0];
+    int64_t l = u8_cp_len(c);
+    if (l > n) l = n;
+    long cp;
+    if (l == 1) cp = c;
+    else if (l == 2) cp = ((c & 0x1F) << 6) | ((unsigned char)s[1] & 0x3F);
+    else if (l == 3) cp = ((c & 0x0F) << 12) | (((unsigned char)s[1] & 0x3F) << 6) | ((unsigned char)s[2] & 0x3F);
+    else cp = ((c & 0x07) << 18) | (((unsigned char)s[1] & 0x3F) << 12) | (((unsigned char)s[2] & 0x3F) << 6) | ((unsigned char)s[3] & 0x3F);
+    if (adv) *adv = l;
+    return cp;
+}
+static Value u8_encode(long cp) {
+    char b[4];
+    int64_t n;
+    if (cp < 0) ft_die("chr: negative codepoint");
+    if (cp < 0x80) { b[0] = (char)cp; n = 1; }
+    else if (cp < 0x800) { b[0] = (char)(0xC0 | (cp >> 6)); b[1] = (char)(0x80 | (cp & 0x3F)); n = 2; }
+    else if (cp < 0x10000) { b[0] = (char)(0xE0 | (cp >> 12)); b[1] = (char)(0x80 | ((cp >> 6) & 0x3F)); b[2] = (char)(0x80 | (cp & 0x3F)); n = 3; }
+    else if (cp <= 0x10FFFF) { b[0] = (char)(0xF0 | (cp >> 18)); b[1] = (char)(0x80 | ((cp >> 12) & 0x3F)); b[2] = (char)(0x80 | ((cp >> 6) & 0x3F)); b[3] = (char)(0x80 | (cp & 0x3F)); n = 4; }
+    else ft_die("chr: codepoint out of range");
+    return v_str_n(b, n);
+}
+"""
+
+# ---------------------------------------------------------------------------
+# C runtime: equality, ordering, formatting (str/repr), arithmetic
+# ---------------------------------------------------------------------------
+
+_RT_OPS = r"""
+static int v_eq(Value a, Value b) {
+    if (a.tag == T_NUL && b.tag == T_NUL) return 1;
+    if (a.tag == T_BOO || b.tag == T_BOO) {
+        /* type-strict: bools never equal numbers (1 == true is false) */
+        return a.tag == T_BOO && b.tag == T_BOO && a.i == b.i;
+    }
+    if (is_num_tag(a.tag) && is_num_tag(b.tag)) {
+        if (a.tag == T_INT && b.tag == T_INT) return a.i == b.i;
+        double x = (a.tag == T_FLT) ? a.f : (double)a.i;
+        double y = (b.tag == T_FLT) ? b.f : (double)b.i;
+        return x == y;
+    }
+    if (a.tag == T_STR && b.tag == T_STR) {
+        Str* x = (Str*)a.p; Str* y = (Str*)b.p;
+        return x->n == y->n && memcmp(x->b, y->b, (size_t)x->n) == 0;
+    }
+    if (is_seq_tag(a.tag) && a.tag == b.tag) {
+        List* x = (List*)a.p; List* y = (List*)b.p;
+        int64_t i;
+        if (x->n != y->n) return 0;
+        for (i = 0; i < x->n; i++) if (!v_eq(x->it[i], y->it[i])) return 0;
+        return 1;
+    }
+    if (a.tag == T_MAP && b.tag == T_MAP) {
+        Map* x = (Map*)a.p; Map* y = (Map*)b.p;
+        int64_t i;
+        if (x->n != y->n) return 0;
+        for (i = 0; i < x->n; i++) {
+            Value v;
+            if (!map_get(y, x->ks[i], &v)) return 0;
+            if (!v_eq(x->vs[i], v)) return 0;
+        }
+        return 1;
+    }
+    if (a.tag == T_REC && b.tag == T_REC) {
+        Rec* x = (Rec*)a.p; Rec* y = (Rec*)b.p;
+        int64_t i, j;
+        if (strcmp(x->t, y->t) != 0 || x->n != y->n) return 0;
+        for (i = 0; i < x->n; i++) {
+            int ok = 0;
+            for (j = 0; j < y->n; j++) {
+                if (strcmp(x->fn[i], y->fn[j]) == 0) {
+                    if (!v_eq(x->fv[i], y->fv[j])) return 0;
+                    ok = 1;
+                    break;
+                }
+            }
+            if (!ok) return 0;
+        }
+        return 1;
+    }
+    if (a.tag == T_FUN && b.tag == T_FUN) return a.p == b.p;
+    return 0;
+}
+
+static double num_f(Value v, const char* what) {
+    if (v.tag == T_INT) return (double)v.i;
+    if (v.tag == T_FLT) return v.f;
+    (void)what;
+    ft_die("not a number");
+    return 0;
+}
+static int both_int(Value a, Value b) { return a.tag == T_INT && b.tag == T_INT; }
+
+static int v_lt(Value a, Value b) {
+    if (is_num_tag(a.tag) && is_num_tag(b.tag)) {
+        if (both_int(a, b)) return a.i < b.i;
+        return num_f(a, "lt") < num_f(b, "lt");
+    }
+    if (a.tag == T_STR && b.tag == T_STR) {
+        Str* x = (Str*)a.p; Str* y = (Str*)b.p;
+        int64_t n = x->n < y->n ? x->n : y->n;
+        int c = memcmp(x->b, y->b, (size_t)n);
+        if (c != 0) return c < 0;
+        return x->n < y->n;
+    }
+    ft_die("not comparable");
+    return 0;
+}
+static int v_gt(Value a, Value b) { return v_lt(b, a); }
+static int v_le(Value a, Value b) { return !v_lt(b, a); }
+static int v_ge(Value a, Value b) { return !v_lt(a, b); }
+
+static int v_truthy(Value v) {
+    switch (v.tag) {
+    case T_NUL: return 0;
+    case T_BOO: case T_INT: return v.i != 0;
+    case T_FLT: return v.f != 0;
+    case T_STR: return ((Str*)v.p)->n != 0;
+    case T_LST: case T_TUP: return ((List*)v.p)->n != 0;
+    case T_MAP: return ((Map*)v.p)->n != 0;
+    default: return 1;
+    }
+}
+
+static void fmt_float(Buf* bf, double d, int repr_mode) {
+    char tmp[64];
+    if (d != d) { buf_puts(bf, "nan"); return; }
+    if (d > 1e308) { buf_puts(bf, "inf"); return; }
+    if (d < -1e308) { buf_puts(bf, "-inf"); return; }
+    if (d == floor(d)) {
+        if (d >= -9.22e18 && d < 9.22e18) {
+            snprintf(tmp, sizeof tmp, "%lld", (long long)(int64_t)d);
+            buf_puts(bf, tmp);
+            if (repr_mode) buf_puts(bf, ".0");
+            return;
+        }
+        if (!repr_mode) {
+            snprintf(tmp, sizeof tmp, "%.0f", d);
+            buf_puts(bf, tmp);
+            return;
+        }
+    }
+    {
+        int prec;
+        for (prec = 15; prec <= 17; prec++) {
+            snprintf(tmp, sizeof tmp, "%.*g", prec, d);
+            if (strtod(tmp, NULL) == d) break;
+        }
+        buf_puts(bf, tmp);
+    }
+}
+
+static void py_repr_str(Buf* bf, const char* s, int64_t n) {
+    int64_t i;
+    int has_sq = 0, has_dq = 0;
+    char q;
+    for (i = 0; i < n; i++) {
+        if (s[i] == '\'') has_sq = 1;
+        if (s[i] == '"') has_dq = 1;
+    }
+    q = (has_sq && !has_dq) ? '"' : '\'';
+    buf_ch(bf, q);
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == (unsigned char)q || c == '\\') { buf_ch(bf, '\\'); buf_ch(bf, (char)c); }
+        else if (c == '\n') buf_puts(bf, "\\n");
+        else if (c == '\t') buf_puts(bf, "\\t");
+        else if (c == '\r') buf_puts(bf, "\\r");
+        else if (c < 32 || c == 127) {
+            char t[8];
+            snprintf(t, sizeof t, "\\x%02x", c);
+            buf_puts(bf, t);
+        } else buf_ch(bf, (char)c);
+    }
+    buf_ch(bf, q);
+}
+
+static void fmt_repr(Buf* bf, Value v);
+static void fmt_str(Buf* bf, Value v);
+
+static void fmt_seq(Buf* bf, List* l, const char* open, const char* close, const char* sep, int repr_mode) {
+    int64_t i;
+    buf_puts(bf, open);
+    for (i = 0; i < l->n; i++) {
+        if (i) buf_puts(bf, sep);
+        if (repr_mode) fmt_repr(bf, l->it[i]); else fmt_str(bf, l->it[i]);
+    }
+    buf_puts(bf, close);
+}
+
+static void fmt_map_repr(Buf* bf, Map* m) {
+    int64_t i;
+    buf_ch(bf, '{');
+    for (i = 0; i < m->n; i++) {
+        if (i) buf_puts(bf, ", ");
+        fmt_repr(bf, m->ks[i]);
+        buf_puts(bf, ": ");
+        fmt_repr(bf, m->vs[i]);
+    }
+    buf_ch(bf, '}');
+}
+static void fmt_map_str(Buf* bf, Map* m) {
+    int64_t i;
+    buf_ch(bf, '{');
+    for (i = 0; i < m->n; i++) {
+        if (i) buf_ch(bf, ',');
+        fmt_str(bf, m->ks[i]);
+        buf_ch(bf, ':');
+        fmt_str(bf, m->vs[i]);
+    }
+    buf_ch(bf, '}');
+}
+
+static void fmt_rec(Buf* bf, Rec* r, int repr_mode) {
+    int64_t i;
+    buf_puts(bf, r->t);
+    buf_ch(bf, '{');
+    for (i = 0; i < r->n; i++) {
+        if (i) buf_puts(bf, repr_mode ? ", " : ",");
+        buf_puts(bf, r->fn[i]);
+        buf_ch(bf, ':');
+        if (repr_mode) fmt_repr(bf, r->fv[i]); else fmt_str(bf, r->fv[i]);
+    }
+    buf_ch(bf, '}');
+}
+
+/* FT/VM to_str */
+static void fmt_str(Buf* bf, Value v) {
+    switch (v.tag) {
+    case T_NUL: buf_puts(bf, "null"); break;
+    case T_BOO: buf_puts(bf, v.i ? "true" : "false"); break;
+    case T_INT: {
+        char t[32];
+        snprintf(t, sizeof t, "%lld", (long long)v.i);
+        buf_puts(bf, t);
+        break;
+    }
+    case T_FLT: fmt_float(bf, v.f, 0); break;
+    case T_STR: {
+        Str* s = (Str*)v.p;
+        buf_add(bf, s->b, s->n);
+        break;
+    }
+    case T_LST: fmt_seq(bf, (List*)v.p, "[", "]", ",", 0); break;
+    case T_TUP: {
+        List* l = (List*)v.p;
+        if (l->n == 1) {
+            buf_ch(bf, '(');
+            fmt_repr(bf, l->it[0]);
+            buf_puts(bf, ",)");
+        } else fmt_seq(bf, l, "(", ")", ", ", 1);
+        break;
+    }
+    case T_MAP: fmt_map_str(bf, (Map*)v.p); break;
+    case T_REC: fmt_rec(bf, (Rec*)v.p, 0); break;
+    case T_FUN: {
+        FnV* f = (FnV*)v.p;
+        buf_puts(bf, "<fn ");
+        buf_puts(bf, f->name ? f->name : "?");
+        buf_ch(bf, '>');
+        break;
+    }
+    }
+}
+
+/* Python repr (used inside tuple printing, matching VM's str(tuple)) */
+static void fmt_repr(Buf* bf, Value v) {
+    switch (v.tag) {
+    case T_NUL: buf_puts(bf, "None"); break;
+    case T_BOO: buf_puts(bf, v.i ? "True" : "False"); break;
+    case T_INT: {
+        char t[32];
+        snprintf(t, sizeof t, "%lld", (long long)v.i);
+        buf_puts(bf, t);
+        break;
+    }
+    case T_FLT: fmt_float(bf, v.f, 1); break;
+    case T_STR: py_repr_str(bf, ((Str*)v.p)->b, ((Str*)v.p)->n); break;
+    case T_LST: fmt_seq(bf, (List*)v.p, "[", "]", ", ", 1); break;
+    case T_TUP: fmt_seq(bf, (List*)v.p, "(", ")", ", ", 1); break;
+    case T_MAP: fmt_map_repr(bf, (Map*)v.p); break;
+    case T_REC: fmt_rec(bf, (Rec*)v.p, 1); break;
+    case T_FUN: fmt_str(bf, v); break;
+    }
+}
+
+static Value v_to_str(Value v) {
+    Buf bf;
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    fmt_str(&bf, v);
+    return buf_str(&bf);
+}
+
+static Value v_add(Value a, Value b) {
+    if (a.tag == T_STR || b.tag == T_STR) {
+        Buf bf;
+        bf.b = 0; bf.n = 0; bf.cap = 0;
+        fmt_str(&bf, a);
+        fmt_str(&bf, b);
+        return buf_str(&bf);
+    }
+    if (is_seq_tag(a.tag) && is_seq_tag(b.tag)) {
+        List* x = (List*)a.p; List* y = (List*)b.p;
+        List* r = list_new(x->n + y->n);
+        int64_t i;
+        for (i = 0; i < x->n; i++) list_push(r, x->it[i]);
+        for (i = 0; i < y->n; i++) list_push(r, y->it[i]);
+        return v_lst(r);
+    }
+    if (both_int(a, b)) return v_int((int64_t)((uint64_t)a.i + (uint64_t)b.i));
+    return v_flt(num_f(a, "+") + num_f(b, "+"));
+}
+static Value v_sub(Value a, Value b) {
+    if (both_int(a, b)) return v_int((int64_t)((uint64_t)a.i - (uint64_t)b.i));
+    return v_flt(num_f(a, "-") - num_f(b, "-"));
+}
+static Value v_mul(Value a, Value b) {
+    if (both_int(a, b)) return v_int((int64_t)((uint64_t)a.i * (uint64_t)b.i));
+    return v_flt(num_f(a, "*") * num_f(b, "*"));
+}
+static Value v_div(Value a, Value b) {
+    if (both_int(a, b)) {
+        if (b.i == 0) ft_die("div0");
+        if (a.i == INT64_MIN && b.i == -1) return v_int(INT64_MIN);
+        {
+            int64_t q = a.i / b.i;
+            if ((a.i % b.i != 0) && ((a.i < 0) != (b.i < 0))) q--;
+            return v_int(q);
+        }
+    }
+    {
+        double x = num_f(a, "/"), y = num_f(b, "/");
+        if (y == 0) ft_die("div0");
+        return v_flt(x / y);
+    }
+}
+static Value v_mod(Value a, Value b) {
+    if (both_int(a, b)) {
+        if (b.i == 0) ft_die("div0");
+        if (a.i == INT64_MIN && b.i == -1) return v_int(0);
+        {
+            int64_t r = a.i % b.i;
+            if (r != 0 && ((r < 0) != (b.i < 0))) r += b.i;
+            return v_int(r);
+        }
+    }
+    {
+        double x = num_f(a, "%"), y = num_f(b, "%");
+        double r;
+        if (y == 0) ft_die("div0");
+        r = fmod(x, y);
+        if (r != 0 && ((r < 0) != (y < 0))) r += y;
+        return v_flt(r);
+    }
+}
+static Value v_neg(Value a) {
+    if (a.tag == T_INT) return v_int((int64_t)(0 - (uint64_t)a.i));
+    return v_flt(-num_f(a, "neg"));
+}
+
+static Value v_index_get(Value obj, Value ix) {
+    if (obj.tag == T_STR) {
+        Str* s = (Str*)obj.p;
+        int64_t i, off;
+        if (ix.tag != T_INT && ix.tag != T_BOO) ft_die("index get: bad index");
+        i = ix.i;
+        if (i < 0) i += u8_count(s->b, s->n);
+        off = u8_off(s->b, s->n, i);
+        if (off < 0) ft_die("index get: out of range");
+        {
+            int64_t adv = u8_cp_len((unsigned char)s->b[off]);
+            return v_str_n(s->b + off, adv);
+        }
+    }
+    if (is_seq_tag(obj.tag)) {
+        List* l = (List*)obj.p;
+        int64_t i;
+        if (ix.tag != T_INT && ix.tag != T_BOO) ft_die("index get: bad index");
+        i = ix.i;
+        if (i < 0) i += l->n;
+        if (i < 0 || i >= l->n) ft_die("index get: out of range");
+        return l->it[i];
+    }
+    if (obj.tag == T_MAP) {
+        Value v;
+        if (!map_get((Map*)obj.p, ix, &v)) ft_die("index get: key not found");
+        return v;
+    }
+    ft_die("index get: not indexable");
+    return v_nul();
+}
+static void v_index_set(Value obj, Value ix, Value val) {
+    if (is_seq_tag(obj.tag)) {
+        List* l = (List*)obj.p;
+        int64_t i;
+        if (ix.tag != T_INT && ix.tag != T_BOO) ft_die("index set: bad index");
+        i = ix.i;
+        if (i < 0) i += l->n;
+        if (i < 0 || i >= l->n) ft_die("index set: out of range");
+        l->it[i] = val;
+        return;
+    }
+    if (obj.tag == T_MAP) { map_set((Map*)obj.p, ix, val); return; }
+    ft_die("index set: not assignable");
+}
+static Value v_field_get(Value obj, const char* name) {
+    if (obj.tag == T_REC) {
+        Rec* r = (Rec*)obj.p;
+        int64_t i;
+        for (i = 0; i < r->n; i++) if (strcmp(r->fn[i], name) == 0) return r->fv[i];
+        ft_die1("no field", name);
+    }
+    if (obj.tag == T_MAP) {
+        Value v;
+        if (map_get((Map*)obj.p, v_str(name), &v)) return v;
+        return v_nul();
+    }
+    ft_die("field on non-record");
+    return v_nul();
+}
+
+static Value v_call(Value f, Value* args, int64_t na) {
+    FnV* fn;
+    if (f.tag != T_FUN) ft_die("not callable");
+    fn = (FnV*)f.p;
+    if (fn->arity >= 0 && na != fn->arity) {
+        char t[96];
+        snprintf(t, sizeof t, "%s expects %lld args, got %lld",
+                 fn->name ? fn->name : "fn", (long long)fn->arity, (long long)na);
+        ft_die(t);
+    }
+    return fn->code(args, na, fn->env);
+}
+
+/* materialize ForEach iterable like VM's ITER_NEW (snapshot) */
+static Value v_iter_list(Value it) {
+    if (it.tag == T_LST || it.tag == T_TUP) {
+        List* s = (List*)it.p;
+        List* r = list_new(s->n);
+        int64_t i;
+        for (i = 0; i < s->n; i++) list_push(r, s->it[i]);
+        return v_lst(r);
+    }
+    if (it.tag == T_MAP) {
+        Map* m = (Map*)it.p;
+        List* r = list_new(m->n);
+        int64_t i;
+        for (i = 0; i < m->n; i++) {
+            List* pair = list_new(2);
+            list_push(pair, m->ks[i]);
+            list_push(pair, m->vs[i]);
+            list_push(r, v_lst(pair));
+        }
+        return v_lst(r);
+    }
+    if (it.tag == T_STR) {
+        Str* s = (Str*)it.p;
+        List* r = list_new(u8_count(s->b, s->n));
+        int64_t i = 0;
+        while (i < s->n) {
+            int64_t adv = u8_cp_len((unsigned char)s->b[i]);
+            list_push(r, v_str_n(s->b + i, adv));
+            i += adv;
+        }
+        return v_lst(r);
+    }
+    ft_die("not iterable");
+    return v_nul();
+}
+"""
+
+# ---------------------------------------------------------------------------
+# C runtime: builtins
+# ---------------------------------------------------------------------------
+
+_RT_BUILTINS = r"""
+static int try_int(Value v, int64_t* out) {
+    if (v.tag == T_INT || v.tag == T_BOO) { *out = v.i; return 1; }
+    if (v.tag == T_FLT) {
+        if (v.f != floor(v.f) || v.f < -9.22e18 || v.f >= 9.22e18) return 0;
+        *out = (int64_t)v.f;
+        return 1;
+    }
+    if (v.tag == T_STR) {
+        Str* s = (Str*)v.p;
+        char* end = 0;
+        long long r;
+        char tmp[64];
+        if (s->n <= 0 || s->n > 60) return 0;
+        memcpy(tmp, s->b, (size_t)s->n);
+        tmp[s->n] = 0;
+        r = strtoll(tmp, &end, 10);
+        while (end && (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r')) end++;
+        if (!end || *end != 0 || end == tmp) return 0;
+        *out = (int64_t)r;
+        return 1;
+    }
+    return 0;
+}
+
+typedef struct { const char* name; FnCode code; } BDef;
+static FnCode bi_find(const char* name);
+static Value bi_lookup(const char* name) {
+    FnCode c = bi_find(name);
+    if (!c) ft_die1("undefined name", name);
+    return v_fn(c, NULL, name, -1);
+}
+static Value env_get(Env* e, const char* name) {
+    Env* f = e;
+    for (; f; f = f->parent) {
+        int64_t i;
+        for (i = 0; i < f->n; i++) if (strcmp(f->nm[i], name) == 0) return f->vl[i];
+    }
+    return bi_lookup(name);
+}
+
+static Value need(Value* a, int64_t n, int64_t i, const char* what) {
+    if (i >= n) ft_die1("missing argument for", what);
+    return a[i];
+}
+static Value opt(Value* a, int64_t n, int64_t i, Value dflt) {
+    return i < n ? a[i] : dflt;
+}
+static void arg_err(const char* what) {
+    char t[128];
+    snprintf(t, sizeof t, "bad arguments for %s", what);
+    ft_die(t);
+}
+
+static Value bi_O(Value* a, int64_t n, Env* e) {
+    Value x;
+    (void)e;
+    if (n > 1) arg_err("O");
+    x = opt(a, n, 0, v_nul());
+    {
+        Value s = v_to_str(x);
+        fwrite(((Str*)s.p)->b, 1, (size_t)((Str*)s.p)->n, stdout);
+        fputc('\n', stdout);
+    }
+    return v_nul();
+}
+static Value bi_Z(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Z");
+    (void)e;
+    if (x.tag == T_STR) {
+        Str* s = (Str*)x.p;
+        return v_int(u8_count(s->b, s->n));
+    }
+    if (is_seq_tag(x.tag)) return v_int(((List*)x.p)->n);
+    if (x.tag == T_MAP) return v_int(((Map*)x.p)->n);
+    arg_err("Z");
+    return v_nul();
+}
+static Value bi_P(Value* a, int64_t n, Env* e) {
+    Value xs, x;
+    (void)e;
+    xs = need(a, n, 0, "P");
+    x = need(a, n, 1, "P");
+    if (xs.tag != T_LST) arg_err("P");
+    list_push((List*)xs.p, x);
+    return xs;
+}
+static Value bi_G(Value* a, int64_t n, Env* e) {
+    Value d, k, dflt;
+    (void)e;
+    d = need(a, n, 0, "G");
+    k = need(a, n, 1, "G");
+    dflt = opt(a, n, 2, v_nul());
+    if (d.tag == T_MAP) {
+        Value v;
+        return map_get((Map*)d.p, k, &v) ? v : dflt;
+    }
+    if (d.tag == T_LST) {
+        int64_t i;
+        List* l = (List*)d.p;
+        if (!try_int(k, &i)) return dflt;
+        if (i < 0) i += l->n;
+        if (i < 0 || i >= l->n) return dflt;
+        return l->it[i];
+    }
+    return dflt;
+}
+static Value bi_S(Value* a, int64_t n, Env* e) {
+    Value d, k, v;
+    (void)e;
+    d = need(a, n, 0, "S");
+    k = need(a, n, 1, "S");
+    v = need(a, n, 2, "S");
+    v_index_set(d, k, v);
+    return d;
+}
+static Value bi_C(Value* a, int64_t n, Env* e) {
+    (void)e;
+    return v_add(need(a, n, 0, "C"), need(a, n, 1, "C"));
+}
+static Value bi_Rg(Value* a, int64_t n, Env* e) {
+    int64_t lo, hi, i, cnt;
+    Value x;
+    List* r;
+    (void)e;
+    if (n >= 2) {
+        if (!try_int(need(a, n, 0, "Rg"), &lo)) arg_err("Rg");
+        if (!try_int(need(a, n, 1, "Rg"), &hi)) arg_err("Rg");
+    } else {
+        lo = 0;
+        if (!try_int(need(a, n, 0, "Rg"), &hi)) arg_err("Rg");
+    }
+    cnt = hi > lo ? hi - lo : 0;
+    r = list_new(cnt > 0 ? cnt : 0);
+    for (i = 0; i < cnt; i++) list_push(r, v_int(lo + i));
+    return v_lst(r);
+}
+static Value bi_Sp(Value* a, int64_t n, Env* e) {
+    Value sv, sepv;
+    Str *s, *sep;
+    List* r;
+    (void)e;
+    sv = need(a, n, 0, "Sp");
+    sepv = opt(a, n, 1, v_str(" "));
+    if (sv.tag != T_STR || sepv.tag != T_STR) arg_err("Sp");
+    s = (Str*)sv.p;
+    sep = (Str*)sepv.p;
+    r = list_new(4);
+    if (sep->n == 0) {
+        int64_t i = 0;
+        while (i < s->n) {
+            int64_t adv = u8_cp_len((unsigned char)s->b[i]);
+            list_push(r, v_str_n(s->b + i, adv));
+            i += adv;
+        }
+    } else {
+        int64_t start = 0, i = 0;
+        while (i + sep->n <= s->n) {
+            if (memcmp(s->b + i, sep->b, (size_t)sep->n) == 0) {
+                list_push(r, v_str_n(s->b + start, i - start));
+                i += sep->n;
+                start = i;
+            } else i++;
+        }
+        list_push(r, v_str_n(s->b + start, s->n - start));
+    }
+    return v_lst(r);
+}
+static Value bi_J(Value* a, int64_t n, Env* e) {
+    Value xsv, sepv;
+    Str* sep;
+    Buf bf;
+    List* l = 0;
+    Str* sstr = 0;
+    int64_t i, cnt;
+    (void)e;
+    xsv = need(a, n, 0, "J");
+    sepv = opt(a, n, 1, v_str(""));
+    if (sepv.tag != T_STR) arg_err("J");
+    sep = (Str*)sepv.p;
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    if (xsv.tag == T_STR) {
+        sstr = (Str*)xsv.p;
+        cnt = u8_count(sstr->b, sstr->n);
+    } else if (is_seq_tag(xsv.tag)) {
+        l = (List*)xsv.p;
+        cnt = l->n;
+    } else arg_err("J");
+    for (i = 0; i < cnt; i++) {
+        Value item;
+        if (i) buf_add(&bf, sep->b, sep->n);
+        if (sstr) {
+            int64_t off = u8_off(sstr->b, sstr->n, i);
+            int64_t adv = u8_cp_len((unsigned char)sstr->b[off]);
+            item = v_str_n(sstr->b + off, adv);
+        } else item = l->it[i];
+        {
+            Value sv = v_to_str(item);
+            buf_add(&bf, ((Str*)sv.p)->b, ((Str*)sv.p)->n);
+        }
+    }
+    return buf_str(&bf);
+}
+static Value bi_K(Value* a, int64_t n, Env* e) {
+    Value d = need(a, n, 0, "K");
+    Map* m;
+    List* r;
+    int64_t i;
+    (void)e;
+    if (d.tag != T_MAP) arg_err("K");
+    m = (Map*)d.p;
+    r = list_new(m->n);
+    for (i = 0; i < m->n; i++) list_push(r, m->ks[i]);
+    return v_lst(r);
+}
+static Value bi_Vls(Value* a, int64_t n, Env* e) {
+    Value d = need(a, n, 0, "Vls");
+    Map* m;
+    List* r;
+    int64_t i;
+    (void)e;
+    if (d.tag != T_MAP) arg_err("Vls");
+    m = (Map*)d.p;
+    r = list_new(m->n);
+    for (i = 0; i < m->n; i++) list_push(r, m->vs[i]);
+    return v_lst(r);
+}
+static Value bi_H(Value* a, int64_t n, Env* e) {
+    Value d, k;
+    (void)e;
+    d = need(a, n, 0, "H");
+    k = need(a, n, 1, "H");
+    if (d.tag == T_MAP) {
+        Value v;
+        return v_boo(map_get((Map*)d.p, k, &v));
+    }
+    if (is_seq_tag(d.tag)) {
+        List* l = (List*)d.p;
+        int64_t i;
+        for (i = 0; i < l->n; i++) if (v_eq(l->it[i], k)) return v_boo(1);
+        return v_boo(0);
+    }
+    if (d.tag == T_STR) {
+        Str* s = (Str*)d.p;
+        Value sv = v_to_str(k);
+        Str* sub = (Str*)sv.p;
+        if (sub->n == 0) return v_boo(1);
+        if (sub->n > s->n) return v_boo(0);
+        {
+            int64_t i;
+            for (i = 0; i + sub->n <= s->n; i++)
+                if (memcmp(s->b + i, sub->b, (size_t)sub->n) == 0) return v_boo(1);
+        }
+        return v_boo(0);
+    }
+    arg_err("H");
+    return v_nul();
+}
+static Value bi_D(Value* a, int64_t n, Env* e) {
+    Value d, k;
+    (void)e;
+    d = need(a, n, 0, "D");
+    k = need(a, n, 1, "D");
+    if (d.tag != T_MAP) arg_err("D");
+    {
+        Map* m = (Map*)d.p;
+        int64_t i = map_find(m, k);
+        if (i >= 0) {
+            int64_t j;
+            for (j = i; j + 1 < m->n; j++) { m->ks[j] = m->ks[j + 1]; m->vs[j] = m->vs[j + 1]; }
+            m->n--;
+        }
+    }
+    return d;
+}
+static Value bi_Y(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Y");
+    (void)e;
+    switch (x.tag) {
+    case T_BOO: return v_str("b");
+    case T_INT: return v_str("n");
+    case T_FLT: return v_str("f");
+    case T_STR: return v_str("s");
+    case T_LST: return v_str("l");
+    case T_MAP: return v_str("m");
+    case T_REC: return v_str(((Rec*)x.p)->t);
+    case T_FUN: return v_str("F");
+    default: return v_str("u");
+    }
+}
+static Value bi_Iv(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Iv");
+    (void)e;
+    if (x.tag == T_BOO || x.tag == T_INT) return v_int(x.i);
+    if (x.tag == T_FLT) return v_int((int64_t)x.f);
+    if (x.tag == T_STR) {
+        int64_t r;
+        if (!try_int(x, &r)) arg_err("Iv");
+        return v_int(r);
+    }
+    arg_err("Iv");
+    return v_nul();
+}
+static Value bi_Fv(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Fv");
+    (void)e;
+    if (x.tag == T_BOO) return v_flt((double)x.i);
+    if (x.tag == T_INT) return v_flt((double)x.i);
+    if (x.tag == T_FLT) return x;
+    if (x.tag == T_STR) {
+        Str* s = (Str*)x.p;
+        char tmp[64];
+        char* end = 0;
+        double d;
+        if (s->n <= 0 || s->n >= 60) arg_err("Fv");
+        memcpy(tmp, s->b, (size_t)s->n);
+        tmp[s->n] = 0;
+        d = strtod(tmp, &end);
+        if (!end || *end != 0) arg_err("Fv");
+        return v_flt(d);
+    }
+    arg_err("Fv");
+    return v_nul();
+}
+static Value bi_Sv(Value* a, int64_t n, Env* e) {
+    (void)e;
+    return v_to_str(need(a, n, 0, "Sv"));
+}
+static Value bi_Bv(Value* a, int64_t n, Env* e) {
+    (void)e;
+    return v_boo(v_truthy(need(a, n, 0, "Bv")));
+}
+static Value bi_Sm(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Sm");
+    List* l;
+    int64_t i, isum = 0;
+    double dsum = 0;
+    int any_flt = 0;
+    (void)e;
+    if (!is_seq_tag(x.tag)) arg_err("Sm");
+    l = (List*)x.p;
+    for (i = 0; i < l->n; i++) {
+        Value v = l->it[i];
+        if (v.tag == T_INT || v.tag == T_BOO) isum = (int64_t)((uint64_t)isum + (uint64_t)v.i);
+        else if (v.tag == T_FLT) {
+            if (!any_flt) { dsum = (double)isum; any_flt = 1; }
+            dsum += v.f;
+        } else arg_err("Sm");
+    }
+    return any_flt ? v_flt(dsum) : v_int(isum);
+}
+static Value bi_Mn(Value* a, int64_t n, Env* e) {
+    Value x;
+    Value best;
+    int64_t i, start;
+    (void)e;
+    if (n == 0) arg_err("Mn");
+    x = a[0];
+    if (n == 1 && x.tag == T_LST) {
+        List* l = (List*)x.p;
+        if (l->n == 0) arg_err("Mn");
+        best = l->it[0];
+        start = 1;
+        for (i = start; i < l->n; i++) if (v_lt(l->it[i], best)) best = l->it[i];
+        return best;
+    }
+    best = x;
+    for (i = 1; i < n; i++) if (v_lt(a[i], best)) best = a[i];
+    return best;
+}
+static Value bi_Mx(Value* a, int64_t n, Env* e) {
+    Value x;
+    Value best;
+    int64_t i;
+    (void)e;
+    if (n == 0) arg_err("Mx");
+    x = a[0];
+    if (n == 1 && x.tag == T_LST) {
+        List* l = (List*)x.p;
+        if (l->n == 0) arg_err("Mx");
+        best = l->it[0];
+        for (i = 1; i < l->n; i++) if (v_lt(best, l->it[i])) best = l->it[i];
+        return best;
+    }
+    best = x;
+    for (i = 1; i < n; i++) if (v_lt(best, a[i])) best = a[i];
+    return best;
+}
+static Value bi_Ab(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Ab");
+    (void)e;
+    if (x.tag == T_INT) return v_int(x.i < 0 ? (int64_t)(0 - (uint64_t)x.i) : x.i);
+    return v_flt(fabs(num_f(x, "Ab")));
+}
+static Value bi_Rv(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Rv");
+    List* r;
+    int64_t i;
+    (void)e;
+    if (is_seq_tag(x.tag)) {
+        List* l = (List*)x.p;
+        r = list_new(l->n);
+        for (i = l->n - 1; i >= 0; i--) list_push(r, l->it[i]);
+        return v_lst(r);
+    }
+    if (x.tag == T_STR) {
+        Str* s = (Str*)x.p;
+        r = list_new(u8_count(s->b, s->n));
+        i = s->n;
+        while (i > 0) {
+            int64_t j = i - 1;
+            while (j > 0 && ((unsigned char)s->b[j] & 0xC0) == 0x80) j--;
+            list_push(r, v_str_n(s->b + j, i - j));
+            i = j;
+        }
+        return v_lst(r);
+    }
+    arg_err("Rv");
+    return v_nul();
+}
+static Value bi_Cn(Value* a, int64_t n, Env* e) {
+    (void)e;
+    return bi_H(a, n, e);
+}
+static Value bi_Fd(Value* a, int64_t n, Env* e) {
+    Value xs, x;
+    List* l;
+    int64_t i;
+    (void)e;
+    xs = need(a, n, 0, "Fd");
+    x = need(a, n, 1, "Fd");
+    if (xs.tag == T_MAP) {
+        Map* m = (Map*)xs.p;
+        for (i = 0; i < m->n; i++) if (v_eq(m->ks[i], x)) return v_int(i);
+        return v_int(-1);
+    }
+    if (xs.tag == T_STR) {
+        Str* s = (Str*)xs.p;
+        int64_t idx = 0;
+        i = 0;
+        while (i < s->n) {
+            int64_t adv = u8_cp_len((unsigned char)s->b[i]);
+            if (v_eq(v_str_n(s->b + i, adv), x)) return v_int(idx);
+            i += adv;
+            idx++;
+        }
+        return v_int(-1);
+    }
+    if (!is_seq_tag(xs.tag)) arg_err("Fd");
+    l = (List*)xs.p;
+    for (i = 0; i < l->n; i++) if (v_eq(l->it[i], x)) return v_int(i);
+    return v_int(-1);
+}
+static Value bi_Sl(Value* a, int64_t n, Env* e) {
+    Value xs, av, bv;
+    int64_t len, st = 0, en, i;
+    int has_end;
+    (void)e;
+    xs = need(a, n, 0, "Sl");
+    av = need(a, n, 1, "Sl");
+    bv = opt(a, n, 2, v_nul());
+    has_end = !(n < 3 || bv.tag == T_NUL);
+    if (xs.tag == T_STR) {
+        Str* s = (Str*)xs.p;
+        len = u8_count(s->b, s->n);
+        if (!try_int(av, &st)) arg_err("Sl");
+        en = len;
+        if (has_end) { if (!try_int(bv, &en)) arg_err("Sl"); }
+        if (st < 0) st += len;
+        if (en < 0) en += len;
+        if (st < 0) st = 0;
+        if (en < 0) en = 0;
+        if (st > len) st = len;
+        if (en > len) en = len;
+        if (en < st) en = st;
+        {
+            int64_t o1 = u8_off(s->b, s->n, st);
+            int64_t o2 = u8_off(s->b, s->n, en);
+            return v_str_n(s->b + o1, o2 - o1);
+        }
+    }
+    if (is_seq_tag(xs.tag)) {
+        List* l = (List*)xs.p;
+        List* r;
+        len = l->n;
+        if (!try_int(av, &st)) arg_err("Sl");
+        en = len;
+        if (has_end) { if (!try_int(bv, &en)) arg_err("Sl"); }
+        if (st < 0) st += len;
+        if (en < 0) en += len;
+        if (st < 0) st = 0;
+        if (en < 0) en = 0;
+        if (st > len) st = len;
+        if (en > len) en = len;
+        if (en < st) en = st;
+        r = list_new(en - st);
+        for (i = st; i < en; i++) list_push(r, l->it[i]);
+        return v_lst(r);
+    }
+    arg_err("Sl");
+    return v_nul();
+}
+static Value bi_Od(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Od");
+    Str* s;
+    (void)e;
+    if (x.tag != T_STR) arg_err("Od");
+    s = (Str*)x.p;
+    if (s->n <= 0) arg_err("Od");
+    return v_int(u8_decode(s->b, s->n, NULL));
+}
+static Value bi_Ch(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Ch");
+    int64_t cp;
+    (void)e;
+    if (!try_int(x, &cp)) arg_err("Ch");
+    return u8_encode((long)cp);
+}
+
+static int64_t ft_argc = 0;
+static char** ft_argv = 0;
+
+static List* seq_list(Value x, const char* what) {
+    int64_t i;
+    if (is_seq_tag(x.tag)) {
+        List* l = (List*)x.p;
+        List* r = list_new(l->n);
+        for (i = 0; i < l->n; i++) list_push(r, l->it[i]);
+        return r;
+    }
+    if (x.tag == T_STR) {
+        Str* s = (Str*)x.p;
+        List* r = list_new(u8_count(s->b, s->n));
+        i = 0;
+        while (i < s->n) {
+            int64_t adv = u8_cp_len((unsigned char)s->b[i]);
+            list_push(r, v_str_n(s->b + i, adv));
+            i += adv;
+        }
+        return r;
+    }
+    if (x.tag == T_MAP) {
+        Map* m = (Map*)x.p;
+        List* r = list_new(m->n);
+        for (i = 0; i < m->n; i++) {
+            List* pair = list_new(2);
+            list_push(pair, m->ks[i]);
+            list_push(pair, m->vs[i]);
+            list_push(r, v_lst(pair));
+        }
+        return r;
+    }
+    arg_err(what);
+    return 0;
+}
+
+/* stable merge sort (ascending via v_lt) */
+static void v_msort(Value* a, Value* tmp, int64_t n) {
+    int64_t m, i, j, k;
+    if (n < 2) return;
+    m = n / 2;
+    v_msort(a, tmp, m);
+    v_msort(a + m, tmp + m, n - m);
+    i = 0; j = m; k = 0;
+    while (i < m && j < n) {
+        if (v_lt(a[j], a[i])) tmp[k++] = a[j++];
+        else tmp[k++] = a[i++];
+    }
+    while (i < m) tmp[k++] = a[i++];
+    while (j < n) tmp[k++] = a[j++];
+    memcpy(a, tmp, sizeof(Value) * (size_t)n);
+}
+
+typedef struct { Value k, v; } KV;
+static void kv_msort(KV* a, KV* tmp, int64_t n) {
+    int64_t m, i, j, k;
+    if (n < 2) return;
+    m = n / 2;
+    kv_msort(a, tmp, m);
+    kv_msort(a + m, tmp + m, n - m);
+    i = 0; j = m; k = 0;
+    while (i < m && j < n) {
+        if (v_lt(a[j].k, a[i].k)) tmp[k++] = a[j++];
+        else tmp[k++] = a[i++];
+    }
+    while (i < m) tmp[k++] = a[i++];
+    while (j < n) tmp[k++] = a[j++];
+    memcpy(a, tmp, sizeof(KV) * (size_t)n);
+}
+
+static Value bi_Srt(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Srt");
+    List* l; Value* tmp;
+    (void)e;
+    l = seq_list(x, "Srt");
+    tmp = (Value*)malloc(sizeof(Value) * (size_t)(l->n > 0 ? l->n : 1));
+    if (!tmp) ft_die("oom");
+    v_msort(l->it, tmp, l->n);
+    free(tmp);
+    return v_lst(l);
+}
+static Value bi_SrtK(Value* a, int64_t n, Env* e) {
+    Value x, f;
+    List *l, *r;
+    KV *arr, *tmp;
+    int64_t i, m;
+    (void)e;
+    x = need(a, n, 0, "SrtK");
+    f = need(a, n, 1, "SrtK");
+    l = seq_list(x, "SrtK");
+    m = l->n;
+    arr = (KV*)malloc(sizeof(KV) * (size_t)(m > 0 ? m : 1));
+    tmp = (KV*)malloc(sizeof(KV) * (size_t)(m > 0 ? m : 1));
+    if (!arr || !tmp) ft_die("oom");
+    for (i = 0; i < m; i++) {
+        arr[i].v = l->it[i];
+        arr[i].k = v_call(f, &l->it[i], 1);
+    }
+    kv_msort(arr, tmp, m);
+    r = list_new(m);
+    for (i = 0; i < m; i++) list_push(r, arr[i].v);
+    free(arr); free(tmp);
+    return v_lst(r);
+}
+static Value bi_Flt(Value* a, int64_t n, Env* e) {
+    Value x, f;
+    List *l, *r;
+    int64_t i;
+    (void)e;
+    x = need(a, n, 0, "Flt");
+    f = need(a, n, 1, "Flt");
+    l = seq_list(x, "Flt");
+    r = list_new(l->n);
+    for (i = 0; i < l->n; i++)
+        if (v_truthy(v_call(f, &l->it[i], 1))) list_push(r, l->it[i]);
+    return v_lst(r);
+}
+static Value bi_Mp(Value* a, int64_t n, Env* e) {
+    Value x, f;
+    List *l, *r;
+    int64_t i;
+    (void)e;
+    x = need(a, n, 0, "Mp");
+    f = need(a, n, 1, "Mp");
+    l = seq_list(x, "Mp");
+    r = list_new(l->n);
+    for (i = 0; i < l->n; i++) list_push(r, v_call(f, &l->it[i], 1));
+    return v_lst(r);
+}
+static Value bi_Enum(Value* a, int64_t n, Env* e) {
+    List *l, *r;
+    int64_t i;
+    (void)e;
+    l = seq_list(need(a, n, 0, "Enum"), "Enum");
+    r = list_new(l->n);
+    for (i = 0; i < l->n; i++) {
+        List* pair = list_new(2);
+        list_push(pair, v_int(i));
+        list_push(pair, l->it[i]);
+        list_push(r, v_lst(pair));
+    }
+    return v_lst(r);
+}
+static Value bi_Zip(Value* a, int64_t n, Env* e) {
+    List *x, *y, *r;
+    int64_t i, m;
+    (void)e;
+    x = seq_list(need(a, n, 0, "Zip"), "Zip");
+    y = seq_list(need(a, n, 1, "Zip"), "Zip");
+    m = x->n < y->n ? x->n : y->n;
+    r = list_new(m);
+    for (i = 0; i < m; i++) {
+        List* pair = list_new(2);
+        list_push(pair, x->it[i]);
+        list_push(pair, y->it[i]);
+        list_push(r, v_lst(pair));
+    }
+    return v_lst(r);
+}
+static Value bi_Chunk(Value* a, int64_t n, Env* e) {
+    Value xs;
+    int64_t k, i, m;
+    List *items, *r;
+    (void)e;
+    xs = need(a, n, 0, "Chunk");
+    if (!try_int(need(a, n, 1, "Chunk"), &k)) arg_err("Chunk");
+    if (k <= 0) ft_die("Chunk: size must be > 0");
+    items = seq_list(xs, "Chunk");
+    m = items->n;
+    r = list_new(m / k + 1);
+    for (i = 0; i < m; i += k) {
+        int64_t j, en = i + k < m ? i + k : m;
+        if (xs.tag == T_STR) {
+            Buf bf;
+            bf.b = 0; bf.n = 0; bf.cap = 0;
+            for (j = i; j < en; j++) {
+                Str* s = (Str*)items->it[j].p;
+                buf_add(&bf, s->b, s->n);
+            }
+            list_push(r, buf_str(&bf));
+        } else {
+            List* piece = list_new(en - i);
+            for (j = i; j < en; j++) list_push(piece, items->it[j]);
+            list_push(r, v_lst(piece));
+        }
+    }
+    return v_lst(r);
+}
+static Value bi_Uniq(Value* a, int64_t n, Env* e) {
+    List *l, *r;
+    int64_t i, j;
+    (void)e;
+    l = seq_list(need(a, n, 0, "Uniq"), "Uniq");
+    r = list_new(l->n);
+    for (i = 0; i < l->n; i++) {
+        int seen = 0;
+        for (j = 0; j < r->n; j++) if (v_eq(r->it[j], l->it[i])) { seen = 1; break; }
+        if (!seen) list_push(r, l->it[i]);
+    }
+    return v_lst(r);
+}
+static void flatten_into(List* out, Value x) {
+    if (x.tag == T_LST || x.tag == T_TUP) {
+        List* l = (List*)x.p;
+        int64_t i;
+        for (i = 0; i < l->n; i++) flatten_into(out, l->it[i]);
+    } else list_push(out, x);
+}
+static Value bi_Flatten(Value* a, int64_t n, Env* e) {
+    List* r = list_new(8);
+    (void)e;
+    flatten_into(r, need(a, n, 0, "Flatten"));
+    return v_lst(r);
+}
+static Value bi_Starts(Value* a, int64_t n, Env* e) {
+    Value sv, pv;
+    Str *s, *p;
+    (void)e;
+    sv = need(a, n, 0, "Starts");
+    pv = need(a, n, 1, "Starts");
+    if (sv.tag != T_STR || pv.tag != T_STR) arg_err("Starts");
+    s = (Str*)sv.p; p = (Str*)pv.p;
+    return v_boo(p->n <= s->n && memcmp(s->b, p->b, (size_t)p->n) == 0);
+}
+static Value bi_Ends(Value* a, int64_t n, Env* e) {
+    Value sv, pv;
+    Str *s, *p;
+    (void)e;
+    sv = need(a, n, 0, "Ends");
+    pv = need(a, n, 1, "Ends");
+    if (sv.tag != T_STR || pv.tag != T_STR) arg_err("Ends");
+    s = (Str*)sv.p; p = (Str*)pv.p;
+    return v_boo(p->n <= s->n && memcmp(s->b + (s->n - p->n), p->b, (size_t)p->n) == 0);
+}
+static int is_ft_ws(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
+}
+static Value bi_Trim(Value* a, int64_t n, Env* e) {
+    Value sv;
+    Str* s;
+    int64_t st, en;
+    (void)e;
+    sv = need(a, n, 0, "Trim");
+    if (sv.tag != T_STR) arg_err("Trim");
+    s = (Str*)sv.p;
+    st = 0; en = s->n;
+    while (st < en && is_ft_ws(s->b[st])) st++;
+    while (en > st && is_ft_ws(s->b[en - 1])) en--;
+    return v_str_n(s->b + st, en - st);
+}
+static Value bi_Upr(Value* a, int64_t n, Env* e) {
+    Value sv;
+    Str* s;
+    Buf bf;
+    int64_t i;
+    (void)e;
+    sv = need(a, n, 0, "Upr");
+    if (sv.tag != T_STR) arg_err("Upr");
+    s = (Str*)sv.p;
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    for (i = 0; i < s->n; i++) {
+        char c = s->b[i];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        buf_ch(&bf, c);
+    }
+    return buf_str(&bf);
+}
+static Value bi_Lwr(Value* a, int64_t n, Env* e) {
+    Value sv;
+    Str* s;
+    Buf bf;
+    int64_t i;
+    (void)e;
+    sv = need(a, n, 0, "Lwr");
+    if (sv.tag != T_STR) arg_err("Lwr");
+    s = (Str*)sv.p;
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    for (i = 0; i < s->n; i++) {
+        char c = s->b[i];
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        buf_ch(&bf, c);
+    }
+    return buf_str(&bf);
+}
+static Value bi_Rep(Value* a, int64_t n, Env* e) {
+    Value sv, av, bv;
+    Str *s, *p, *r;
+    Buf bf;
+    int64_t i, start;
+    (void)e;
+    sv = need(a, n, 0, "Rep");
+    av = need(a, n, 1, "Rep");
+    bv = need(a, n, 2, "Rep");
+    if (sv.tag != T_STR || av.tag != T_STR || bv.tag != T_STR) arg_err("Rep");
+    s = (Str*)sv.p; p = (Str*)av.p; r = (Str*)bv.p;
+    if (p->n == 0) return sv;
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    start = 0; i = 0;
+    while (i + p->n <= s->n) {
+        if (memcmp(s->b + i, p->b, (size_t)p->n) == 0) {
+            buf_add(&bf, s->b + start, i - start);
+            buf_add(&bf, r->b, r->n);
+            i += p->n;
+            start = i;
+        } else i++;
+    }
+    buf_add(&bf, s->b + start, s->n - start);
+    return buf_str(&bf);
+}
+static Value bi_Env(Value* a, int64_t n, Env* e) {
+    Value ks;
+    Str* k;
+    const char* v;
+    char tmp[512];
+    (void)e;
+    ks = need(a, n, 0, "Env");
+    if (ks.tag != T_STR) ks = v_to_str(ks);
+    k = (Str*)ks.p;
+    if (k->n <= 0 || k->n >= 500) return v_nul();
+    memcpy(tmp, k->b, (size_t)k->n);
+    tmp[k->n] = 0;
+    v = getenv(tmp);
+    return v ? v_str(v) : v_nul();
+}
+static Value bi_Argv(Value* a, int64_t n, Env* e) {
+    List* r;
+    int64_t i;
+    (void)a; (void)n; (void)e;
+    r = list_new(ft_argc > 1 ? ft_argc - 1 : 0);
+    for (i = 1; i < ft_argc; i++) list_push(r, v_str(ft_argv[i]));
+    return v_lst(r);
+}
+static Value bi_Exit(Value* a, int64_t n, Env* e) {
+    int64_t c = 0;
+    (void)e;
+    if (n > 0 && !try_int(a[0], &c)) arg_err("Exit");
+    exit((int)c);
+    return v_nul();
+}
+static Value bi_Assert(Value* a, int64_t n, Env* e) {
+    Value c, m, ms;
+    Buf bf;
+    (void)e;
+    c = need(a, n, 0, "Assert");
+    m = opt(a, n, 1, v_str("assert failed"));
+    if (v_truthy(c)) return v_nul();
+    ms = v_to_str(m);
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    buf_puts(&bf, "assert failed: ");
+    buf_add(&bf, ((Str*)ms.p)->b, ((Str*)ms.p)->n);
+    ft_die(bf.b ? bf.b : "assert failed");
+    return v_nul();
+}
+static Value bi_Floor(Value* a, int64_t n, Env* e) {
+    (void)e;
+    return v_int((int64_t)floor(num_f(need(a, n, 0, "Floor"), "Floor")));
+}
+static Value bi_Ceil(Value* a, int64_t n, Env* e) {
+    (void)e;
+    return v_int((int64_t)ceil(num_f(need(a, n, 0, "Ceil"), "Ceil")));
+}
+static Value bi_Round(Value* a, int64_t n, Env* e) {
+    double x;
+    (void)e;
+    x = num_f(need(a, n, 0, "Round"), "Round");
+    return v_int((int64_t)(x >= 0 ? floor(x + 0.5) : -floor(-x + 0.5)));
+}
+static Value bi_Pow(Value* a, int64_t n, Env* e) {
+    Value av, bv;
+    double x, y;
+    (void)e;
+    av = need(a, n, 0, "Pow");
+    bv = need(a, n, 1, "Pow");
+    if (both_int(av, bv) && bv.i >= 0) {
+        int64_t r = 1, base = av.i, eb = bv.i;
+        while (eb > 0) {
+            if (eb & 1) r *= base;
+            base *= base;
+            eb >>= 1;
+        }
+        return v_int(r);
+    }
+    x = num_f(av, "Pow");
+    y = num_f(bv, "Pow");
+    if (x < 0 && y != floor(y)) ft_die("Pow: negative base with non-integer exponent");
+    return v_flt(pow(x, y));
+}
+static Value bi_Sqrt(Value* a, int64_t n, Env* e) {
+    double x;
+    (void)e;
+    x = num_f(need(a, n, 0, "Sqrt"), "Sqrt");
+    if (x < 0) ft_die("Sqrt: negative input");
+    return v_flt(sqrt(x));
+}
+static Value bi_Clamp(Value* a, int64_t n, Env* e) {
+    Value x, lo, hi;
+    double v, lo_d, hi_d;
+    (void)e;
+    x = need(a, n, 0, "Clamp");
+    lo = need(a, n, 1, "Clamp");
+    hi = need(a, n, 2, "Clamp");
+    v = num_f(x, "Clamp");
+    lo_d = num_f(lo, "Clamp");
+    hi_d = num_f(hi, "Clamp");
+    if (lo_d > hi_d) ft_die("Clamp: lo > hi");
+    if (v < lo_d) return lo;
+    if (v > hi_d) return hi;
+    return x;
+}
+static Value bi_Fmt(Value* a, int64_t n, Env* e) {
+    Value ts;
+    Str* s;
+    Buf bf;
+    int64_t i, auto_idx = 0, nargs;
+    (void)e;
+    if (n < 1) arg_err("Fmt");
+    ts = v_to_str(a[0]);
+    s = (Str*)ts.p;
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    nargs = n - 1;
+    i = 0;
+    while (i < s->n) {
+        char ch = s->b[i];
+        if (ch == '{') {
+            if (i + 1 < s->n && s->b[i + 1] == '{') { buf_ch(&bf, '{'); i += 2; continue; }
+            {
+                int64_t j = i + 1;
+                int64_t slen, idx, k = 0, p;
+                while (j < s->n && s->b[j] != '}') j++;
+                if (j >= s->n) ft_die("Fmt: unmatched '{'");
+                slen = j - (i + 1);
+                if (slen == 0) { idx = auto_idx; auto_idx++; }
+                else {
+                    for (p = i + 1; p < j; p++) {
+                        if (s->b[p] < '0' || s->b[p] > '9') ft_die("Fmt: bad placeholder");
+                        k = k * 10 + (s->b[p] - '0');
+                    }
+                    if (k < 1) ft_die("Fmt: index must be >= 1");
+                    idx = k - 1;
+                    if (auto_idx < k) auto_idx = k;
+                }
+                if (idx >= nargs) ft_die("Fmt: not enough arguments");
+                {
+                    Value vs = v_to_str(a[1 + idx]);
+                    buf_add(&bf, ((Str*)vs.p)->b, ((Str*)vs.p)->n);
+                }
+                i = j + 1;
+            }
+            continue;
+        }
+        if (ch == '}') {
+            if (i + 1 < s->n && s->b[i + 1] == '}') { buf_ch(&bf, '}'); i += 2; continue; }
+            ft_die("Fmt: unmatched '}'");
+        }
+        buf_ch(&bf, ch);
+        i++;
+    }
+    return buf_str(&bf);
+}
+static Value bi_Guard(Value* a, int64_t n, Env* e) {
+    Value thunk, fb, r;
+    (void)e;
+    thunk = need(a, n, 0, "Guard");
+    fb = opt(a, n, 1, v_nul());
+    if (FT_GUARD_N >= FT_GUARD_MAX) ft_die("Guard: too deep");
+    if (setjmp(FT_GUARDS[FT_GUARD_N]) == 0) {
+        FT_GUARD_N++;
+        r = v_call(thunk, NULL, 0);
+        FT_GUARD_N--;
+        return r;
+    }
+    return fb;
+}
+static Value bi_Or(Value* a, int64_t n, Env* e) {
+    Value x, y;
+    (void)e;
+    x = need(a, n, 0, "Or");
+    y = need(a, n, 1, "Or");
+    return (x.tag == T_NUL) ? y : x;
+}
+static Value bi_Ok(Value* a, int64_t n, Env* e) {
+    static const char* fn[] = {"v"};
+    Value* fv;
+    (void)e;
+    fv = (Value*)malloc(sizeof(Value));
+    if (!fv) ft_die("oom");
+    fv[0] = need(a, n, 0, "Ok");
+    return v_rec("Ok", 1, fn, fv);
+}
+static Value bi_Err(Value* a, int64_t n, Env* e) {
+    static const char* fn[] = {"e"};
+    Value* fv;
+    (void)e;
+    fv = (Value*)malloc(sizeof(Value));
+    if (!fv) ft_die("oom");
+    fv[0] = need(a, n, 0, "Err");
+    return v_rec("Err", 1, fn, fv);
+}
+static Value bi_IsErr(Value* a, int64_t n, Env* e) {
+    Value r;
+    (void)e;
+    r = need(a, n, 0, "IsErr");
+    return v_boo(r.tag == T_REC && strcmp(((Rec*)r.p)->t, "Err") == 0);
+}
+static Value bi_Unwrap(Value* a, int64_t n, Env* e) {
+    Value r;
+    (void)e;
+    r = need(a, n, 0, "Unwrap");
+    if (r.tag == T_REC) {
+        Rec* rc = (Rec*)r.p;
+        if (strcmp(rc->t, "Ok") == 0) return v_field_get(r, "v");
+        if (strcmp(rc->t, "Err") == 0) {
+            Value s = v_to_str(v_field_get(r, "e"));
+            char t[256];
+            snprintf(t, sizeof t, "Unwrap: Err %s", ((Str*)s.p)->b);
+            ft_die(t);
+        }
+    }
+    ft_die("Unwrap: not a Result");
+    return v_nul();
+}
+
+/* ---- host FFI (ccall) ------------------------------------------------ */
+typedef Value (*FtHostFn)(Value* a, int64_t n);
+#define FT_HOST_MAX 64
+static const char* FT_HOST_NM[FT_HOST_MAX];
+static FtHostFn FT_HOST_FN[FT_HOST_MAX];
+static int FT_HOST_N = 0;
+
+static void ft_host_register(const char* name, FtHostFn fn) {
+    int i;
+    for (i = 0; i < FT_HOST_N; i++) {
+        if (strcmp(FT_HOST_NM[i], name) == 0) { FT_HOST_FN[i] = fn; return; }
+    }
+    if (FT_HOST_N >= FT_HOST_MAX) ft_die("ccall: host table full");
+    FT_HOST_NM[FT_HOST_N] = name;
+    FT_HOST_FN[FT_HOST_N] = fn;
+    FT_HOST_N++;
+}
+
+static FtHostFn ft_host_lookup(const char* name) {
+    int i;
+    for (i = 0; i < FT_HOST_N; i++)
+        if (strcmp(FT_HOST_NM[i], name) == 0) return FT_HOST_FN[i];
+    return NULL;
+}
+
+static Value bi_ccall(Value* a, int64_t n, Env* e) {
+    Value nm;
+    FtHostFn fn;
+    (void)e;
+    if (n < 1) arg_err("ccall");
+    nm = a[0];
+    if (nm.tag != T_STR) arg_err("ccall");
+    fn = ft_host_lookup(((Str*)nm.p)->b);
+    if (!fn) {
+        char t[256];
+        snprintf(t, sizeof t, "ccall: host function %s is not registered",
+                 ((Str*)nm.p)->b);
+        ft_die(t);
+    }
+    return fn(a + 1, n - 1);
+}
+
+static const BDef BI_TABLE[] = {
+    {"ccall", bi_ccall},
+    {"O", bi_O}, {"print", bi_O},
+    {"Z", bi_Z}, {"len", bi_Z},
+    {"P", bi_P}, {"push", bi_P},
+    {"G", bi_G}, {"get", bi_G},
+    {"S", bi_S}, {"set", bi_S},
+    {"C", bi_C}, {"concat", bi_C},
+    {"Rg", bi_Rg}, {"range", bi_Rg},
+    {"Sp", bi_Sp}, {"split", bi_Sp},
+    {"J", bi_J}, {"join", bi_J},
+    {"K", bi_K}, {"keys", bi_K},
+    {"Vls", bi_Vls}, {"values", bi_Vls},
+    {"H", bi_H}, {"has", bi_H},
+    {"D", bi_D}, {"del", bi_D},
+    {"Y", bi_Y}, {"type", bi_Y},
+    {"Iv", bi_Iv}, {"int", bi_Iv},
+    {"Fv", bi_Fv}, {"float", bi_Fv},
+    {"Sv", bi_Sv}, {"str", bi_Sv},
+    {"Bv", bi_Bv}, {"bool", bi_Bv},
+    {"Sm", bi_Sm}, {"sum", bi_Sm},
+    {"Mn", bi_Mn}, {"min", bi_Mn},
+    {"Mx", bi_Mx}, {"max", bi_Mx},
+    {"Ab", bi_Ab}, {"abs", bi_Ab},
+    {"Rv", bi_Rv},
+    {"Cn", bi_Cn}, {"contains", bi_Cn},
+    {"Fd", bi_Fd}, {"find", bi_Fd},
+    {"Sl", bi_Sl}, {"slice", bi_Sl},
+    {"Od", bi_Od}, {"ord", bi_Od},
+    {"Ch", bi_Ch}, {"chr", bi_Ch},
+    {"rev", bi_Rv}, {"Rev", bi_Rv},
+    {"Srt", bi_Srt}, {"sort", bi_Srt},
+    {"SrtK", bi_SrtK}, {"sortBy", bi_SrtK},
+    {"Flt", bi_Flt}, {"filter", bi_Flt},
+    {"Mp", bi_Mp}, {"map", bi_Mp},
+    {"Enum", bi_Enum}, {"enumerate", bi_Enum},
+    {"Zip", bi_Zip}, {"zip", bi_Zip},
+    {"Chunk", bi_Chunk}, {"chunk", bi_Chunk},
+    {"Uniq", bi_Uniq}, {"uniq", bi_Uniq},
+    {"Flatten", bi_Flatten}, {"flatten", bi_Flatten},
+    {"Starts", bi_Starts}, {"starts", bi_Starts},
+    {"Ends", bi_Ends}, {"ends", bi_Ends},
+    {"Trim", bi_Trim}, {"trim", bi_Trim},
+    {"Upr", bi_Upr}, {"upper", bi_Upr},
+    {"Lwr", bi_Lwr}, {"lower", bi_Lwr},
+    {"Rep", bi_Rep}, {"replace", bi_Rep},
+    {"Env", bi_Env}, {"env", bi_Env},
+    {"Argv", bi_Argv}, {"argv", bi_Argv},
+    {"Exit", bi_Exit}, {"exit", bi_Exit},
+    {"Assert", bi_Assert}, {"assert", bi_Assert},
+    {"Floor", bi_Floor}, {"floor", bi_Floor},
+    {"Ceil", bi_Ceil}, {"ceil", bi_Ceil},
+    {"Round", bi_Round}, {"round", bi_Round},
+    {"Pow", bi_Pow}, {"pow", bi_Pow},
+    {"Sqrt", bi_Sqrt}, {"sqrt", bi_Sqrt},
+    {"Clamp", bi_Clamp}, {"clamp", bi_Clamp},
+    {"Fmt", bi_Fmt},
+    {"Guard", bi_Guard},
+    {"Or", bi_Or},
+    {"Ok", bi_Ok},
+    {"Err", bi_Err},
+    {"Unwrap", bi_Unwrap},
+    {"IsErr", bi_IsErr},
+    {NULL, NULL}
+};
+static FnCode bi_find(const char* name) {
+    int i;
+    for (i = 0; BI_TABLE[i].name; i++)
+        if (strcmp(BI_TABLE[i].name, name) == 0) return BI_TABLE[i].code;
+    return NULL;
+}
+"""
+
+C_RUNTIME = _RT_CORE + _RT_OPS + _RT_BUILTINS
+
+
+# ---------------------------------------------------------------------------
+# Codegen: FT AST -> C statements/expressions (A-normal form for eval order)
+# ---------------------------------------------------------------------------
+
+def c_str(s: str) -> str:
+    """C string literal (UTF-8 source, /utf-8 for MSVC)."""
+    out = ['"']
+    for ch in s:
+        o = ord(ch)
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\r":
+            out.append("\\r")
+        elif o < 32 or o == 127:
+            out.append("\\%03o" % o)
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+class CGen:
+    EXPR_TYPES = (
+        A.Num, A.Str, A.Bool, A.Null, A.Name, A.BinOp, A.UnOp, A.Call,
+        A.Index, A.Field, A.ListLit, A.MapLit, A.RecLit, A.Lambda, A.IfExpr,
+    )
+
+    def __init__(self) -> None:
+        self.indent = 0
+        self.temp = 0
+        self.fn_ids: dict = {}
+        self.lam_id = 0
+        self.pending: List[dict] = []
+        self.forward: List[str] = []
+        self.bodies: List[str] = []
+        self.lines: List[str] = []
+        self.has_main = False
+        self.guard_ok = True  # False when "Guard" is shadowed in the fn body
+        self.top_binds: List[Tuple[str, str, int]] = []  # (c_name, ft_name, arity)
+
+    def w(self, s: str) -> None:
+        self.lines.append("    " * self.indent + s)
+
+    def new_temp(self, prefix: str = "t") -> str:
+        self.temp += 1
+        return "%s%d" % (prefix, self.temp)
+
+    @staticmethod
+    def is_expr(n: A.Node) -> bool:
+        return not isinstance(n, (A.Assign, A.MultiAssign, A.Break, A.Continue,
+                                  A.Return,
+                                  A.While, A.ForEach, A.IfStmt, A.FnDef, A.RecDef))
+
+    def fn_cname(self, name: str) -> str:
+        self.fn_ids[name] = self.fn_ids.get(name, 0) + 1
+        suffix = "" if self.fn_ids[name] == 1 else "_%d" % self.fn_ids[name]
+        return "f_%s%s" % (name, suffix)
+
+    def add_fn(self, cname: str, name: str, params: List[str], body: List[A.Node],
+               guard_ok: Optional[bool] = None) -> None:
+        if guard_ok is None:
+            guard_ok = not A.binds_name(body, list(params), "Guard")
+        self.forward.append(cname)
+        self.pending.append({
+            "cname": cname, "name": name, "params": params, "body": body,
+            "guard_ok": guard_ok,
+        })
+
+    # ---- expressions ----
+
+    def gen_expr(self, n: A.Node) -> str:
+        t = self.new_temp()
+        if isinstance(n, A.Num):
+            if n.is_int:
+                self.w("Value %s = v_int(%sLL);" % (t, int(n.value)))
+            else:
+                self.w("Value %s = v_flt(%s);" % (t, repr(float(n.value))))
+            return t
+        if isinstance(n, A.Str):
+            self.w("Value %s = v_str(%s);" % (t, c_str(n.value)))
+            return t
+        if isinstance(n, A.Bool):
+            self.w("Value %s = v_boo(%d);" % (t, 1 if n.value else 0))
+            return t
+        if isinstance(n, A.Null):
+            self.w("Value %s = v_nul();" % t)
+            return t
+        if isinstance(n, A.Name):
+            self.w("Value %s = env_get(fe, %s);" % (t, c_str(n.id)))
+            return t
+        if isinstance(n, A.BinOp):
+            op = n.op
+            if op in ("&&", "||"):
+                # short-circuit (parity with VM)
+                l = self.gen_expr(n.left)
+                if op == "&&":
+                    self.w("Value %s;" % t)
+                    self.w("if (!v_truthy(%s)) { %s = v_boo(0); } else {" % (l, t))
+                    self.indent += 1
+                    r = self.gen_expr(n.right)
+                    self.w("%s = v_boo(v_truthy(%s));" % (t, r))
+                    self.indent -= 1
+                    self.w("}")
+                else:
+                    self.w("Value %s;" % t)
+                    self.w("if (v_truthy(%s)) { %s = v_boo(1); } else {" % (l, t))
+                    self.indent += 1
+                    r = self.gen_expr(n.right)
+                    self.w("%s = v_boo(v_truthy(%s));" % (t, r))
+                    self.indent -= 1
+                    self.w("}")
+                return t
+            l = self.gen_expr(n.left)
+            r = self.gen_expr(n.right)
+            if op == "+":
+                self.w("Value %s = v_add(%s, %s);" % (t, l, r))
+            elif op == "-":
+                self.w("Value %s = v_sub(%s, %s);" % (t, l, r))
+            elif op == "*":
+                self.w("Value %s = v_mul(%s, %s);" % (t, l, r))
+            elif op == "/":
+                self.w("Value %s = v_div(%s, %s);" % (t, l, r))
+            elif op == "%":
+                self.w("Value %s = v_mod(%s, %s);" % (t, l, r))
+            elif op == "==":
+                self.w("Value %s = v_boo(v_eq(%s, %s));" % (t, l, r))
+            elif op == "!=":
+                self.w("Value %s = v_boo(!v_eq(%s, %s));" % (t, l, r))
+            elif op == "<":
+                self.w("Value %s = v_boo(v_lt(%s, %s));" % (t, l, r))
+            elif op == ">":
+                self.w("Value %s = v_boo(v_gt(%s, %s));" % (t, l, r))
+            elif op == "<=":
+                self.w("Value %s = v_boo(v_le(%s, %s));" % (t, l, r))
+            elif op == ">=":
+                self.w("Value %s = v_boo(v_ge(%s, %s));" % (t, l, r))
+            else:
+                raise RuntimeError("codegen: op %s" % op)
+            return t
+        if isinstance(n, A.UnOp):
+            v = self.gen_expr(n.expr)
+            if n.op == "-":
+                self.w("Value %s = v_neg(%s);" % (t, v))
+            elif n.op == "!":
+                self.w("Value %s = v_boo(!v_truthy(%s));" % (t, v))
+            else:
+                raise RuntimeError("codegen: unop %s" % n.op)
+            return t
+        if isinstance(n, A.Call):
+            if (isinstance(n.fn, A.Name) and n.fn.id == "Guard" and len(n.args) == 2
+                    and self.guard_ok and n.fn.id not in self.fn_ids):
+                # Guard(e, f) special form: first arg becomes a thunk
+                thunk = A.Lambda(params=[], body=n.args[0],
+                                 line=getattr(n, "line", 0), col=getattr(n, "col", 0))
+                args = [thunk, n.args[1]]
+            else:
+                args = list(n.args)
+            f = self.gen_expr(n.fn)
+            argt = [self.gen_expr(a) for a in args]
+            if argt:
+                av = self.new_temp("av")
+                self.w("Value %s[%d];" % (av, len(argt)))
+                for i, a in enumerate(argt):
+                    self.w("%s[%d] = %s;" % (av, i, a))
+                self.w("Value %s = v_call(%s, %s, %d);" % (t, f, av, len(argt)))
+            else:
+                self.w("Value %s = v_call(%s, NULL, 0);" % (t, f))
+            return t
+        if isinstance(n, A.Index):
+            o = self.gen_expr(n.obj)
+            i = self.gen_expr(n.index)
+            self.w("Value %s = v_index_get(%s, %s);" % (t, o, i))
+            return t
+        if isinstance(n, A.Field):
+            o = self.gen_expr(n.obj)
+            self.w("Value %s = v_field_get(%s, %s);" % (t, o, c_str(n.name)))
+            return t
+        if isinstance(n, A.ListLit):
+            items = [self.gen_expr(i) for i in n.items]
+            self.w("Value %s = v_lst(list_new(%d));" % (t, len(items)))
+            for it in items:
+                self.w("list_push((List*)%s.p, %s);" % (t, it))
+            return t
+        if isinstance(n, A.MapLit):
+            self.w("Value %s = v_map(map_new());" % t)
+            for k, v in n.pairs:
+                kt = self.gen_expr(k)
+                vt = self.gen_expr(v)
+                self.w("map_set((Map*)%s.p, %s, %s);" % (t, kt, vt))
+            return t
+        if isinstance(n, A.RecLit):
+            vals = [self.gen_expr(v) for _, v in n.pairs]
+            fn = self.new_temp("fn")
+            vv = self.new_temp("fv")
+            names = ", ".join(c_str(k) for k, _ in n.pairs) or "0"
+            if n.pairs:
+                self.w("const char* %s[] = {%s};" % (fn, names))
+                self.w("Value %s[%d];" % (vv, len(vals)))
+                for i, v in enumerate(vals):
+                    self.w("%s[%d] = %s;" % (vv, i, v))
+            else:
+                self.w("const char** %s = NULL;" % fn)
+                self.w("Value* %s = NULL;" % vv)
+            self.w("Value %s = v_rec(%s, %d, %s, %s);" % (t, c_str(n.name), len(vals), fn, vv))
+            return t
+        if isinstance(n, A.Lambda):
+            self.lam_id += 1
+            cname = "lam_%d" % self.lam_id
+            params = [p[0] for p in n.params]
+            self.add_fn(cname, "<lambda>", params, [n.body], guard_ok=self.guard_ok)
+            self.w("Value %s = v_fn(%s, fe, \"<lambda>\", %d);" % (t, cname, len(params)))
+            return t
+        if isinstance(n, A.IfExpr):
+            c = self.gen_expr(n.cond)
+            self.w("Value %s = v_nul();" % t)
+            self.w("if (v_truthy(%s)) {" % c)
+            self.indent += 1
+            th = self.gen_expr(n.then)
+            self.w("%s = %s;" % (t, th))
+            self.indent -= 1
+            self.w("} else {")
+            self.indent += 1
+            el = self.gen_expr(n.other)
+            self.w("%s = %s;" % (t, el))
+            self.indent -= 1
+            self.w("}")
+            return t
+        raise RuntimeError("codegen: %s" % type(n).__name__)
+
+    # ---- statements ----
+
+    def gen_stmt(self, n: A.Node, is_last: bool, out_r: str) -> None:
+        if isinstance(n, A.Return):
+            if n.value is not None:
+                t = self.gen_expr(n.value)
+                self.w("return %s;" % t)
+            else:
+                self.w("return v_nul();")
+            return
+        if isinstance(n, A.Break):
+            self.w("break;")
+            return
+        if isinstance(n, A.Continue):
+            self.w("continue;")
+            return
+        if isinstance(n, A.Assign):
+            if n.indices:
+                # VM evaluates value first, then indices left-to-right
+                vt = self.gen_expr(n.value)
+                idxs = [self.gen_expr(ix) for ix in n.indices]
+                ot = self.new_temp("c")
+                self.w("Value %s = env_get(fe, %s);" % (ot, c_str(n.name)))
+                for it in idxs[:-1]:
+                    nxt = self.new_temp("c")
+                    self.w("Value %s = v_index_get(%s, %s);" % (nxt, ot, it))
+                    ot = nxt
+                self.w("v_index_set(%s, %s, %s);" % (ot, idxs[-1], vt))
+            else:
+                vt = self.gen_expr(n.value)
+                self.w("env_define(fe, %s, %s);" % (c_str(n.name), vt))
+        elif isinstance(n, A.MultiAssign):
+            # a, b = e  →  t=e; a=t[0]; b=t[1]
+            vt = self.gen_expr(n.value)
+            for i, name in enumerate(n.names):
+                it = self.new_temp("mi")
+                self.w("Value %s = v_int(%d);" % (it, i))
+                self.w("env_define(fe, %s, v_index_get(%s, %s));"
+                       % (c_str(name), vt, it))
+        elif isinstance(n, A.While):
+            self.w("for (;;) {")
+            self.indent += 1
+            c = self.gen_expr(n.cond)
+            self.w("if (!v_truthy(%s)) break;" % c)
+            for s in n.body:
+                self.gen_stmt(s, False, out_r)
+            self.indent -= 1
+            self.w("}")
+        elif isinstance(n, A.ForEach):
+            iv = self.gen_expr(n.iterable)
+            seq = self.new_temp("sq")
+            idx = self.new_temp("i")
+            self.w("Value %s = v_iter_list(%s);" % (seq, iv))
+            self.w("int64_t %s;" % idx)
+            self.w("for (%s = 0; %s < ((List*)%s.p)->n; %s++) {" % (idx, idx, seq, idx))
+            self.indent += 1
+            self.w("env_define(fe, %s, ((List*)%s.p)->it[%s]);" % (c_str(n.var), seq, idx))
+            for s in n.body:
+                self.gen_stmt(s, False, out_r)
+            self.indent -= 1
+            self.w("}")
+        elif isinstance(n, A.IfStmt):
+            # tail position (is_last): each branch's last statement feeds out_r
+            c = self.gen_expr(n.cond)
+            self.w("if (v_truthy(%s)) {" % c)
+            self.indent += 1
+            if is_last and not n.then:
+                self.w("%s = v_nul();" % out_r)
+            for i, s in enumerate(n.then):
+                self.gen_stmt(s, is_last and i == len(n.then) - 1, out_r)
+            self.indent -= 1
+            if n.other is not None:
+                self.w("} else {")
+                self.indent += 1
+                if is_last and not n.other:
+                    self.w("%s = v_nul();" % out_r)
+                for i, s in enumerate(n.other):
+                    self.gen_stmt(s, is_last and i == len(n.other) - 1, out_r)
+                self.indent -= 1
+            self.w("}")
+        elif isinstance(n, A.FnDef):
+            cname = self.fn_cname(n.name)
+            self.add_fn(cname, n.name, [p[0] for p in n.params], n.body)
+            self.w("env_define(fe, %s, v_fn(%s, fe, %s, %d));"
+                   % (c_str(n.name), cname, c_str(n.name), len(n.params)))
+        else:
+            t = self.gen_expr(n)
+            if is_last:
+                self.w("%s = %s;" % (out_r, t))
+            # non-last expression statements are evaluated and discarded
+
+    def emit_function(self, f: dict) -> None:
+        saved_lines, saved_indent = self.lines, self.indent
+        saved_guard = self.guard_ok
+        self.guard_ok = f.get("guard_ok", True)
+        self.lines, self.indent = [], 0
+        cname, params, body = f["cname"], f["params"], f["body"]
+        self.w("static Value %s(Value* a, int64_t na, Env* env) {" % cname)
+        self.indent += 1
+        self.w("(void)a; (void)na;")
+        self.w("Env* fe = env_new(env);")
+        for i, p in enumerate(params):
+            self.w("env_define(fe, %s, a[%d]);" % (c_str(p), i))
+        self.w("Value __r = v_nul();")
+        if not body:
+            pass
+        else:
+            for i, s in enumerate(body):
+                last = i == len(body) - 1
+                self.gen_stmt(s, last, "__r")
+        self.w("return __r;")
+        self.indent -= 1
+        self.w("}")
+        self.bodies.append("\n".join(self.lines))
+        self.lines, self.indent = saved_lines, saved_indent
+        self.guard_ok = saved_guard
+
+    def gen_program(self, prog: A.Program) -> str:
+        for d in prog.decls:
+            if isinstance(d, A.Import):
+                raise RuntimeError("unexpanded import: %s" % d.path)
+            if isinstance(d, A.FnDef):
+                cname = self.fn_cname(d.name)
+                params = [p[0] for p in d.params]
+                self.top_binds.append((cname, d.name, len(params)))
+                if d.name == "main":
+                    self.has_main = True
+                self.add_fn(cname, d.name, params, d.body)
+            elif isinstance(d, A.RecDef):
+                pass
+        while self.pending:
+            self.emit_function(self.pending.pop(0))
+
+        out: List[str] = []
+        out.append("/* generated by ft buildc — self-contained C99 */")
+        out.append(C_RUNTIME.strip())
+        out.append("")
+        for cname in self.forward:
+            out.append("static Value %s(Value* a, int64_t na, Env* env);" % cname)
+        out.append("")
+        out.extend(self.bodies)
+        out.append("")
+        out.append("int main(int argc, char** argv) {")
+        out.append("    ft_argc = argc; ft_argv = argv;")
+        out.append("    Env* G = env_new(NULL);")
+        for cname, name, arity in self.top_binds:
+            out.append("    env_define(G, %s, v_fn(%s, G, %s, %d));"
+                       % (c_str(name), cname, c_str(name), arity))
+        if self.has_main:
+            out.append("    {")
+            out.append("        Value mv = env_get(G, \"main\");")
+            out.append("        v_call(mv, NULL, 0);")
+            out.append("    }")
+        else:
+            out.append("    ft_die(\"no main()\");")
+        out.append("    return 0;")
+        out.append("}")
+        return "\n".join(out) + "\n"
+
+
+def _c_builtin_names() -> frozenset:
+    """Names registered in BI_TABLE (kept in sync by parsing the C source)."""
+    import re
+    return frozenset(re.findall(r'\{"([^"]+)", bi_', _RT_BUILTINS))
+
+
+C_BUILTIN_NAMES = _c_builtin_names()
+
+
+class CBackendError(RuntimeError):
+    """ft buildc / ft native cannot lower a program to C99."""
+
+
+def _collect_bound(nodes: List[A.Node], bound: set, names: set) -> None:
+    """Record free Name refs under `bound` locals; add unsupported VM builtins."""
+    from .builtins import BUILTINS
+
+    def rec(n: A.Node, loc: set) -> None:
+        if n is None:
+            return
+        if isinstance(n, A.Name):
+            if n.id not in loc and n.id not in C_BUILTIN_NAMES and n.id in BUILTINS:
+                names.add(n.id)
+            return
+        if isinstance(n, (A.Num, A.Str, A.Bool, A.Null, A.Break, A.Continue)):
+            return
+        if isinstance(n, A.BinOp):
+            rec(n.left, loc); rec(n.right, loc); return
+        if isinstance(n, A.UnOp):
+            rec(n.expr, loc); return
+        if isinstance(n, A.Call):
+            rec(n.fn, loc)
+            for a in n.args:
+                rec(a, loc)
+            return
+        if isinstance(n, A.Index):
+            rec(n.obj, loc); rec(n.index, loc); return
+        if isinstance(n, A.Field):
+            rec(n.obj, loc); return
+        if isinstance(n, A.ListLit):
+            for i in n.items:
+                rec(i, loc)
+            return
+        if isinstance(n, A.MapLit):
+            for k, v in n.pairs:
+                rec(k, loc); rec(v, loc)
+            return
+        if isinstance(n, A.RecLit):
+            for _, v in n.pairs:
+                rec(v, loc)
+            return
+        if isinstance(n, A.Lambda):
+            loc2 = set(loc) | {p[0] for p in n.params}
+            rec(n.body, loc2)
+            return
+        if isinstance(n, A.IfExpr):
+            rec(n.cond, loc); rec(n.then, loc); rec(n.other, loc); return
+        if isinstance(n, A.Block):
+            for s in n.stmts:
+                rec(s, loc)
+            return
+        if isinstance(n, A.Assign):
+            rec(n.value, loc)
+            for ix in n.indices:
+                rec(ix, loc)
+            if not n.indices:
+                loc.add(n.name)
+            elif (n.name not in loc and n.name not in C_BUILTIN_NAMES
+                  and n.name in BUILTINS):
+                names.add(n.name)
+            return
+        if isinstance(n, A.MultiAssign):
+            rec(n.value, loc)
+            loc.update(n.names)
+            return
+        if isinstance(n, A.Return):
+            if n.value is not None:
+                rec(n.value, loc)
+            return
+        if isinstance(n, A.While):
+            rec(n.cond, loc)
+            for s in n.body:
+                rec(s, loc)
+            return
+        if isinstance(n, A.ForEach):
+            rec(n.iterable, loc)
+            loc.add(n.var)
+            for s in n.body:
+                rec(s, loc)
+            return
+        if isinstance(n, A.IfStmt):
+            rec(n.cond, loc)
+            for s in n.then:
+                rec(s, loc)
+            if n.other:
+                for s in n.other:
+                    rec(s, loc)
+            return
+        if isinstance(n, A.FnDef):
+            loc.add(n.name)
+            loc2 = set(loc) | {p[0] for p in n.params}
+            for s in n.body:
+                rec(s, loc2)
+            return
+        if isinstance(n, A.RecDef):
+            return
+
+    for n in nodes:
+        rec(n, bound)
+
+
+def find_unsupported_builtins(prog: A.Program) -> List[str]:
+    """VM builtin names used as free refs that the C runtime does not implement.
+
+    User shadowing (params / assigns / loop vars / nested defs) is respected.
+    """
+    bound: set = set()
+    names: set = set()
+    # Top-level defs are visible program-wide.
+    for d in prog.decls:
+        if isinstance(d, (A.FnDef, A.RecDef)):
+            bound.add(d.name)
+    for d in prog.decls:
+        if isinstance(d, A.FnDef):
+            loc = set(bound) | {p[0] for p in d.params}
+            _collect_bound(d.body, loc, names)
+        elif not isinstance(d, (A.RecDef, A.Import)):
+            _collect_bound([d], bound, names)
+    return sorted(names)
+
+
+def emit_c(src: str, base_dir: str = ".") -> str:
+    """Compile FT source (imports expanded) to a standalone C99 program."""
+    from .api import _expand_text
+    src = _expand_text(src, base_dir, set())
+    prog = parse(src)
+    missing = find_unsupported_builtins(prog)
+    if missing:
+        raise CBackendError(
+            "C backend does not implement builtin(s): %s "
+            "(ft buildc refuses to emit silent env_get; see ft_docs/C_LIMITS.md)"
+            % ", ".join(missing)
+        )
+    return CGen().gen_program(prog)
+
+
+# ---------------------------------------------------------------------------
+# Host compiler discovery (MSVC / gcc / clang / MinGW)
+# ---------------------------------------------------------------------------
+
+def find_c_compiler() -> Optional[dict]:
+    """Return {kind, cc, vcvars} for the first usable C compiler, or None."""
+    import glob
+    import os
+    import shutil
+
+    # cl.exe (MSVC) via vcvars64.bat
+    if shutil.which("cl"):
+        return {"kind": "cl", "cc": shutil.which("cl"), "vcvars": None}
+    pats = [
+        r"C:\Program Files\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat",
+        r"C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat",
+    ]
+    for pat in pats:
+        hits = sorted(glob.glob(pat), reverse=True)
+        if hits:
+            return {"kind": "cl", "cc": "cl", "vcvars": hits[0]}
+
+    for kind in ("gcc", "clang", "cc", "tcc"):
+        path = shutil.which(kind)
+        if path:
+            return {"kind": kind, "cc": path, "vcvars": None}
+    return None
+
+
+def compile_c_to_exe(c_path: str, exe_path: str, compiler: Optional[dict] = None) -> Tuple[bool, str, str]:
+    """Compile one .c file to an executable. Returns (ok, command, output)."""
+    import subprocess
+    import os
+
+    compiler = compiler or find_c_compiler()
+    if not compiler:
+        return False, "", "no C compiler found (install gcc/clang/MSVC)"
+    out_dir = os.path.dirname(os.path.abspath(exe_path)) or "."
+    c_abs = os.path.abspath(c_path)
+    exe_abs = os.path.abspath(exe_path)
+    if compiler["kind"] == "cl":
+        vcvars = compiler.get("vcvars")
+        esc = lambda p: p.replace('"', '""')
+        if vcvars:
+            cmd = 'cmd /c ""%s" >nul 2>&1 && cl /nologo /O2 /utf-8 /std:c11 \"%s\" /Fe:\"%s""' % (
+                esc(vcvars), esc(c_abs), esc(exe_abs))
+        else:
+            cmd = 'cmd /c "cl /nologo /O2 /utf-8 /std:c11 \"%s\" /Fe:\"%s""' % (esc(c_abs), esc(exe_abs))
+    else:
+        cmd = '"%s" -O2 -std=c99 -o "%s" "%s" -lm' % (compiler["cc"], exe_abs, c_abs)
+    try:
+        r = subprocess.run(cmd, shell=True, cwd=out_dir, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except Exception as e:
+        return False, cmd, str(e)
+    out = (r.stdout or "") + (r.stderr or "")
+    # cl writes .obj next to cwd; clean quietly
+    if compiler["kind"] == "cl":
+        import glob as _g
+        for obj in _g.glob(os.path.join(out_dir, "*.obj")):
+            try:
+                os.remove(obj)
+            except OSError:
+                pass
+    return r.returncode == 0, cmd, out

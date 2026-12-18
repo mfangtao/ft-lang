@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.vendor/
+.vendor_zig/
+
+# Node
+node_modules/
+
+# FT local registries / demos
+_acc_pkg/
+_acc_reg/
+_smoke_pkg/
+_smoke_reg/
+ft_packages/
+_scaffold_demo/
+*.ftpack
+
+# Session scratch
+_probe*
+_scan*.py
+_calc_*.py
+_m2*
+_m3*
+_m34*
+_m35*
+_p1.txt
+_t.txt
+*.log
+_probe_vis/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Built binaries (rebuildable)
+*.exe
+
+_tmp_*
+_wrap_*
+_t_*.py
+ft/dist/_stage/
+ft_examples/wasm_fib.c
+ft_examples/wasm_fib.wasm
+ft_examples/wasm_fib2.wasm
+ft_examples/wasm_add.wasm

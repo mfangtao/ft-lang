@@ -1,0 +1,16 @@
+F produce(ch,n){
+  V i Rg(n){ Put(ch,i*10) }
+  return 0
+}
+
+F main(){
+  ch=Chan()
+  t=Go(produce,ch,3)
+  acc=[]
+  V i Rg(3){ acc=P(acc,Take(ch)) }
+  Wait(t)
+  O(acc)
+  O(Y(ch))
+}
+// expect: [0,10,20]
+// expect: c

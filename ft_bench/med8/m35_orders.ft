@@ -1,0 +1,36 @@
+F band(n){T n>=15{return "hi"} T n>=5{return "mid"} return "lo"}
+F main(){
+  rows=["1,10,book","2,5,food","3,20,book","4,7,food","5,3,misc"]
+  Write("_m35_orders.txt",J(rows,Ch(10)))
+  got=Lines(Read("_m35_orders.txt"))
+  by_tag={}
+  grand=0
+  n=0
+  V r got{
+    f=Sp(r,",")
+    id=f[0]
+    amt=Guard(Iv(f[1]),0)
+    tag=f[2]
+    S(by_tag,tag,G(by_tag,tag,0)+amt)
+    grand=grand+amt
+    n=n+1
+  }
+  O("book:"+Sv(G(by_tag,"book",0)))
+  O("food:"+Sv(G(by_tag,"food",0)))
+  O("misc:"+Sv(G(by_tag,"misc",0)))
+  O("grand:"+Sv(grand))
+  O("n:"+Sv(n))
+  O("band_hi:"+band(20))
+  O("band_mid:"+band(7))
+  O("band_lo:"+band(3))
+  O("guard:"+Sv(Guard(Iv("zz"),0)))
+  bc=0
+  bn=""
+  V k Srt(K(by_tag)){
+    T by_tag[k]>bc{
+      bc=by_tag[k]
+      bn=k
+    }
+  }
+  O("top:"+bn)
+}

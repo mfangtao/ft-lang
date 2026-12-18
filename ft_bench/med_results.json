@@ -1,0 +1,142 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 8,
+      "total": 8
+    },
+    "python": {
+      "ok": 8,
+      "total": 8
+    }
+  },
+  "rows": [
+    {
+      "id": "m1_csv_agg",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 508,
+      "lines": 38
+    },
+    {
+      "id": "m1_csv_agg",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1087,
+      "lines": 54
+    },
+    {
+      "id": "m2_md_wc",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 868,
+      "lines": 55
+    },
+    {
+      "id": "m2_md_wc",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1251,
+      "lines": 72
+    },
+    {
+      "id": "m3_expr_eval",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 1156,
+      "lines": 87
+    },
+    {
+      "id": "m3_expr_eval",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1436,
+      "lines": 62
+    },
+    {
+      "id": "m4_rpn",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 523,
+      "lines": 32
+    },
+    {
+      "id": "m4_rpn",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 698,
+      "lines": 28
+    },
+    {
+      "id": "m5_jsonish",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 1459,
+      "lines": 86
+    },
+    {
+      "id": "m5_jsonish",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 2025,
+      "lines": 93
+    },
+    {
+      "id": "m6_lru",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 963,
+      "lines": 62
+    },
+    {
+      "id": "m6_lru",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1226,
+      "lines": 53
+    },
+    {
+      "id": "m7_bsearch",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 472,
+      "lines": 33
+    },
+    {
+      "id": "m7_bsearch",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 780,
+      "lines": 40
+    },
+    {
+      "id": "m8_template",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 862,
+      "lines": 49
+    },
+    {
+      "id": "m8_template",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1075,
+      "lines": 39
+    }
+  ]
+}

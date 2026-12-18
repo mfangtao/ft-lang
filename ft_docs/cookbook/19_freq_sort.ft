@@ -1,0 +1,10 @@
+F main(){
+  text="b a c a b a"
+  d={}
+  V w Sp(text," "){d[w]=G(d,w,0)+1}
+  keys=SrtK(K(d),(k)=>0-G(d,k))
+  V k keys{O(Fmt("{} {}",k,G(d,k)))}
+}
+// expect: a 3
+// expect: b 2
+// expect: c 1

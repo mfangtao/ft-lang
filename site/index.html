@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FT — 面向 AI 的极简编程语言 / The minimal language for AI agents</title>
+<style>
+  :root { --bg:#0f1115; --fg:#e8e8ea; --dim:#9aa0aa; --acc:#6ea8fe; --code:#161a22; --border:#2a2f3a; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.7 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; padding: 48px 20px 80px; }
+  .wrap { max-width: 820px; margin: 0 auto; }
+  h1 { font-size: 2.2rem; line-height: 1.25; margin-bottom: 8px; }
+  .sub { color: var(--dim); font-size: 1.15rem; margin-bottom: 32px; }
+  h2 { font-size: 1.35rem; margin: 40px 0 12px; border-top: 1px solid var(--border); padding-top: 28px; }
+  p { margin: 10px 0; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  pre { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; overflow-x: auto; font-size: .92rem; line-height: 1.65; }
+  code { color: var(--acc); }
+  p code, li code { background: var(--code); padding: 2px 6px; border-radius: 5px; font-size: .9em; }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  ul { padding-left: 1.3em; margin: 10px 0; }
+  li { margin: 6px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .card { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  .card b { display: block; margin-bottom: 4px; }
+  .card span { color: var(--dim); font-size: .92rem; }
+  footer { margin-top: 56px; color: var(--dim); font-size: .88rem; border-top: 1px solid var(--border); padding-top: 20px; }
+  nav { display:flex; flex-wrap:wrap; gap:10px; margin: 18px 0 28px; }
+  nav a { background: var(--code); border:1px solid var(--border); border-radius:999px; padding:6px 14px; color:var(--acc); text-decoration:none; font-size:.92rem; }
+  nav a:hover { border-color: var(--acc); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>FT 语言</h1>
+<p class="sub">面向 AI 的极简可执行语言 · A compact executable language designed for AI agents</p>
+
+<nav>
+  <a href="index.html">首页 Home</a>
+  <a href="docs.html">教程 Tutorial</a>
+  <a href="api.html">API 表</a>
+  <a href="migrate.html">Py/JS→FT 迁移</a>
+</nav>
+
+<div class="grid">
+  <div class="card"><b>极简 / Minimal</b><span>关键字只有 F R V T I，内置短码 O G P Sp Rg… / tiny keyword &amp; builtin set</span></div>
+  <div class="card"><b>多后端 / Multi-backend</b><span>栈 VM、JS、C99 原生编译 / stack VM, standalone JS, native C99</span></div>
+  <div class="card"><b>Token 高效 / Token-efficient</b><span>为 LLM 生成而设计，无冗余语法 / grammar optimized for generation</span></div>
+  <div class="card"><b>零依赖 / Zero deps</b><span>只需 Python 3 即可运行 / runs with Python 3 only</span></div>
+</div>
+
+<h2>10 行示例 / A 10-line example</h2>
+<pre>F fib(n)=n&lt;2?n:fib(n-1)+fib(n-2)
+
+F main(){
+  O(fib(10))
+  O(fib(20))
+  d={}
+  V w Sp("a b a c a b"," "){d[w]=G(d,w,0)+1}
+  O(d)
+}</pre>
+<p>输出 / Output: <code>55</code> · <code>6765</code> · <code>{a:3,b:2,c:1}</code></p>
+<p>语义 / Semantics: <code>F</code> 函数 · <code>=</code> 单表达式体 · <code>?:</code> 三元 · <code>V</code> 遍历 · <code>O()</code> 打印 / print · <code>G/S</code> 映射读写 · <code>Sp</code> 切分 / split。</p>
+
+<h2>安装与运行 / Install &amp; run</h2>
+<pre># 运行（Python 3，无需安装依赖）
+python -m ft run hello.ft
+
+# 检查 / 静态分析        格式化 / 格式令牌统计
+python -m ft check hello.ft
+python -m ft fmt hello.ft -w
+python -m ft tok hello.ft
+
+# 生成独立 JS / 独立 C / 原生 exe
+python -m ft build hello.ft     # → hello.js，可用 node 运行
+python -m ft buildc hello.ft    # → hello.c
+python -m ft native hello.ft    # gcc/clang 编译并直接运行
+
+# 便携包 / portable zipapp，只需 python3
+python ft/dist/ft.pyz run hello.ft</pre>
+
+<h2>1.3.1 新特性 / What's new in 1.3.1</h2>
+<div class="grid">
+  <div class="card"><b>for 范围糖</b><span><code>for i in 0..n</code> → <code>V i Rg(n)</code> / range-for sugar</span></div>
+  <div class="card"><b>Or(a,b)</b><span>空值默认：a 非 null 则 a，否则 b（非真值）/ null-based default</span></div>
+  <div class="card"><b>fmt --diff</b><span>统一 diff，脏则 exit 1 / unified diff, exit 1 if dirty</span></div>
+  <div class="card"><b>L7/L8 政策</b><span>缺键用 <code>G(d,k,def)</code>；L8 map 误解析已修 / policy pinned, L8 fixed</span></div>
+</div>
+
+<h2>1.3 新特性 / What's new in 1.3</h2>
+<div class="grid">
+  <div class="card"><b>Rg(a,b)</b><span>两参范围 [a..b)，对齐 Python range / two-arg range</span></div>
+  <div class="card"><b>科学计数法</b><span>1e-3 · 2.5E2 浮点字面量 / scientific-notation floats</span></div>
+  <div class="card"><b>可读递归上限</b><span>recursion limit: 256（非原始 RuntimeError）</span></div>
+  <div class="card"><b>return / T-tail</b><span>函数末 T 分支即返回值 / documented return & T-tail</span></div>
+  <div class="card"><b>fmt 保源形</b><span>顶层脚本不再强制包 F main / top-level scripts stay bare</span></div>
+  <div class="card"><b>CRLF 原样 IO</b><span>Read/Write 保留换行；路径可含空格 / exact newlines, spaced paths</span></div>
+</div>
+
+<h2>1.2 新特性 / What's new in 1.2</h2>
+<div class="grid">
+  <div class="card"><b>break / continue</b><span>循环控制，支持嵌套作用到最内层 / loop control, innermost scope</span></div>
+  <div class="card"><b>Fmt</b><span>占位符格式化：{} 顺序、{1} 起下标 / placeholder formatting</span></div>
+  <div class="card"><b>Guard</b><span>运行时错误兜底：Guard(expr, fallback) / catch runtime errors</span></div>
+  <div class="card"><b>file / JSON / time</b><span>Read Write App Exist · JsonP/JsonS · Now/FmtTime/Since</span></div>
+  <div class="card"><b>check --json</b><span>机器可读诊断数组，CI 友好 / machine-readable diagnostics</span></div>
+  <div class="card"><b>ft new / ft pack</b><span>项目脚手架 + 单文件打包运行 / scaffold & single-file pack</span></div>
+</div>
+
+<h2>文档 / Docs</h2>
+<ul>
+  <li><a href="api.html">API 一页权威表 api.html</a> — builtins 短码/别名/元数 · Result · 并发 · pkg 命令</li>
+  <li><a href="migrate.html">迁移速查 migrate.html</a> — Python→FT / JS→FT 对照与常见陷阱</li>
+  <li><a href="docs.html">教程 docs.html</a> — 5 章可跟做 / hands-on tutorial</li>
+  <li><a href="../ft_docs/SPEC.md">语言规范 SPEC.md</a> — 词法、语法、内置全表 / full grammar &amp; builtins</li>
+  <li><a href="../ft_docs/AGENT_CARD.md">Agent 卡片 AGENT_CARD.md</a> — 让 LLM 正确生成 FT / generate correct FT</li>
+  <li><a href="../ft_docs/cookbook/">示例集 Cookbook</a> — 30 个可运行示例 / 30 runnable examples</li>
+  <li><a href="../ft_docs/PROMPT.md">提示词包 PROMPT.md</a> — 系统提示与常见坑 / system prompt &amp; pitfalls</li>
+  <li><a href="../ft_docs/TOOLCHAIN.md">工具链 TOOLCHAIN.md</a> — VM / JS / C 后端说明 / backends</li>
+  <li><a href="../README.md">项目 README</a> · <a href="../CHANGELOG.md">CHANGELOG</a></li>
+</ul>
+
+<footer>
+  FT language · <code>python -m ft run your.ft</code> · 单文件站点，可直接 file:// 打开 / single-file page, opens via file://
+</footer>
+
+</div>
+</body>
+</html>

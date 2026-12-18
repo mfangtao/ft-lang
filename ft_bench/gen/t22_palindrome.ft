@@ -1,0 +1,2 @@
+F pal(s){r="" V i Rg(Z(s)){r=C(s[i],r)} r==s}
+F main(){O(pal("racecar")?"yes":"no") O(pal("hello")?"yes":"no")}

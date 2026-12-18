@@ -1,0 +1,18 @@
+R Item{name,qty:n,price}
+F total(items){
+  t=0
+  V it items{t=t+it.qty*it.price}
+  t
+}
+F main(){
+  cart=[Item{name:"pen",qty:2,price:3},Item{name:"pad",qty:1,price:5}]
+  O(total(cart))
+  P(cart,Item{name:"mug",qty:4,price:2})
+  O(total(cart))
+  V it cart{O(Fmt("{} x{} = {}",it.name,it.qty,it.qty*it.price))}
+}
+// expect: 11
+// expect: 19
+// expect: pen x2 = 6
+// expect: pad x1 = 5
+// expect: mug x4 = 8

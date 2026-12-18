@@ -1,0 +1,7 @@
+I "stat.ft"
+Assert(total([1,2,3])==6,"total")
+Assert(mean([1,2,3,4])==2.5,"mean")
+Assert(median([3,1,2])==2,"median odd")
+Assert(median([4,2,3,1])==2.5,"median even")
+Assert(var([2,2,2])==0,"var zero")
+Assert(var([1,3])==1,"var")

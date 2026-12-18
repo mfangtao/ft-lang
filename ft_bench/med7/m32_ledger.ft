@@ -1,0 +1,37 @@
+F main(){
+  accounts={}
+  tx_a=[{"amt":10,"tag":"food"},{"amt":5,"tag":"food"},{"amt":20,"tag":"rent"}]
+  accounts["alice"]=tx_a
+  tx_b=[{"amt":7,"tag":"food"},{"amt":50,"tag":"rent"}]
+  accounts["bob"]=tx_b
+  tx_c=[{"amt":3,"tag":"fun"}]
+  accounts["carol"]=tx_c
+  by_tag={}
+  grand=0
+  n_tx=0
+  V name Srt(K(accounts)){
+    tot=0
+    V tx accounts[name]{
+      a=tx["amt"]
+      tg=tx["tag"]
+      tot=tot+a
+      grand=grand+a
+      n_tx=n_tx+1
+      S(by_tag,tg,G(by_tag,tg,0)+a)
+    }
+    O(name+":"+Sv(tot))
+  }
+  V tg Srt(K(by_tag)){
+    O(tg+":"+Sv(by_tag[tg]))
+  }
+  O("grand:"+Sv(grand))
+  O("n_tx:"+Sv(n_tx))
+  mx=""
+  mxv=0-1
+  V name Srt(K(accounts)){
+    tot=0
+    V tx accounts[name]{tot=tot+tx["amt"]}
+    T tot>mxv{mxv=tot mx=name}
+  }
+  O("max_acct:"+mx)
+}

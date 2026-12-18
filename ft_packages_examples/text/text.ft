@@ -1,0 +1,4 @@
+F shout#a1(s)=Upr(s)+"!"
+F repeat#a2(s,n){out="" V i Rg(n){out=out+s} out}
+F revstr#a3(s){out="" V i Rg(Z(s)){out=C(s[i],out)} out}
+F title#a4(s){T Z(s)==0{""}:{C(Upr(s[0]),Lwr(Sl(s,1,Z(s))))}}

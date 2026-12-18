@@ -1,0 +1,74 @@
+{
+  "rows": [
+    {
+      "id": "m21_logstats",
+      "lang": "ft",
+      "chars": 981,
+      "lines": 43,
+      "ok": true,
+      "o200k": 398,
+      "total_cost": 398
+    },
+    {
+      "id": "m21_logstats",
+      "lang": "python",
+      "chars": 1706,
+      "lines": 72,
+      "ok": true,
+      "o200k": 522,
+      "total_cost": 522
+    },
+    {
+      "id": "m22_configmerge",
+      "lang": "ft",
+      "chars": 972,
+      "lines": 42,
+      "ok": true,
+      "o200k": 360,
+      "total_cost": 360
+    },
+    {
+      "id": "m22_configmerge",
+      "lang": "python",
+      "chars": 1521,
+      "lines": 60,
+      "ok": true,
+      "o200k": 441,
+      "total_cost": 441
+    },
+    {
+      "id": "m23_counter",
+      "lang": "ft",
+      "chars": 923,
+      "lines": 42,
+      "ok": true,
+      "o200k": 342,
+      "total_cost": 342
+    },
+    {
+      "id": "m23_counter",
+      "lang": "python",
+      "chars": 1731,
+      "lines": 79,
+      "ok": true,
+      "o200k": 508,
+      "total_cost": 508
+    }
+  ],
+  "tot": {
+    "ft": {
+      "o200k": 1100,
+      "chars": 2876,
+      "lines": 127,
+      "total_cost": 1100,
+      "n": 3
+    },
+    "python": {
+      "o200k": 1471,
+      "chars": 4958,
+      "lines": 211,
+      "total_cost": 1471,
+      "n": 3
+    }
+  }
+}

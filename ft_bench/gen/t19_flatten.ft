@@ -1,0 +1,2 @@
+F fl(xs){out=[] V x xs{T Y(x)=="l"{V y fl(x){P(out,y)}}:{P(out,x)}} out}
+F main(){O(fl([[1,[2]],3]))}

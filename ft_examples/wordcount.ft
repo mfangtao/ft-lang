@@ -1,0 +1,9 @@
+F main(){
+  d={}
+  V w Sp("a b a c a b"," "){
+    T w!=""{
+      d[w]=G(d,w,0)+1
+    }
+  }
+  O(d)
+}

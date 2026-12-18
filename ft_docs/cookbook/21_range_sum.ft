@@ -1,0 +1,15 @@
+F rng(a,b){
+  out=[]
+  ~a<b{P(out,a) a=a+1}
+  out
+}
+F main(){
+  O(Sm(rng(1,5)))
+  O(Sm(rng(0,10)))
+  O(Sm(rng(1,101)))
+  O(rng(3,7))
+}
+// expect: 10
+// expect: 45
+// expect: 5050
+// expect: [3,4,5,6]

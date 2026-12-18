@@ -1,0 +1,6 @@
+Write("_t.txt","hi")
+O(Read("_t.txt"))
+O(Exist("_t.txt"))
+O(Y(Now())=="n")
+O(Match("abc.txt","*.txt"))
+O(1 in [1,2])

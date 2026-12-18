@@ -1,0 +1,62 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 2,
+      "total": 3
+    },
+    "python": {
+      "ok": 2,
+      "total": 3
+    }
+  },
+  "rows": [
+    {
+      "id": "m27_opsafe",
+      "lang": "ft",
+      "ok": false,
+      "error": "checks failed, out='+:10,3=13(pos)\\n-:10,3=7(pos)\\n*:7,2=14(pos)\\n/:7,2=3(pos)\\n/:10,0=err\\n%:-3,2=1(pos)\\n%:7,0=err\\n#:4,5=err\\nok:5\\nerr:3\\nkinds:zero,neg,pos\\n'",
+      "chars": 742,
+      "lines": 28
+    },
+    {
+      "id": "m27_opsafe",
+      "lang": "python",
+      "ok": false,
+      "error": "checks failed, out='+:10,3=13(pos)\\n-:10,3=7(pos)\\n*:7,2=14(pos)\\n/:7,2=3(pos)\\n/:10,0=err\\n%:-3,2=1(pos)\\n%:7,0=err\\n#:4,5=err\\nok:5\\nerr:3\\nkinds:zero,neg,pos\\n'",
+      "chars": 1521,
+      "lines": 76
+    },
+    {
+      "id": "m28_rpn",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 1103,
+      "lines": 46
+    },
+    {
+      "id": "m28_rpn",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 2043,
+      "lines": 102
+    },
+    {
+      "id": "m29_rowgate",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 1158,
+      "lines": 55
+    },
+    {
+      "id": "m29_rowgate",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 2075,
+      "lines": 100
+    }
+  ]
+}

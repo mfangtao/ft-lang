@@ -1,0 +1,11 @@
+{
+  "name": "stat",
+  "version": "0.1.0",
+  "entry": "stat.ft",
+  "license": "MIT",
+  "description": "Descriptive statistics: total/mean/median/var. Path-depends on math.",
+  "deps": {
+    "math": "../math"
+  },
+  "ft_version": "1.3.1"
+}

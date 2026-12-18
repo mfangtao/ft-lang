@@ -1,0 +1,13 @@
+F main(){
+  text="the quick brown fox\njumps over the lazy dog\nhi"
+  best=""
+  V line Sp(text,"\n"){
+    V w Sp(line," "){
+      T Z(w)>Z(best){best=w}
+    }
+  }
+  O(best)
+  O(Z(best))
+}
+// expect: quick
+// expect: 5

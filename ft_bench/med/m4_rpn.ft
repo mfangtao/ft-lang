@@ -1,0 +1,32 @@
+F is_op(t)=t=="+"||t=="-"||t=="*"||t=="/"
+F apply_op(op,a,b){
+  r=0
+  T op=="+"{r=a+b}:{
+    T op=="-"{r=a-b}:{
+      T op=="*"{r=a*b}:{r=a/b}
+    }
+  }
+  r
+}
+F rpn(src){
+  toks=Sp(src," ")
+  stack=[]
+  V t toks{
+    T is_op(t){
+      b=stack[Z(stack)-1]
+      stack=Sl(stack,0,Z(stack)-1)
+      a=stack[Z(stack)-1]
+      stack=Sl(stack,0,Z(stack)-1)
+      P(stack,apply_op(t,a,b))
+    }:{
+      P(stack,Iv(t))
+    }
+  }
+  stack
+}
+F main(){
+  src="3 4 + 2 * 7 -"
+  stack=rpn(src)
+  O(stack[0])
+  O("depth:"+Sv(Z(stack)))
+}

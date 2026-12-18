@@ -1,0 +1,8 @@
+F main(){
+  O(Upr("ab"))
+  O(Lwr("AB"))
+  O(Trim("  hi  "))
+  O(Rep("a-b-c","-","+"))
+  O(Starts("hello","he"))
+  O(Ends("hello","lo"))
+}

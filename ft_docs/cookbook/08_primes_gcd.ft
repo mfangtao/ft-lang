@@ -1,0 +1,14 @@
+F gcd(a,b){~b!=0{t=b b=a%b a=t} a}
+F isPrime(n){r=true T n<2{r=false}:{p=2 ~p*p<=n{T n%p==0{r=false} p=p+1}} r}
+F main(){
+  O(gcd(48,18))
+  O(gcd(17,5))
+  ps=[]
+  n=2 ~n<=20{T isPrime(n){P(ps,n)} n=n+1}
+  O(ps)
+  O(Sm(ps))
+}
+// expect: 6
+// expect: 1
+// expect: [2,3,5,7,11,13,17,19]
+// expect: 77

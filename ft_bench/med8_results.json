@@ -1,0 +1,62 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 3,
+      "total": 3
+    },
+    "python": {
+      "ok": 3,
+      "total": 3
+    }
+  },
+  "rows": [
+    {
+      "id": "m33_mapclass",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 809,
+      "lines": 31
+    },
+    {
+      "id": "m33_mapclass",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1291,
+      "lines": 52
+    },
+    {
+      "id": "m34_floatlog",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 863,
+      "lines": 37
+    },
+    {
+      "id": "m34_floatlog",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 2161,
+      "lines": 75
+    },
+    {
+      "id": "m35_orders",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 770,
+      "lines": 36
+    },
+    {
+      "id": "m35_orders",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1382,
+      "lines": 55
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "rows": [
+    {
+      "id": "m9_caesar",
+      "lang": "ft",
+      "chars": 531,
+      "lines": 35,
+      "ok": false,
+      "o200k": 247,
+      "total_cost": 309
+    },
+    {
+      "id": "m9_caesar",
+      "lang": "python",
+      "chars": 624,
+      "lines": 31,
+      "ok": false,
+      "o200k": 220,
+      "total_cost": 275
+    },
+    {
+      "id": "m10_rot",
+      "lang": "ft",
+      "chars": 464,
+      "lines": 37,
+      "ok": true,
+      "o200k": 225,
+      "total_cost": 225
+    },
+    {
+      "id": "m10_rot",
+      "lang": "python",
+      "chars": 509,
+      "lines": 28,
+      "ok": true,
+      "o200k": 188,
+      "total_cost": 188
+    },
+    {
+      "id": "m11_merge",
+      "lang": "ft",
+      "chars": 614,
+      "lines": 44,
+      "ok": true,
+      "o200k": 273,
+      "total_cost": 273
+    },
+    {
+      "id": "m11_merge",
+      "lang": "python",
+      "chars": 798,
+      "lines": 41,
+      "ok": true,
+      "o200k": 274,
+      "total_cost": 274
+    },
+    {
+      "id": "m12_topk",
+      "lang": "ft",
+      "chars": 587,
+      "lines": 40,
+      "ok": true,
+      "o200k": 260,
+      "total_cost": 260
+    },
+    {
+      "id": "m12_topk",
+      "lang": "python",
+      "chars": 740,
+      "lines": 36,
+      "ok": true,
+      "o200k": 259,
+      "total_cost": 259
+    }
+  ],
+  "tot": {
+    "ft": {
+      "o200k": 1005,
+      "chars": 2196,
+      "lines": 156,
+      "total_cost": 1067,
+      "n": 4
+    },
+    "python": {
+      "o200k": 941,
+      "chars": 2671,
+      "lines": 136,
+      "total_cost": 996,
+      "n": 4
+    }
+  }
+}

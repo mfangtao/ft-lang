@@ -1,0 +1,6 @@
+I "../math/math.ft"
+F epoch#a1(h,m,s)=add(add(mul(h,3600),mul(m,60)),s)
+F iso#a2(t)=FmtTime(t)
+F date#a3(t)=Sl(FmtTime(t),0,10)
+F clock#a4(t)=Sl(FmtTime(t),11,19)
+F ago#a5(t)=Since(t)

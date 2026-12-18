@@ -1,0 +1,64 @@
+FT LANGUAGE CARD — generate runnable .ft programs
+
+PROGRAM
+  I "lib.ft"              # optional import
+  R Name{f1,f2}           # optional record
+  F name(a,b)=expr        # one-shot fn
+  F name(a,b){stmts}      # block fn; LAST EXPR is return value
+  F main(){...}           # REQUIRED entry for `python -m ft run`
+
+STATEMENTS
+  x=expr  x[i]=expr       # bind / index assign (no +=; write x=x+1)
+  ~cond{body}             # while
+  V x xs{body}            # for-each; dict yields pairs kv[0]=key kv[1]=val
+  T cond{then}:{else}     # if/else; else optional, {stmts} or expr
+  expr                    # expression statement
+  NO return/let/var/break/continue. Flags + last expr replace them.
+
+EXPRESSIONS
+  1  1.5  "s"  true  false  null  [1,2]  {"k":1}
+  f(a,b)  x.y  x[i]  c?a:b  (a,b)=>expr  Pt{x,y}
+  + - * / % == != < > <= >= && || !
+  Two ints: / is FLOOR DIV (3/2=1). % like Python. + concat str/list.
+
+BUILTINS (prefer short)
+  O print | Z len | P push | G get(d,k,default) | S set | C concat(a,b)
+  Sp split(s,sep) | J join(xs,sep) | Rg range(n) | K keys | Vls values
+  H has(d,k) | D del(d,k) | Y type n/f/s/b/l/m/u
+  Iv Fv Sv Bv  int/float/str/bool | Sm Mn Mx Ab Rv  sum/min/max/abs/rev
+  Cn contains | Fd find | Sl slice(xs,a,b) | Od Ch  ord/chr
+  NO sort/filter/map builtins — implement locally.
+
+PITFALLS (must obey)
+  1. Last expr = return. In branches assign r=... then end with r.
+  2. Floor div for ints. Use Iv/Fv carefully.
+  3. T is statement if; ? is expression ternary. Not interchangeable.
+  4. && and || DO NOT SHORT-CIRCUIT. i<n&&s[i]=="x" CRASHES at end.
+     Always nest: T i<n{ T s[i]=="x"{...} }
+  5. Dict iterates (k,v) pairs. Membership = H(d,k), not a loop.
+  6. 1==true is true. Dispatch on Y(v)=="b" before treating as bool.
+  7. Dict keys must be strings: {"a":1}. Bare {a:1} uses variable a.
+  8. Guard every s[i] / xs[i] before indexing (see #4).
+  9. C(a,b) is 2-arg. For labeled output use a+":"+Sv(n).
+ 10. All F are top-level. Mutable cursor: st=[0] then st[0]=st[0]+1.
+
+STYLE
+  No comments. Short builtins. F f(x)=expr when one line.
+  Always print required checks via O(...).
+
+GOLD 1 — last-expr + ternary
+  F add(a,b)=a+b
+  F abs(x)=x<0?0-x:x
+  F main(){O(add(2,3)) O(abs(0-7))}
+
+GOLD 2 — dict aggregate + sorted keys
+  F skeys(d){w=K(d) out=[] ~Z(w)>0{b=0 i=1 ~i<Z(w){T w[i]<w[b]{b=i} i=i+1} P(out,w[b]) nw=[] j=0 ~j<Z(w){T j!=b{P(nw,w[j])} j=j+1} w=nw} out}
+  F main(){d={} V w Sp("a b a c"," "){d[w]=G(d,w,0)+1} V k skeys(d){O(k+"="+Sv(d[k]))}}
+
+GOLD 3 — safe char scan (no &&)
+  F count(s,ch){n=0 i=0 ~i<Z(s){T s[i]==ch{n=n+1} i=i+1} n}
+  F main(){O(count("hello","l"))}
+
+VERIFY
+  python -m ft run file.ft
+  python -m ft check file.ft

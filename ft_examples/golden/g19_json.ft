@@ -1,0 +1,8 @@
+F main(){
+  d={"b":1,"a":2}
+  s=JsonS(d)
+  O(s)
+  back=JsonP(s)
+  O(back["a"])
+  O(JsonS([1,"x",true,null]))
+}

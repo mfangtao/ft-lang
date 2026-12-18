@@ -1,0 +1,6 @@
+F main(){
+  xs=[3,1,2,1]
+  O(J(Srt(xs),","))
+  O(J(Uniq(xs),","))
+  O(J(Srt(Uniq(xs)),","))
+}

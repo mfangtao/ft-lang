@@ -1,0 +1,13 @@
+F main(){
+  xs=Rg(10)
+  evens=Flt(xs,(x)=>x%2==0)
+  O(evens)
+  doubled=Mp(evens,(x)=>x*2)
+  O(doubled)
+  O(Mp(Flt(xs,(x)=>x>5),(x)=>x*x))
+  O(Sm(Flt(xs,(x)=>x%3==0)))
+}
+// expect: [0,2,4,6,8]
+// expect: [0,4,8,12,16]
+// expect: [36,49,64,81]
+// expect: 18

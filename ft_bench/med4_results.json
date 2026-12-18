@@ -1,0 +1,62 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 3,
+      "total": 3
+    },
+    "python": {
+      "ok": 3,
+      "total": 3
+    }
+  },
+  "rows": [
+    {
+      "id": "m21_logstats",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 981,
+      "lines": 42
+    },
+    {
+      "id": "m21_logstats",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1706,
+      "lines": 71
+    },
+    {
+      "id": "m22_configmerge",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 972,
+      "lines": 41
+    },
+    {
+      "id": "m22_configmerge",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1521,
+      "lines": 59
+    },
+    {
+      "id": "m23_counter",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 923,
+      "lines": 41
+    },
+    {
+      "id": "m23_counter",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 1731,
+      "lines": 78
+    }
+  ]
+}

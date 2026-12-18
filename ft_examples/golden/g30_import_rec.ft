@@ -1,0 +1,6 @@
+I "inc/g30_lib.ft"
+F main(){
+  p=mk()
+  O(p.x)
+  O(tot(p))
+}

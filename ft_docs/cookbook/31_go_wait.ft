@@ -1,0 +1,13 @@
+F add(a,b){ return a+b }
+
+F main(){
+  t=Go(add,1,2)
+  O(Wait(t))
+  ts=[Go(add,10,20),Go(add,100,200)]
+  O(Wait(ts))
+  t2=Go(add,5,5)
+  O(Wait(t2))
+}
+// expect: 3
+// expect: [30,300]
+// expect: 10

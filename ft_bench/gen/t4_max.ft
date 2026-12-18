@@ -1,0 +1,2 @@
+F max(xs){t=xs[0] V x xs{T x>t{t=x}} t}
+F main(){O(max([3,9,2,8]))}

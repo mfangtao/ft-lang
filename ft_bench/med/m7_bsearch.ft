@@ -1,0 +1,33 @@
+F bsearch(xs,t){
+  lo=0
+  hi=Z(xs)-1
+  r=-1
+  ~lo<=hi{
+    mid=(lo+hi)/2
+    T xs[mid]==t{
+      r=mid
+      lo=hi+1
+    }:{
+      T xs[mid]<t{lo=mid+1}:{hi=mid-1}
+    }
+  }
+  r
+}
+F lower_bound(xs,t){
+  lo=0
+  hi=Z(xs)
+  ~lo<hi{
+    mid=(lo+hi)/2
+    T xs[mid]<t{lo=mid+1}:{hi=mid}
+  }
+  lo
+}
+F main(){
+  data=[1,3,5,7,9,11,15,19]
+  targets=[7,1,19,6,20,15]
+  V t targets{
+    i=bsearch(data,t)
+    j=lower_bound(data,t)
+    O("t="+Sv(t)+" idx="+Sv(i)+" lb="+Sv(j))
+  }
+}

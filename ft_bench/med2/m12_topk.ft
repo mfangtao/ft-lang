@@ -1,0 +1,39 @@
+// m12: word frequency top-K (count desc, then word asc)
+F less(a,b)=(a[1]!=b[1])?(a[1]>b[1]):(a[0]<b[0])
+F srt_pairs(xs){
+  i=1
+  ~i<Z(xs){
+    cur=xs[i]
+    j=i-1
+    ~j>=0{
+      T less(cur,xs[j]){
+        xs[j+1]=xs[j]
+        j=j-1
+      }:{
+        break
+      }
+    }
+    xs[j+1]=cur
+    i=i+1
+  }
+  xs
+}
+F main(){
+  text="the cat sat on the mat the cat the dog"
+  d={}
+  V w Sp(text," "){
+    d[w]=G(d,w,0)+1
+  }
+  ps=[]
+  V k K(d){
+    P(ps,[k,d[k]])
+  }
+  ps=srt_pairs(ps)
+  i=0
+  ~i<3{
+    p=ps[i]
+    O(Sv(i+1)+":"+p[0]+"="+Sv(p[1]))
+    i=i+1
+  }
+  O("nwords:"+Sv(Z(ps)))
+}

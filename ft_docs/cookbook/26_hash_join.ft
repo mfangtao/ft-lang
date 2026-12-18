@@ -1,0 +1,10 @@
+F main(){
+  users=[[1,"ada"],[2,"bob"]]
+  orders=[[10,"book",1],[20,"pen",2],[30,"cup",2]]
+  byId={}
+  V u users{byId[u[0]]=u[1]}
+  out=[]
+  V o orders{P(out,Fmt("{}:{}:{}",o[0],G(byId,o[2],"?"),o[1]))}
+  O(out)
+}
+// expect: [10:ada:book,20:bob:pen,30:bob:cup]

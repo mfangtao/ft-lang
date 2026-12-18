@@ -1,0 +1,10 @@
+F sq(x){ return x*x }
+
+F main(){
+  O(Par([1,2,3,4], sq))
+  O(Par([2,4,6],(x)=>x+1))
+  O(Par([], sq))
+}
+// expect: [1,4,9,16]
+// expect: [3,5,7]
+// expect: []

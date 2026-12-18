@@ -1,0 +1,165 @@
+{
+  "repair_factor": 1.25,
+  "tot": {
+    "ft": {
+      "o200k": 2736,
+      "chars": 6811,
+      "lines": 450,
+      "total_cost": 3166,
+      "n": 8
+    },
+    "python": {
+      "o200k": 2793,
+      "chars": 9578,
+      "lines": 449,
+      "total_cost": 2793,
+      "n": 8
+    }
+  },
+  "rows": [
+    {
+      "id": "m1_csv_agg",
+      "lang": "ft",
+      "chars": 508,
+      "lines": 39,
+      "ok": true,
+      "o200k": 236,
+      "total_cost": 236
+    },
+    {
+      "id": "m1_csv_agg",
+      "lang": "python",
+      "chars": 1087,
+      "lines": 55,
+      "ok": true,
+      "o200k": 310,
+      "total_cost": 310
+    },
+    {
+      "id": "m2_md_wc",
+      "lang": "ft",
+      "chars": 868,
+      "lines": 56,
+      "ok": false,
+      "o200k": 346,
+      "total_cost": 433
+    },
+    {
+      "id": "m2_md_wc",
+      "lang": "python",
+      "chars": 1251,
+      "lines": 73,
+      "ok": true,
+      "o200k": 360,
+      "total_cost": 360
+    },
+    {
+      "id": "m3_expr_eval",
+      "lang": "ft",
+      "chars": 1156,
+      "lines": 88,
+      "ok": false,
+      "o200k": 515,
+      "total_cost": 644
+    },
+    {
+      "id": "m3_expr_eval",
+      "lang": "python",
+      "chars": 1436,
+      "lines": 63,
+      "ok": true,
+      "o200k": 402,
+      "total_cost": 402
+    },
+    {
+      "id": "m4_rpn",
+      "lang": "ft",
+      "chars": 523,
+      "lines": 33,
+      "ok": true,
+      "o200k": 214,
+      "total_cost": 214
+    },
+    {
+      "id": "m4_rpn",
+      "lang": "python",
+      "chars": 698,
+      "lines": 29,
+      "ok": true,
+      "o200k": 175,
+      "total_cost": 175
+    },
+    {
+      "id": "m5_jsonish",
+      "lang": "ft",
+      "chars": 1459,
+      "lines": 87,
+      "ok": false,
+      "o200k": 541,
+      "total_cost": 676
+    },
+    {
+      "id": "m5_jsonish",
+      "lang": "python",
+      "chars": 2025,
+      "lines": 94,
+      "ok": true,
+      "o200k": 614,
+      "total_cost": 614
+    },
+    {
+      "id": "m6_lru",
+      "lang": "ft",
+      "chars": 963,
+      "lines": 63,
+      "ok": true,
+      "o200k": 348,
+      "total_cost": 348
+    },
+    {
+      "id": "m6_lru",
+      "lang": "python",
+      "chars": 1226,
+      "lines": 54,
+      "ok": true,
+      "o200k": 343,
+      "total_cost": 343
+    },
+    {
+      "id": "m7_bsearch",
+      "lang": "ft",
+      "chars": 472,
+      "lines": 34,
+      "ok": true,
+      "o200k": 221,
+      "total_cost": 221
+    },
+    {
+      "id": "m7_bsearch",
+      "lang": "python",
+      "chars": 780,
+      "lines": 41,
+      "ok": true,
+      "o200k": 274,
+      "total_cost": 274
+    },
+    {
+      "id": "m8_template",
+      "lang": "ft",
+      "chars": 862,
+      "lines": 50,
+      "ok": false,
+      "o200k": 315,
+      "total_cost": 394
+    },
+    {
+      "id": "m8_template",
+      "lang": "python",
+      "chars": 1075,
+      "lines": 40,
+      "ok": true,
+      "o200k": 315,
+      "total_cost": 315
+    }
+  ]
+}

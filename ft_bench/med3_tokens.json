@@ -1,0 +1,164 @@
+{
+  "rows": [
+    {
+      "id": "m13_sieve",
+      "lang": "ft",
+      "chars": 376,
+      "lines": 35,
+      "ok": true,
+      "o200k": 172,
+      "total_cost": 172
+    },
+    {
+      "id": "m13_sieve",
+      "lang": "python",
+      "chars": 555,
+      "lines": 29,
+      "ok": true,
+      "o200k": 184,
+      "total_cost": 184
+    },
+    {
+      "id": "m14_pascal",
+      "lang": "ft",
+      "chars": 436,
+      "lines": 37,
+      "ok": true,
+      "o200k": 193,
+      "total_cost": 193
+    },
+    {
+      "id": "m14_pascal",
+      "lang": "python",
+      "chars": 580,
+      "lines": 32,
+      "ok": true,
+      "o200k": 178,
+      "total_cost": 178
+    },
+    {
+      "id": "m15_rle",
+      "lang": "ft",
+      "chars": 655,
+      "lines": 52,
+      "ok": true,
+      "o200k": 298,
+      "total_cost": 298
+    },
+    {
+      "id": "m15_rle",
+      "lang": "python",
+      "chars": 969,
+      "lines": 52,
+      "ok": true,
+      "o200k": 320,
+      "total_cost": 320
+    },
+    {
+      "id": "m16_brackets",
+      "lang": "ft",
+      "chars": 626,
+      "lines": 36,
+      "ok": true,
+      "o200k": 265,
+      "total_cost": 265
+    },
+    {
+      "id": "m16_brackets",
+      "lang": "python",
+      "chars": 931,
+      "lines": 43,
+      "ok": true,
+      "o200k": 255,
+      "total_cost": 255
+    },
+    {
+      "id": "m17_matmul",
+      "lang": "ft",
+      "chars": 441,
+      "lines": 35,
+      "ok": true,
+      "o200k": 218,
+      "total_cost": 218
+    },
+    {
+      "id": "m17_matmul",
+      "lang": "python",
+      "chars": 687,
+      "lines": 35,
+      "ok": true,
+      "o200k": 252,
+      "total_cost": 252
+    },
+    {
+      "id": "m18_lcs",
+      "lang": "ft",
+      "chars": 506,
+      "lines": 41,
+      "ok": false,
+      "o200k": 246,
+      "total_cost": 308
+    },
+    {
+      "id": "m18_lcs",
+      "lang": "python",
+      "chars": 675,
+      "lines": 32,
+      "ok": false,
+      "o200k": 243,
+      "total_cost": 304
+    },
+    {
+      "id": "m19_roman",
+      "lang": "ft",
+      "chars": 995,
+      "lines": 57,
+      "ok": true,
+      "o200k": 496,
+      "total_cost": 496
+    },
+    {
+      "id": "m19_roman",
+      "lang": "python",
+      "chars": 1480,
+      "lines": 71,
+      "ok": true,
+      "o200k": 557,
+      "total_cost": 557
+    },
+    {
+      "id": "m20_edits",
+      "lang": "ft",
+      "chars": 671,
+      "lines": 54,
+      "ok": true,
+      "o200k": 341,
+      "total_cost": 341
+    },
+    {
+      "id": "m20_edits",
+      "lang": "python",
+      "chars": 954,
+      "lines": 46,
+      "ok": true,
+      "o200k": 354,
+      "total_cost": 354
+    }
+  ],
+  "tot": {
+    "ft": {
+      "o200k": 2229,
+      "chars": 4706,
+      "lines": 347,
+      "total_cost": 2291,
+      "n": 8
+    },
+    "python": {
+      "o200k": 2343,
+      "chars": 6831,
+      "lines": 340,
+      "total_cost": 2404,
+      "n": 8
+    }
+  }
+}

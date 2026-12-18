@@ -1,0 +1,56 @@
+F val(c){
+  T c=="I"{return 1}
+  T c=="V"{return 5}
+  T c=="X"{return 10}
+  T c=="L"{return 50}
+  T c=="C"{return 100}
+  T c=="D"{return 500}
+  T c=="M"{return 1000}
+  Guard(1/0,0)
+}
+F to_int(s){
+  n=0
+  i=0
+  ~i<Z(s){
+    cur=val(s[i])
+    T i+1<Z(s)&&val(s[i+1])>cur{
+      n=n+(val(s[i+1])-cur)
+      i=i+2
+    }:{
+      n=n+cur
+      i=i+1
+    }
+  }
+  n
+}
+F from_int(n){
+  T n<=0{return Guard(1/0,"?")}
+  parts=[[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]]
+  out=""
+  k=0
+  ~k<Z(parts){
+    p=parts[k]
+    ~n>=p[0]{
+      out=out+p[1]
+      n=n-p[0]
+    }
+    k=k+1
+  }
+  out
+}
+F main(){
+  t1=to_int("MCMXCIV")
+  t2=to_int("LVIII")
+  t3=to_int("IX")
+  O("t1:"+Sv(t1))
+  O("t2:"+Sv(t2))
+  O("t3:"+Sv(t3))
+  f1=from_int(1994)
+  f2=from_int(58)
+  f3=from_int(3)
+  O("f1:"+f1)
+  O("f2:"+f2)
+  O("f3:"+f3)
+  ok=t1==1994&&t2==58&&t3==9&&f1=="MCMXCIV"&&f2=="LVIII"&&f3=="III"
+  T ok{O("check:ok")}:{O("check:bad")}
+}

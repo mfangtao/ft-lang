@@ -1,0 +1,7 @@
+F add(a,b){ return a+b }
+F main(){
+  t=Go(add,1,2)
+  O(Wait(t))
+  ts=[Go(add,1,1),Go(add,2,2)]
+  O(Wait(ts))
+}

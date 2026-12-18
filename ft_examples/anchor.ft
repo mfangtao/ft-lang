@@ -1,0 +1,2 @@
+F add#a1(a,b)=a+b
+F main(){O(add(2,3))}

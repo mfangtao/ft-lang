@@ -1,0 +1,5 @@
+F main(){
+  x=5
+  T x>3{O("big")}:{O("small")}
+  T x==5{O("five")}
+}

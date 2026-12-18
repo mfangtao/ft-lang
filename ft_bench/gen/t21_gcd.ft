@@ -1,0 +1,2 @@
+F gcd(a,b)=b==0?a:gcd(b,a%b)
+F main(){O(gcd(48,18))}

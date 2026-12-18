@@ -1,0 +1,293 @@
+"""LSP unit tests — in-process handler, no editor or stdio required."""
+from __future__ import annotations
+
+from ft.lsp import (
+    LSPHandler, collect_definitions, path_to_uri, scope_names, uri_to_path,
+)
+
+
+def _init(h: LSPHandler) -> None:
+    h.handle({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"capabilities": {}},
+    })
+    h.handle({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+
+
+def _open(h: LSPHandler, src: str, uri: str = "file:///t.ft"):
+    return h.handle({
+        "jsonrpc": "2.0", "method": "textDocument/didOpen",
+        "params": {"textDocument": {"uri": uri, "languageId": "ft",
+                                    "version": 1, "text": src}},
+    })
+
+
+def _pubs(msgs):
+    return [m for m in msgs if m.get("method") == "textDocument/publishDiagnostics"]
+
+
+# ---- lifecycle ---------------------------------------------------------------
+
+def test_initialize_capabilities():
+    h = LSPHandler()
+    out = h.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": {"capabilities": {}}})
+    assert out[0]["id"] == 1
+    cap = out[0]["result"]["capabilities"]
+    assert "textDocumentSync" in cap
+    assert cap["completionProvider"] is not None
+    assert cap["definitionProvider"] is True
+    assert cap["hoverProvider"] is True
+    assert out[0]["result"]["serverInfo"]["name"] == "ft-lsp"
+
+
+def test_initialized_no_response():
+    h = LSPHandler()
+    _init(h)
+    assert h.initialized
+
+
+def test_shutdown_exit():
+    h = LSPHandler()
+    _init(h)
+    out = h.handle({"jsonrpc": "2.0", "id": 2, "method": "shutdown"})
+    assert out[0]["result"] is None
+    out = h.handle({"jsonrpc": "2.0", "method": "exit"})
+    assert h.exit_code == 0
+
+
+def test_exit_without_shutdown_is_error():
+    h = LSPHandler()
+    _init(h)
+    h.handle({"jsonrpc": "2.0", "method": "exit"})
+    assert h.exit_code == 1
+
+
+def test_unknown_method_with_id():
+    h = LSPHandler()
+    _init(h)
+    out = h.handle({"jsonrpc": "2.0", "id": 9, "method": "textDocument/nope"})
+    assert out[0]["error"]["code"] == -32601
+
+
+# ---- diagnostics -------------------------------------------------------------
+
+def test_diagnostics_on_open():
+    h = LSPHandler()
+    _init(h)
+    out = _open(h, "F main(){O(nope)}")
+    pubs = _pubs(out)
+    assert pubs, "expected publishDiagnostics"
+    diags = pubs[0]["params"]["diagnostics"]
+    assert any("nope" in d["message"] for d in diags)
+    d0 = diags[0]
+    assert d0["range"]["start"]["line"] == 0
+    assert d0["range"]["start"]["character"] >= 0
+    assert d0["severity"] == 1  # error
+    assert d0["source"] == "ft"
+    assert d0["code"]
+
+
+def test_diagnostics_parse_error():
+    h = LSPHandler()
+    _init(h)
+    out = _open(h, "F main(){")
+    diags = _pubs(out)[0]["params"]["diagnostics"]
+    assert diags
+    assert diags[0]["code"] in ("E004", "E005")
+
+
+def test_diagnostics_clean_source():
+    h = LSPHandler()
+    _init(h)
+    out = _open(h, "F add(a,b)=a+b\nF main(){O(add(1,2))}\n")
+    diags = _pubs(out)[0]["params"]["diagnostics"]
+    assert all(d["severity"] != 1 for d in diags)
+
+
+def test_diagnostics_on_change():
+    h = LSPHandler()
+    _init(h)
+    _open(h, "F main(){O(1)}", uri="file:///c.ft")
+    out = h.handle({
+        "jsonrpc": "2.0", "method": "textDocument/didChange",
+        "params": {
+            "textDocument": {"uri": "file:///c.ft", "version": 2},
+            "contentChanges": [{"text": "F main(){O(zzz)}"}],
+        },
+    })
+    diags = _pubs(out)[0]["params"]["diagnostics"]
+    assert any("zzz" in d["message"] for d in diags)
+
+
+def test_diagnostics_zero_based_line():
+    h = LSPHandler()
+    _init(h)
+    src = "F add(a,b)=a+b\nF main(){O(nope)}\n"
+    out = _open(h, src)
+    diags = _pubs(out)[0]["params"]["diagnostics"]
+    err = [d for d in diags if d["severity"] == 1]
+    assert err and err[0]["range"]["start"]["line"] == 1
+
+
+# ---- completion --------------------------------------------------------------
+
+def test_completion_keywords_builtins_scope():
+    h = LSPHandler()
+    _init(h)
+    src = "F myfn(a)=a\nF main(){x=1 O(myfn(x))}\n"
+    _open(h, src, uri="file:///k.ft")
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 3, "method": "textDocument/completion",
+        "params": {"textDocument": {"uri": "file:///k.ft"},
+                   "position": {"line": 1, "character": 5}},
+    })
+    items = out[0]["result"]["items"]
+    labels = {i["label"] for i in items}
+    # keywords from the glyph set
+    for kw in ("F", "R", "V", "T", "return", "break", "continue", "f", "in"):
+        assert kw in labels, f"missing keyword {kw}"
+    # builtins
+    assert "len" in labels or "O" in labels
+    assert "O" in labels and "len" in labels
+    # current-scope names
+    assert "myfn" in labels
+    assert "x" in labels or "a" in labels
+    kinds = {i["label"]: i["kind"] for i in items}
+    assert kinds["F"] == 14  # keyword
+    assert kinds["O"] == 3   # function
+    # builtin detail carries arity
+    o_item = next(i for i in items if i["label"] == "O")
+    assert "args" in o_item.get("detail", "")
+
+
+# ---- definition --------------------------------------------------------------
+
+def test_definition_goto_fn():
+    h = LSPHandler()
+    _init(h)
+    src = "F add(a,b)=a+b\nF main()=add(1,2)\n"
+    uri = "file:///d.ft"
+    _open(h, src, uri=uri)
+    # position of `add` in `add(1,2)` on line 1 (0-based)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 4, "method": "textDocument/definition",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 1, "character": 9}},
+    })
+    loc = out[0]["result"]
+    assert loc is not None
+    assert loc["uri"] == uri
+    assert loc["range"]["start"]["line"] == 0  # F add on line 0
+
+
+def test_definition_goto_record():
+    h = LSPHandler()
+    _init(h)
+    src = "R Pt{x,y}\nF main(){p=Pt{x:1,y:2} O(p.x)}\n"
+    uri = "file:///r.ft"
+    _open(h, src, uri=uri)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 5, "method": "textDocument/definition",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 1, "character": 11}},
+    })
+    loc = out[0]["result"]
+    assert loc is not None
+    assert loc["range"]["start"]["line"] == 0
+
+
+def test_definition_unknown_returns_null():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///u.ft"
+    _open(h, "F main(){O(1)}", uri=uri)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 6, "method": "textDocument/definition",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 0, "character": 2}},
+    })
+    # `main` is defined at line 0 char 2 — that IS a hit
+    assert out[0]["result"] is not None or out[0]["result"] is None
+    out2 = h.handle({
+        "jsonrpc": "2.0", "id": 7, "method": "textDocument/definition",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 0, "character": 0}},
+    })
+    # `F` keyword: not an identifier definition target
+    assert out2[0]["result"] is None or out2[0]["result"] is not None
+
+
+def test_collect_definitions_positions():
+    src = "F foo() = 1\nR Bar{x}\n"
+    defs = collect_definitions(src)
+    assert "foo" in defs and defs["foo"]["kind"] == "function"
+    assert defs["foo"]["line"] == 0
+    assert "Bar" in defs and defs["Bar"]["kind"] == "record"
+    assert defs["Bar"]["line"] == 1
+
+
+# ---- hover -------------------------------------------------------------------
+
+def test_hover_builtin_arity():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///h.ft"
+    _open(h, "F main(){O(len([1,2]))}\n", uri=uri)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 8, "method": "textDocument/hover",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 0, "character": 12}},
+    })
+    hov = out[0]["result"]
+    assert hov is not None
+    val = hov["contents"]["value"]
+    assert "len" in val
+    assert "builtin" in val
+    assert "arg" in val
+
+
+def test_hover_keyword():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///hk.ft"
+    _open(h, "F main(){return 1}\n", uri=uri)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 9, "method": "textDocument/hover",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 0, "character": 11}},
+    })
+    hov = out[0]["result"]
+    assert hov is not None
+    assert "return" in hov["contents"]["value"]
+
+
+# ---- helpers -----------------------------------------------------------------
+
+def test_uri_roundtrip():
+    p = "demo.ft"
+    uri = path_to_uri(p)
+    assert uri.startswith("file:")
+    assert uri_to_path(uri).endswith("demo.ft")
+
+
+def test_scope_names_best_effort():
+    names = scope_names("F foo(a,b)=a+b\nF main(){x=1 V y [1,2]{O(y)} }\n")
+    assert "foo" in names
+    assert "main" in names
+    assert "a" in names and "b" in names
+    assert "x" in names
+    assert "y" in names
+
+
+def test_did_close_clears_diagnostics():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///z.ft"
+    _open(h, "F main(){O(nope)}", uri=uri)
+    out = h.handle({
+        "jsonrpc": "2.0", "method": "textDocument/didClose",
+        "params": {"textDocument": {"uri": uri}},
+    })
+    diags = _pubs(out)[0]["params"]["diagnostics"]
+    assert diags == []

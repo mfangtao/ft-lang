@@ -1,0 +1,19 @@
+F main(){
+  d={"a":1,"b":2}
+  d["c"]=3
+  O(d)
+  O(G(d,"a"))
+  O(G(d,"zz",0))
+  O(H(d,"b"))
+  O(K(d))
+  O(Vls(d))
+  D(d,"b")
+  O(H(d,"b"))
+}
+// expect: {a:1,b:2,c:3}
+// expect: 1
+// expect: 0
+// expect: true
+// expect: [a,b,c]
+// expect: [1,2,3]
+// expect: false

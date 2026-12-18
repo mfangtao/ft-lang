@@ -1,0 +1,15 @@
+F main(){
+  O(Iv("42"))
+  O(Iv(" 7 "))
+  O(Iv("0x1f"))
+  O(Iv("3.9"))
+  O(Guard(Iv("oops"),"<bad>"))
+  n=Iv("100")
+  O(n+1)
+}
+// expect: 42
+// expect: 7
+// expect: 31
+// expect: 3
+// expect: <bad>
+// expect: 101

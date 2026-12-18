@@ -1,0 +1,8 @@
+I "math.ft"
+Assert(add(2,3)==5,"add")
+Assert(sub(5,2)==3,"sub")
+Assert(mul(3,4)==12,"mul")
+Assert(div(7,2)==3,"div")
+Assert(sq(4)==16,"sq")
+Assert(gcd(12,18)==6,"gcd")
+Assert(gcd(17,5)==1,"gcd coprime")

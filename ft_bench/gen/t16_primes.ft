@@ -1,0 +1,2 @@
+F prime(n){r=n>1 i=2 ~i*i<=n{T n%i==0{r=false} i=i+1} r}
+F main(){out=[] V n Rg(11){T prime(n){P(out,n)}} O(out)}

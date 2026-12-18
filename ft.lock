@@ -1,0 +1,10 @@
+{
+  "lock_version": 1,
+  "packages": {
+    "accpkg": {
+      "hash": "6f13443a498d6d6fd74817dd090c6b3cf2b63adeeb4c90df913d188b14657f63",
+      "source": "registry:_acc_reg",
+      "version": "0.1.0"
+    }
+  }
+}

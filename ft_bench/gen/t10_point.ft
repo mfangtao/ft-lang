@@ -1,0 +1,3 @@
+R Pt{x,y}
+F dist2(a,b){dx=a.x-b.x dy=a.y-b.y dx*dx+dy*dy}
+F main(){O(dist2(Pt{x:0,y:0},Pt{x:3,y:4}))}

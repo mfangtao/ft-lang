@@ -1,0 +1,22 @@
+F roman(n){
+  vals=[1000,900,500,400,100,90,50,40,10,9,5,4,1]
+  syms=["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"]
+  out=""
+  V i Rg(Z(vals)){
+    T n>=vals[i]{
+      k=Iv(n/vals[i])
+      n=n-vals[i]*k
+      V j Rg(k){ out=out+syms[i] }
+    }
+  }
+  return out
+}
+
+F main(){
+  O(roman(3))
+  O(roman(58))
+  O(roman(1994))
+}
+// expect: III
+// expect: LVIII
+// expect: MCMXCIV

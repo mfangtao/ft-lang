@@ -1,0 +1,24 @@
+// ft-translate: heuristic Python → FT
+words=["pear","fig","apple","fig"]
+counts={}
+V w words{
+counts[w]=(G(counts,w,0)+1)
+}
+O(counts)
+O(len(words))
+O(sort(K(counts)))
+total=0
+V w words{
+total=(total+len(w))
+}
+O(total)
+upper=map(words,(w)=>Upr(w))
+O(upper)
+msg="  hello ft  "
+O(Trim(msg))
+O(Upr(Trim(msg)))
+T (total>10){
+O("long")
+}:{
+O("short")
+}

@@ -1,0 +1,9 @@
+{
+  "name": "math",
+  "version": "0.1.0",
+  "entry": "math.ft",
+  "license": "MIT",
+  "description": "Basic integer arithmetic helpers: add/sub/mul/div/sq/gcd.",
+  "deps": {},
+  "ft_version": "1.3.1"
+}

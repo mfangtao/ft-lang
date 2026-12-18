@@ -1,0 +1,15 @@
+F main(){
+  nodes=[[1,1],[2,2],[3,-1]]
+  i=0 out=[]
+  ~i>=0{
+    P(out,nodes[i][0])
+    i=nodes[i][1]
+  }
+  O(out)
+  nodes[1][1]=-1
+  i=0 out2=[]
+  ~i>=0{P(out2,nodes[i][0]) i=nodes[i][1]}
+  O(out2)
+}
+// expect: [1,2,3]
+// expect: [1,2]

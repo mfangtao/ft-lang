@@ -1,0 +1,74 @@
+{
+  "rows": [
+    {
+      "id": "m27_opsafe",
+      "lang": "ft",
+      "chars": 1176,
+      "lines": 40,
+      "ok": false,
+      "o200k": 517,
+      "total_cost": 646
+    },
+    {
+      "id": "m27_opsafe",
+      "lang": "python",
+      "chars": 2236,
+      "lines": 117,
+      "ok": false,
+      "o200k": 773,
+      "total_cost": 966
+    },
+    {
+      "id": "m28_rpn",
+      "lang": "ft",
+      "chars": 1103,
+      "lines": 47,
+      "ok": true,
+      "o200k": 463,
+      "total_cost": 463
+    },
+    {
+      "id": "m28_rpn",
+      "lang": "python",
+      "chars": 2043,
+      "lines": 103,
+      "ok": true,
+      "o200k": 626,
+      "total_cost": 626
+    },
+    {
+      "id": "m29_rowgate",
+      "lang": "ft",
+      "chars": 1158,
+      "lines": 56,
+      "ok": true,
+      "o200k": 513,
+      "total_cost": 513
+    },
+    {
+      "id": "m29_rowgate",
+      "lang": "python",
+      "chars": 2075,
+      "lines": 101,
+      "ok": true,
+      "o200k": 695,
+      "total_cost": 695
+    }
+  ],
+  "tot": {
+    "ft": {
+      "o200k": 1493,
+      "chars": 3437,
+      "lines": 143,
+      "total_cost": 1622,
+      "n": 3
+    },
+    "python": {
+      "o200k": 2094,
+      "chars": 6354,
+      "lines": 321,
+      "total_cost": 2287,
+      "n": 3
+    }
+  }
+}

@@ -1,0 +1,42 @@
+F ep(row){f=Sp(row," ") Iv(f[0])}
+F lv(row){f=Sp(row," ") f[1]}
+F msg(row){f=Sp(row," ") f[2]}
+F bump(cnt,k){T H(cnt,k){S(cnt,k,cnt[k]+1)}:{S(cnt,k,1)}}
+F main(){
+  rows=["100 INFO start","150 WARN slow","200 ERROR timeout","250 INFO retry","300 ERROR crash"]
+  log=J(rows,Ch(10))
+  path="_m21_log.txt"
+  Write(path,log)
+  got=Lines(Read(path))
+  counts={}
+  mn=ep(got[0])
+  mx=ep(got[0])
+  acc=0
+  total=0
+  V r got{
+    bump(counts,lv(r))
+    e=ep(r)
+    T e<mn{mn=e}
+    T e>mx{mx=e}
+    acc=acc+e
+    total=total+1
+  }
+  tail_err=0
+  k=Z(got)-3
+  ~k<Z(got){
+    T lv(got[k])=="ERROR"{tail_err=tail_err+1}
+    k=k+1
+  }
+  O("total:"+Sv(total))
+  O("tail:"+Sv(3))
+  O("errors:"+Sv(G(counts,"ERROR",0)))
+  O("warns:"+Sv(G(counts,"WARN",0)))
+  O("infos:"+Sv(G(counts,"INFO",0)))
+  O("first:"+FmtTime(mn))
+  O("last:"+FmtTime(mx))
+  O("span:"+Sv(mx-mn))
+  O("avg:"+Sv(acc/total))
+  O("levels:"+JsonS(counts))
+  O("tail_first:"+msg(got[Z(got)-3]))
+  O("tail_errors:"+Sv(tail_err))
+}

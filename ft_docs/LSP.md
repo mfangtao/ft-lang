@@ -1,0 +1,126 @@
+# FT LSP — 编辑器接入 / Editor Integration
+
+`python -m ft lsp` 是一个最小可用的 Language Server（stdio JSON-RPC）。
+无需额外依赖，仅需 Python 3。
+
+## 支持的协议方法 / Protocol methods
+
+| Method | 类型 | 行为 |
+|---|---|---|
+| `initialize` | request | 返回 capabilities（sync/completion/definition/hover） |
+| `initialized` | notification | 记录就绪状态 |
+| `shutdown` | request | 结果 `null`，进入可退出状态 |
+| `exit` | notification | 结束进程（`shutdown` 后 → 0，否则 → 1） |
+| `textDocument/didOpen` | notification | 缓存文档并 `publishDiagnostics` |
+| `textDocument/didChange` | notification | 全量同步（`textDocumentSync: 1`），刷新诊断 |
+| `textDocument/didClose` | notification | 清空该文档诊断 |
+| `textDocument/didSave` | notification | 重新发布诊断 |
+| `textDocument/completion` | request | 关键字 + `BUILTINS` + 当前文档名字（best-effort） |
+| `textDocument/definition` | request | 跳到 `F`/`R` 声明（按 token 位置） |
+| `textDocument/hover` | request | 内置函数元数（`BUILTIN_ARITY`）/ 关键字 / 声明种类 |
+
+诊断复用 `ft.checker.check_source`（含词法/语法错误 E004/E005），
+行列映射为 LSP 的 **0-based** `line`/`character`（`ft check` 的诊断是 1-based）。
+
+补全关键字：`F R V T return break continue f in I true false null for`。
+
+## 启动 / Launch
+
+```bash
+python -m ft lsp            # stdio 传输（默认）
+python -m ft lsp --stdio    # 等价，便于编辑器配置显式声明
+```
+
+工作目录随意；诊断基于编辑器传入的文档文本，不依赖磁盘文件。
+
+## VS Code
+
+1. 安装 [vscode-languageserver](https://code.visualstudio.com/api/language-extensions/language-server-extension-guide) 客户端扩展，或使用通用 LSP 客户端扩展（如 *vscode-lsp-client* / 任何能起 stdio server 的扩展）。
+2. 最小 `package.json` 启动配置示例：
+
+```jsonc
+{
+  "activationEvents": ["onLanguage:ft"],
+  "contributes": {
+    "languages": [{ "id": "ft", "extensions": [".ft"] }]
+  }
+}
+```
+
+客户端侧（`extension.ts` 示意）：
+
+```ts
+const serverOptions = {
+  command: "python",
+  args: ["-m", "ft", "lsp"],
+  transport: TransportKind.stdio,
+};
+const clientOptions = {
+  documentSelector: [{ scheme: "file", language: "ft" }],
+};
+new LanguageClient("ft", "FT Language Server", serverOptions, clientOptions).start();
+```
+
+## Neovim（0.8+）
+
+`~/.config/nvim/lua/ft_lsp.lua`（或放进 `after/lsp/ft.lua`）：
+
+```lua
+vim.filetype.add({ extension = { ft = "ft" } })
+
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "ft",
+  callback = function(args)
+    vim.lsp.start({
+      name = "ft-lsp",
+      cmd = { "python", "-m", "ft", "lsp" },
+      root_dir = vim.fs.dirname(vim.fs.find({ "ft.json", ".git" }, { upward = true })[1]),
+    }, { bufnr = args.buf })
+  end,
+})
+```
+
+常用命令：`gd` 跳转定义、`K` hover、`<C-x><C-o>` 或补全插件触发补全。
+
+## 诊断来源
+
+| 来源 | 码 | 说明 |
+|---|---|---|
+| 词法 | E005 | `unterminated string` 等 |
+| 语法 | E004 | `expected ...` |
+| 静态检查 | E001–E003 / W101–W104 | 未定义名、参数个数、记录字段等 |
+
+完整码表见 `ft_docs/DIAG_CODES.md`。LSP `Diagnostic.code` 与
+`python -m ft check --json` 的 `code` 字段一致。
+
+## 限制 / Limits（1.3.x 最小实现）
+
+- 文档同步为全量（不做增量 diff）
+- 补全不过滤前缀（客户端侧过滤）；作用域名字为文件级 best-effort
+- 定义跳转仅 `F`/`R` 名字（不做引用查找 / 重命名）
+- hover 覆盖内置元数与关键字；用户函数仅显示种类
+- 未实现：`textDocument/references`、`rename`、`formatting`、`signatureHelp`
+
+## 进程内自测 / In-process tests
+
+无需编辑器：
+
+```bash
+python -m pytest ft_tests/test_lsp.py -q
+```
+
+`ft.lsp.LSPHandler.handle(msg)` 直接接收 JSON-RPC 消息对象并返回待发送消息列表，
+适合单元测试与嵌入。
+
+## 传输细节 / Framing
+
+标准 LSP 帧：
+
+```text
+Content-Length: <n>\r\n
+\r\n
+<n bytes of UTF-8 JSON>
+```
+
+一个请求一个响应；诊断推送是无 `id` 的 notification
+（`textDocument/publishDiagnostics`）。

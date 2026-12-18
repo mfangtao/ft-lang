@@ -1,0 +1,23 @@
+F main(){
+  s="  Hello, FT World  "
+  O(Trim(s))
+  O(Upr("ft"))
+  O(Lwr("FT"))
+  O(Z("hello"))
+  O(Sl("hello",1,3))
+  O(Sp("a,b,c",","))
+  O(J(["x","y","z"],"-"))
+  O(Rep("aXbXc","X","-"))
+  O(Starts("hello","he"))
+  O(Ends("hello","lo"))
+}
+// expect: Hello, FT World
+// expect: FT
+// expect: ft
+// expect: 5
+// expect: el
+// expect: [a,b,c]
+// expect: x-y-z
+// expect: a-b-c
+// expect: true
+// expect: true

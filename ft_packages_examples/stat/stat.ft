@@ -1,0 +1,5 @@
+I "../math/math.ft"
+F total#a1(xs){t=0 V x xs{t=add(t,x)} t}
+F mean#a2(xs)=total(xs)/Fv(Z(xs))
+F median#a3(xs){ys=Srt(xs) n=Z(ys) T n%2==1{G(ys,n/2)}:{(G(ys,n/2-1)+G(ys,n/2))/2.0}}
+F var#a4(xs){m=mean(xs) t=0.0 V x xs{t=t+(x-m)*(x-m)} t/Fv(Z(xs))}

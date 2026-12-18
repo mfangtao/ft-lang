@@ -1,0 +1,46 @@
+F apply(op,a,b){
+  T op=="+"{return a+b}
+  T op=="-"{return a-b}
+  T op=="*"{return a*b}
+  T op=="/"{T b==0{return null} return a/b}
+  T op=="%"{T b==0{return null} return a%b}
+  return null
+}
+F run_rpn(toks){
+  st=[]
+  V t toks{
+    T t=="+"||t=="-"||t=="*"||t=="/"||t=="%"{
+      T Z(st)<2{return null}
+      b=st[Z(st)-1]
+      st=Sl(st,0,Z(st)-1)
+      a=st[Z(st)-1]
+      st=Sl(st,0,Z(st)-1)
+      r=Guard(apply(t,a,b),null)
+      T r==null{return null}
+      P(st,r)
+    }:{
+      v=Guard(Iv(t),null)
+      T v==null{return null}
+      P(st,v)
+    }
+  }
+  T Z(st)==1{return st[0]}
+  return null
+}
+F label(r){T r==null{"err"}:{Sv(r)}}
+F kind(r){T r==null{"err"}:{T r<0{"neg"}:{T r==0{"zero"}:{"pos"}}}}
+F main(){
+  cases=[["3","4","+","2","*"],["10","3","-","2","/"],["5","0","/"],["1","+"],["6","7"],["2","3","*","4","+"]]
+  n_ok=0
+  n_err=0
+  i=0
+  ~i<Z(cases){
+    r=run_rpn(cases[i])
+    O("case"+Sv(i)+":"+label(r))
+    T r==null{n_err=n_err+1}:{n_ok=n_ok+1}
+    i=i+1
+  }
+  O("ok:"+Sv(n_ok))
+  O("err:"+Sv(n_err))
+  O("kinds:"+kind(run_rpn(["3","4","+"]))+","+kind(run_rpn(["5","0","/"])))
+}

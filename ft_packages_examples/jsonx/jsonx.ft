@@ -1,0 +1,5 @@
+F jparse#a1(s)=JsonP(s)
+F jstr#a2(x)=JsonS(x)
+F jhas#a3(x,k)=H(x,k)
+F jkeys#a4(x)=K(x)
+F jpath#a5(x,ks){V k ks{x=G(x,k)} x}

@@ -1,0 +1,12 @@
+F greet(name)="Hello, "+name+"!"
+F main(){
+  O(greet("FT"))
+  O(greet("world"))
+  name="agent"
+  O(greet(name))
+  O("done")
+}
+// expect: Hello, FT!
+// expect: Hello, world!
+// expect: Hello, agent!
+// expect: done

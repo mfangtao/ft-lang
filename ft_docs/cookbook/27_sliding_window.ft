@@ -1,0 +1,19 @@
+F windows(xs,k){
+  out=[]
+  i=0
+  ~i+k<=Z(xs){
+    P(out,Sl(xs,i,i+k))
+    i=i+1
+  }
+  out
+}
+F main(){
+  O(windows([1,2,3,4,5],3))
+  O(windows(["a","b","c"],2))
+  O(windows([1,2],5))
+  O(Mp(windows([1,2,3,4],2),(w)=>Sm(w)))
+}
+// expect: [[1,2,3],[2,3,4],[3,4,5]]
+// expect: [[a,b],[b,c]]
+// expect: []
+// expect: [3,5,7]

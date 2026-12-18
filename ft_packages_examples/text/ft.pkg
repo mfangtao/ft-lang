@@ -1,0 +1,9 @@
+{
+  "name": "text",
+  "version": "0.1.0",
+  "entry": "text.ft",
+  "license": "MIT",
+  "description": "String helpers: shout/repeat/revstr/title.",
+  "deps": {},
+  "ft_version": "1.3.1"
+}

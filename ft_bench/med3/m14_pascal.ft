@@ -1,0 +1,36 @@
+F pascal(n){
+  rows=[]
+  r=0
+  ~r<=n{
+    row=[1]
+    c=1
+    ~c<r{
+      prev=rows[r-1]
+      P(row,prev[c-1]+prev[c])
+      c=c+1
+    }
+    T r>0{P(row,1)}
+    P(rows,row)
+    r=r+1
+  }
+  rows
+}
+F rowstr(row){
+  s=""
+  i=0
+  ~i<Z(row){
+    T i>0{s=s+" "}
+    s=s+Sv(row[i])
+    i=i+1
+  }
+  s
+}
+F main(){
+  rows=pascal(7)
+  V row rows{
+    O(rowstr(row))
+  }
+  O("rows:"+Sv(Z(rows)))
+  last=rows[Z(rows)-1]
+  O("last:"+rowstr(last))
+}

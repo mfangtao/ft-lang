@@ -1,0 +1,114 @@
+// todo — in-memory todo list CLI. Each run processes a command sequence.
+// Usage: python -m ft run ft_apps/todo.ft <cmd> [arg] [cmd [arg]] ...
+//   add <text>   add a todo
+//   list         show all todos
+//   done <n>     mark todo n done (1-based)
+//   rm <n>       remove todo n (1-based)
+//   help         show this help
+// Example: python -m ft run ft_apps/todo.ft add "buy milk" list done 1 list
+F usage() = "cmds: add <text> | list | done <n> | rm <n> | help"
+
+F do_add(items, text) {
+  P(items, {"text": text, "done": false})
+  O("added: " + text)
+}
+
+F do_list(items) {
+  T Z(items) == 0 {
+    O("(empty)")
+  } : {
+    i = 0
+    ~ i < Z(items) {
+      it = G(items, i)
+      mark = "[ ]"
+      T G(it, "done") {
+        mark = "[x]"
+      }
+      O(Sv(i + 1) + " " + mark + " " + G(it, "text"))
+      i = i + 1
+    }
+  }
+}
+
+F do_done(items, n) {
+  T n < 1 | n > Z(items) {
+    O("no todo #" + Sv(n))
+  } : {
+    it = G(items, n - 1)
+    S(it, "done", true)
+    O("done:  " + G(it, "text"))
+  }
+}
+
+F do_rm(items, n) {
+  out = items
+  T n >= 1 & n <= Z(items) {
+    out = []
+    gone = ""
+    i = 0
+    ~ i < Z(items) {
+      T i + 1 == n {
+        gone = G(G(items, i), "text")
+      } : {
+        P(out, G(items, i))
+      }
+      i = i + 1
+    }
+    O("rm:    " + gone)
+  } : {
+    O("no todo #" + Sv(n))
+  }
+  out
+}
+
+F main() {
+  a = Argv()
+  items = []
+  T Z(a) == 0 {
+    O(usage())
+  } : {
+    i = 0
+    ~ i < Z(a) {
+      cmd = G(a, i)
+      arg = ""
+      T i + 1 < Z(a) {
+        arg = G(a, i + 1)
+      }
+      T cmd == "add" {
+        T arg == "" {
+          O("add needs text")
+        } : {
+          do_add(items, arg)
+          i = i + 1
+        }
+      }
+      T cmd == "list" {
+        do_list(items)
+      }
+      T cmd == "done" {
+        T arg != "" {
+          do_done(items, Iv(arg))
+          i = i + 1
+        } : {
+          O("done needs n")
+        }
+      }
+      T cmd == "rm" {
+        T arg != "" {
+          items = do_rm(items, Iv(arg))
+          i = i + 1
+        } : {
+          O("rm needs n")
+        }
+      }
+      T cmd == "help" {
+        O(usage())
+      }
+      T cmd != "add" & cmd != "list" & cmd != "done" & cmd != "rm" & cmd != "help" {
+        O("unknown cmd: " + cmd)
+      }
+      i = i + 1
+    }
+    O("-- " + Sv(Z(items)) + " todo(s) left --")
+  }
+}

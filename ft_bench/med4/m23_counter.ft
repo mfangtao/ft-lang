@@ -1,0 +1,41 @@
+F seed_state(){
+  s={}
+  S(s,"count",0)
+  S(s,"first",0)
+  S(s,"last",0)
+  S(s,"hist",[])
+  s
+}
+F save(path,st){Write(path,JsonS(st))}
+F load(path){JsonP(Read(path))}
+F bump(st,e){
+  st["count"]=st["count"]+1
+  T st["count"]==1{st["first"]=e}
+  st["last"]=e
+  P(st["hist"],FmtTime(e))
+}
+F step_all(st,epochs){V e epochs{bump(st,e)}}
+F day_span(st){(st["last"]-st["first"])/86400}
+F fmt_hist(h){J(h,"|")}
+F show(back,js){
+  O("count:"+Sv(back["count"]))
+  O("first:"+FmtTime(back["first"]))
+  O("last:"+FmtTime(back["last"]))
+  O("hist:"+fmt_hist(back["hist"]))
+  O("span_days:"+Sv(day_span(back)))
+  T Since(back["last"])>=0{O("age:nonneg")}:{O("age:neg")}
+  O("json:"+js)
+}
+F main(){
+  path="_m23_state.json"
+  st=seed_state()
+  save(path,st)
+  st=load(path)
+  epochs=[0,86400,172800]
+  step_all(st,epochs)
+  save(path,st)
+  T Exist(path){O("exist:yes")}:{O("exist:no")}
+  js=JsonS(st)
+  back=load(path)
+  show(back,js)
+}

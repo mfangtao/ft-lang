@@ -1,0 +1,34 @@
+// m9: Caesar cipher encode/decode + brute-force shift
+F shc(c,sh){
+  n=Od(c)
+  r=c
+  T n>=97&&n<=122{r=Ch(97+(n-97+sh)%26)}
+  T n>=65&&n<=90{r=Ch(65+(n-65+sh)%26)}
+  r
+}
+F enc(s,sh){
+  out=""
+  i=0
+  ~i<Z(s){
+    out=out+shc(s[i],sh)
+    i=i+1
+  }
+  out
+}
+F main(){
+  pt="attack at dawn"
+  e=enc(pt,3)
+  O("encode:"+e)
+  d=enc(e,23)
+  O("decode:"+d)
+  T d==pt{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  ct="khoor"
+  target="hello"
+  found=0-1
+  k=0
+  ~k<26{
+    T enc(ct,k)==target{found=k}
+    k=k+1
+  }
+  O("found:"+Sv(found))
+}

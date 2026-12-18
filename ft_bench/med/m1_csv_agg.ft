@@ -1,0 +1,38 @@
+F skeys(d){
+  w=K(d)
+  out=[]
+  ~Z(w)>0{
+    b=0
+    i=1
+    ~i<Z(w){
+      T w[i]<w[b]{b=i}
+      i=i+1
+    }
+    P(out,w[b])
+    nw=[]
+    j=0
+    ~j<Z(w){
+      T j!=b{P(nw,w[j])}
+      j=j+1
+    }
+    w=nw
+  }
+  out
+}
+F main(){
+  rows=["alice,10","bob,5","alice,3","carol,7","bob,2","alice,0","dave,4"]
+  tot={}
+  V r rows{
+    p=Sp(r,",")
+    n=p[0]
+    sc=Iv(p[1])
+    tot[n]=G(tot,n,0)+sc
+  }
+  grand=0
+  V n skeys(tot){
+    v=tot[n]
+    grand=grand+v
+    O(n+":"+Sv(v))
+  }
+  O("total:"+Sv(grand))
+}

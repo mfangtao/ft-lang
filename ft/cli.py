@@ -1,0 +1,1031 @@
+"""FT command-line interface: run / build / check / disasm / parse / fmt / new / pack."""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from .errors import FTError
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    from .api import run_file
+    from . import builtins as B
+    B.ARGS = list(getattr(args, "args", []) or [])
+    path = Path(args.file)
+    if _is_pack(path):
+        with _open_pack(path) as (tmp, entry):
+            run_file(str(entry))
+        return 0
+    run_file(args.file)
+    return 0
+
+
+def _is_pack(path: Path) -> bool:
+    """True for .ftpack / .zip bundles (or any zip with a .ft member)."""
+    if path.suffix.lower() in (".ftpack", ".zip"):
+        return True
+    if not path.is_file():
+        return False
+    try:
+        import zipfile
+        return zipfile.is_zipfile(path)
+    except Exception:
+        return False
+
+
+class _open_pack:
+    """Context manager: extract a .ftpack zip to a temp dir and resolve the entry.
+
+    Entry order: ft.json "entry" → main.ft → the single .ft file → error.
+    """
+
+    def __init__(self, pack_path: Path):
+        self.pack_path = Path(pack_path)
+        self._tmp = None
+
+    def __enter__(self):
+        import json
+        import tempfile
+        import zipfile
+        if not zipfile.is_zipfile(self.pack_path):
+            raise FTError(f"not a pack: {self.pack_path}")
+        self._tmp = Path(tempfile.mkdtemp(prefix="ftpack_"))
+        with zipfile.ZipFile(self.pack_path) as z:
+            z.extractall(self._tmp)
+        entry_name = None
+        meta = self._tmp / "ft.json"
+        if meta.is_file():
+            try:
+                data = json.loads(meta.read_text(encoding="utf-8"))
+                entry_name = data.get("entry") or None
+            except Exception:
+                entry_name = None
+        candidates = []
+        if entry_name:
+            candidates.append(self._tmp / entry_name)
+        candidates.append(self._tmp / "main.ft")
+        entry = None
+        for c in candidates:
+            if c.is_file():
+                entry = c
+                break
+        if entry is None:
+            fts = sorted(self._tmp.rglob("*.ft"))
+            if len(fts) == 1:
+                entry = fts[0]
+            elif not fts:
+                raise FTError(f"pack has no .ft files: {self.pack_path}")
+            else:
+                raise FTError(
+                    f"pack has no ft.json entry and no main.ft ({len(fts)} .ft files): "
+                    f"{self.pack_path}")
+        return self._tmp, entry
+
+    def __exit__(self, *exc):
+        import shutil
+        if self._tmp is not None:
+            shutil.rmtree(self._tmp, ignore_errors=True)
+        return False
+
+
+def cmd_new(args: argparse.Namespace) -> int:
+    """Scaffold a project: main.ft, ft.json, README snippet, main_test.ft."""
+    import json
+    name = Path(args.name).name
+    root = Path(args.name)
+    if root.exists():
+        print(f"ft error: {root} already exists", file=sys.stderr)
+        return 1
+    root.mkdir(parents=True)
+    (root / "main.ft").write_text(
+        'F greet(name)="Hello, "+name+"!"\n'
+        'F main(){\n'
+        '  O(greet("FT"))\n'
+        '  O(Fmt("sum={}", 1+2))\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    (root / "ft.json").write_text(
+        json.dumps({"name": name, "entry": "main.ft", "version": "0.1.0"},
+                   indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    (root / "README.md").write_text(
+        f"# {name}\n\n"
+        f"FT project scaffolded by `ft new {args.name}`.\n\n"
+        f"```bash\n"
+        f"python -m ft run main.ft       # run\n"
+        f"python -m ft test .            # run main_test.ft\n"
+        f"python -m ft pack . -o {name}.ftpack   # bundle\n"
+        f"python -m ft run {name}.ftpack\n"
+        f"```\n\n"
+        f"Fields in `ft.json`: `name`, `entry`, `version`.\n",
+        encoding="utf-8",
+    )
+    (root / "main_test.ft").write_text(
+        'F main(){\n'
+        '  Assert(1+2==3, "arith")\n'
+        '  O("ok")\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    print(f"created {root}/")
+    for n in ("main.ft", "ft.json", "README.md", "main_test.ft"):
+        print(f"  {n}")
+    return 0
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    """Bundle a directory of .ft files into a .ftpack (zip).
+
+    Layout inside the archive:
+      ft.json   (if present) — name / entry / version
+      *.ft      every .ft source file (relative paths preserved)
+    `ft run app.ftpack` extracts to a temp dir and runs the entry
+    (ft.json entry → main.ft → the sole .ft file).
+    """
+    import json
+    import zipfile
+    src = Path(args.path)
+    if not src.is_dir():
+        print(f"ft error: not a directory: {src}", file=sys.stderr)
+        return 1
+    fts = sorted(p for p in src.rglob("*.ft") if p.is_file())
+    if not fts:
+        print(f"ft error: no .ft files under {src}", file=sys.stderr)
+        return 1
+    out = Path(args.out) if args.out else src.with_suffix(".ftpack")
+    # validate entry
+    meta_path = src / "ft.json"
+    entry = None
+    if meta_path.is_file():
+        try:
+            entry = (json.loads(meta_path.read_text(encoding="utf-8")) or {}).get("entry")
+        except Exception:
+            entry = None
+    if not entry:
+        if (src / "main.ft").is_file():
+            entry = "main.ft"
+        elif len(fts) == 1:
+            entry = fts[0].name
+        else:
+            print("ft error: no ft.json entry and no main.ft; add \"entry\" to ft.json",
+                  file=sys.stderr)
+            return 1
+    if not (src / entry).is_file() and not any(
+            p.name == Path(entry).name and p.parent == src for p in fts):
+        # allow nested entry like lib/app.ft
+        if not (src / entry).is_file():
+            print(f"ft error: entry {entry!r} not found under {src}", file=sys.stderr)
+            return 1
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        if meta_path.is_file():
+            z.write(meta_path, "ft.json")
+        for p in fts:
+            z.write(p, p.relative_to(src).as_posix())
+    n = len(zipfile.ZipFile(out).namelist())
+    print(f"wrote {out} ({out.stat().st_size} bytes, {n} files, entry={entry})")
+    return 0
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    from .codegen_js import emit_js
+    if getattr(args, "pkg", None) is not None:
+        return _build_pkg(args)
+    if not args.file:
+        print("ft error: build needs a .ft file (or --pkg [dir])", file=sys.stderr)
+        return 1
+    src = Path(args.file).read_text(encoding="utf-8")
+    js = emit_js(src)
+    out = Path(args.out) if args.out else Path(args.file).with_suffix(".js")
+    out.write_text(js, encoding="utf-8")
+    print(f"wrote {out}")
+    return 0
+
+
+def _build_pkg(args: argparse.Namespace) -> int:
+    """`ft build --pkg [dir]`: check + build the ft.pkg entry."""
+    from .api import _expand_text
+    from .checker import check_source
+    from .codegen_js import emit_js
+    from .pkg import load_manifest
+
+    pkg_dir = Path(args.pkg or ".")
+    try:
+        m = load_manifest(pkg_dir)
+    except FTError as e:
+        print("ft error: " + str(e), file=sys.stderr)
+        return 1
+    entry = pkg_dir / m["entry"]
+    src = entry.read_text(encoding="utf-8")
+    base = str(entry.parent.resolve())
+    try:
+        expanded = _expand_text(src, base, set(), root=str(entry))
+    except FTError as e:
+        print("ft error: " + e.format(str(entry)), file=sys.stderr)
+        return 1
+    diags = check_source(expanded)
+    errs = [d for d in diags if d.severity == "error"]
+    for d in diags:
+        print(f"{d.severity}:{d.line}:{d.col}: {d.message}")
+    if errs:
+        return 1
+    js = emit_js(expanded)
+    out = Path(args.out) if args.out else entry.with_suffix(".js")
+    out.write_text(js, encoding="utf-8")
+    print(f"[pkg] {m['name']} {m['version']} entry={m['entry']}")
+    print(f"wrote {out}")
+    return 0
+
+
+# ---- ft pkg ----------------------------------------------------------------
+
+def cmd_pkg(args: argparse.Namespace) -> int:
+    return args.pkg_func(args)
+
+
+def cmd_pkg_init(args: argparse.Namespace) -> int:
+    """Scaffold a package: ft.pkg + entry .ft + *_test.ft."""
+    import json
+    from .pkg import MANIFEST_NAME, make_manifest
+
+    root = Path(args.dir or ".")
+    root.mkdir(parents=True, exist_ok=True)
+    if (root / MANIFEST_NAME).is_file():
+        print(f"ft error: {root / MANIFEST_NAME} already exists", file=sys.stderr)
+        return 1
+    name = args.name or root.resolve().name
+    entry = args.entry or "main.ft"
+    manifest = make_manifest(name, entry=entry, description=args.description or "")
+    (root / MANIFEST_NAME).write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    stem = Path(entry).stem
+    (root / entry).write_text(
+        f"F add(a,b)=a+b\n",
+        encoding="utf-8")
+    (root / f"{stem}_test.ft").write_text(
+        f'I "{entry}"\n'
+        f'Assert(add(2,3)==5,"add")\n',
+        encoding="utf-8")
+    print(f"initialized package {name} in {root} ({MANIFEST_NAME}, {entry}, {stem}_test.ft)")
+    return 0
+
+
+def cmd_pkg_publish(args: argparse.Namespace) -> int:
+    from .pkg import publish
+
+    registry = args.registry
+    if not registry:
+        print("ft error: publish needs --registry <dir>", file=sys.stderr)
+        return 1
+    try:
+        name, version = publish(args.dir or ".", registry)
+    except FTError as e:
+        print("ft error: " + str(e), file=sys.stderr)
+        return 1
+    print(f"published {name} {version} -> {Path(registry) / name / version}")
+    return 0
+
+
+def cmd_pkg_install(args: argparse.Namespace) -> int:
+    from .pkg import DEFAULT_REGISTRY, install
+
+    registry = args.registry or DEFAULT_REGISTRY
+    try:
+        if args.path:
+            installed = install(args.name or Path(args.path).resolve().name,
+                                registry, ".", path=args.path)
+        else:
+            if not args.name:
+                print("ft error: install needs a package name (or --path <dir>)",
+                      file=sys.stderr)
+                return 1
+            installed = install(args.name, registry, ".",
+                                spec=getattr(args, "version", None) or "*")
+    except FTError as e:
+        print("ft error: " + str(e), file=sys.stderr)
+        return 1
+    for n in installed:
+        print(f"installed {n}")
+    print(f"recorded ft.lock ({len(installed)} package(s))")
+    return 0
+
+
+def cmd_pkg_list(args: argparse.Namespace) -> int:
+    from .pkg import installed_packages
+
+    pkgs = installed_packages(args.dir or ".")
+    if not pkgs:
+        print("no packages installed")
+        return 0
+    for p in pkgs:
+        lock = f"locked:{p['lock_version']}" if p["locked"] else "unlocked"
+        print(f"{p['name']:<16} {p['version']:<10} {lock} hash={p['hash'][:12]}")
+    return 0
+
+
+def cmd_buildc(args: argparse.Namespace) -> int:
+    from .codegen_c import emit_c
+    import os
+    src = Path(args.file).read_text(encoding="utf-8")
+    base = os.path.dirname(os.path.abspath(args.file)) or "."
+    c = emit_c(src, base)
+    out = Path(args.out) if args.out else Path(args.file).with_suffix(".c")
+    out.write_text(c, encoding="utf-8")
+    print(f"wrote {out}")
+    return 0
+
+
+def cmd_native(args: argparse.Namespace) -> int:
+    from .codegen_c import emit_c, find_c_compiler, compile_c_to_exe
+    import os
+    import subprocess
+    src = Path(args.file).read_text(encoding="utf-8")
+    base = os.path.dirname(os.path.abspath(args.file)) or "."
+    c = emit_c(src, base)
+    stem = Path(args.file).with_suffix("")
+    c_path = Path(args.out + ".c") if args.out else stem.with_suffix(".c")
+    exe_path = Path(args.out) if args.out else stem.with_suffix(".exe")
+    c_path.write_text(c, encoding="utf-8")
+    compiler = find_c_compiler()
+    if not compiler:
+        print("ft error: no C compiler found (gcc/clang/MSVC); wrote %s only" % c_path,
+              file=sys.stderr)
+        return 1
+    ok, cmd, out = compile_c_to_exe(str(c_path), str(exe_path), compiler)
+    if not ok:
+        print(f"ft error: C compile failed: {cmd}\n{out}", file=sys.stderr)
+        return 1
+    r = subprocess.run([str(exe_path), *(getattr(args, "args", []) or [])], check=False)
+    return r.returncode
+
+
+def cmd_buildw(args: argparse.Namespace) -> int:
+    """WASM path: FT → C → .wasm (if toolchain) else JS-as-portable + runner HTML."""
+    from .wasm import buildw, find_wasm_compiler
+    import os
+    if not args.file:
+        print("ft error: buildw needs a .ft file", file=sys.stderr)
+        return 1
+    src = Path(args.file).read_text(encoding="utf-8")
+    base = os.path.dirname(os.path.abspath(args.file)) or "."
+    out = Path(args.out) if args.out else Path(args.file).with_suffix(".wasm")
+    res = buildw(src, base, out, emit_js_fallback=True)
+    if res.get("c"):
+        print(f"wrote {res['c']}  (C99 WASM source)")
+    if not res.get("wasm"):
+        # Freestanding subset via VS LLVM clang / clang (no emcc required)
+        try:
+            from .wasm_min import emit_freestanding_c, find_clang, compile_wasm
+            clang = find_clang()
+            if clang:
+                c_path = str(out.with_suffix(".freestanding.c"))
+                w_path = str(out) if str(out).endswith(".wasm") else str(out) + ".wasm"
+                Path(c_path).write_text(emit_freestanding_c(src), encoding="utf-8")
+                ok, msg = compile_wasm(c_path, w_path, clang)
+                if ok:
+                    res["wasm"] = w_path
+                    res["compiler"] = f"freestanding:{clang}"
+                    res["ok"] = True
+                    print(f"wrote {c_path}  (freestanding wasm32 C)")
+                else:
+                    res["message"] = (res.get("message") or "") + f" | freestanding: {msg[:200]}"
+        except Exception as e:
+            res["message"] = (res.get("message") or "") + f" | freestanding: {e}"
+    if res.get("wasm"):
+        print(f"wrote {res['wasm']}  (toolchain: {res.get('compiler')})")
+    if res.get("js"):
+        print(f"wrote {res['js']}  (JS-as-portable fallback)")
+    if res.get("html"):
+        print(f"wrote {res['html']}  (runner HTML)")
+    if not res.get("ok"):
+        print(f"ft error: buildw failed: {res.get('message', '')}", file=sys.stderr)
+        return 1
+    if not res.get("wasm"):
+        # Fall back is a documented, supported mode — not a hard error.
+        print(f"note: {res.get('message', '')}")
+        if not find_wasm_compiler():
+            print("note: JS-as-portable is the supported runtime (node file.js / browser runner).")
+        return 0
+    return 0
+
+
+def cmd_gen(args: argparse.Namespace) -> int:
+    """Generation pipeline: check → fmt --check → run. Non-zero on first failure.
+
+    With --fix, run `fmt -w` first so the fmt --check step passes.
+    """
+    p = Path(args.file)
+    if not p.is_file():
+        print(f"ft error: no such file: {p}", file=sys.stderr)
+        return 1
+
+    # 0) optional auto-format
+    if getattr(args, "fix", False):
+        print(f"[gen] fmt -w {p}")
+        ns = argparse.Namespace(file=str(p), check=False, write=True)
+        code = cmd_fmt(ns)
+        if code != 0:
+            print("[gen] FAIL fmt -w", file=sys.stderr)
+            return code
+
+    # 1) static check
+    print(f"[gen] check {p}")
+    ns = argparse.Namespace(file=str(p), json=False)
+    code = cmd_check(ns)
+    if code != 0:
+        print("[gen] FAIL check", file=sys.stderr)
+        return code
+
+    # 2) fmt --check (canonical source only)
+    print(f"[gen] fmt --check {p}")
+    ns = argparse.Namespace(file=str(p), check=True, write=False)
+    code = cmd_fmt(ns)
+    if code != 0:
+        print("[gen] FAIL fmt --check", file=sys.stderr)
+        return code
+
+    # 3) run
+    print(f"[gen] run {p}")
+    try:
+        from .api import run_file
+        from . import builtins as B
+        B.ARGS = list(getattr(args, "args", []) or [])
+        if _is_pack(p):
+            with _open_pack(p) as (tmp, entry):
+                run_file(str(entry))
+        else:
+            run_file(str(p))
+    except FTError as e:
+        print("ft error: " + e.format(str(p)), file=sys.stderr)
+        print("[gen] FAIL run", file=sys.stderr)
+        return 1
+    except Exception as e:
+        print(f"ft error: {e}", file=sys.stderr)
+        print("[gen] FAIL run", file=sys.stderr)
+        return 1
+    print("[gen] ok")
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    from .checker import check_source, Diag
+    from .api import _expand_text
+    import os
+    raw = Path(args.file).read_text(encoding="utf-8")
+    base = os.path.dirname(os.path.abspath(args.file)) or "."
+    try:
+        src = _expand_text(raw, base, set())
+    except OSError as e:
+        d = Diag("error", 0, 0, "E004", f"import failed: {e}")
+        return _emit_diags([d], args)
+    diags = check_source(src)
+    # E202 module visibility: needs raw per-file sources (flattening loses them)
+    from .visibility import check_visibility, collect_modules
+    diags += check_visibility(collect_modules(raw, base, root=str(args.file)))
+    return _emit_diags(diags, args)
+
+
+def _emit_diags(diags, args: argparse.Namespace) -> int:
+    import json
+    err = 0
+    for d in diags:
+        if d.severity == "error":
+            err = 1
+    if getattr(args, "json", False):
+        payload = [
+            {"severity": d.severity, "line": d.line, "col": d.col,
+             "code": d.code, "message": d.message}
+            for d in diags
+        ]
+        print(json.dumps(payload, ensure_ascii=False))
+        return err
+    for d in diags:
+        print(f"{d.severity}:{d.line}:{d.col}: {d.message}")
+    if not diags:
+        print("ok")
+    return err
+
+
+def cmd_disasm(args: argparse.Namespace) -> int:
+    from .api import compile_source, disasm
+    src = Path(args.file).read_text(encoding="utf-8")
+    print(disasm(compile_source(src)))
+    return 0
+
+
+def cmd_parse(args: argparse.Namespace) -> int:
+    from .parser import parse
+    src = Path(args.file).read_text(encoding="utf-8")
+    parse(src)
+    print("ok")
+    return 0
+
+
+def cmd_fmt(args: argparse.Namespace) -> int:
+    from .fmt import fmt_source
+    p = Path(args.file)
+    src = p.read_text(encoding="utf-8")
+    out = fmt_source(src)
+    if getattr(args, "diff", False):
+        import difflib
+        if out == src:
+            return 0
+        diff = difflib.unified_diff(
+            src.splitlines(keepends=True), out.splitlines(keepends=True),
+            fromfile=str(p), tofile=f"{p} (formatted)",
+        )
+        sys.stdout.writelines(diff)
+        return 1
+    if getattr(args, "check", False):
+        if out == src:
+            return 0
+        print(f"would reformat {p}", file=sys.stderr)
+        a = src.splitlines()
+        b = out.splitlines()
+        shown = 0
+        for i in range(max(len(a), len(b))):
+            la = a[i] if i < len(a) else ""
+            lb = b[i] if i < len(b) else ""
+            if la != lb:
+                print(f"  line {i + 1}:", file=sys.stderr)
+                print(f"    - {la}", file=sys.stderr)
+                print(f"    + {lb}", file=sys.stderr)
+                shown += 1
+                if shown >= 5:
+                    print("  ...", file=sys.stderr)
+                    break
+        return 1
+    if args.write:
+        if out != src:
+            p.write_text(out, encoding="utf-8")
+            print(f"formatted {p}")
+        return 0
+    sys.stdout.write(out)
+    return 0
+
+
+def cmd_test(args: argparse.Namespace) -> int:
+    """Run FT assertion tests: *_test.ft, files with Assert, or // test: markers."""
+    from .api import run_file
+    from .errors import FTError
+    root = Path(args.path) if args.path else Path(".")
+    files = _collect_test_files(root)
+    if not files:
+        print("no test files")
+        return 0
+    passed = failed = 0
+    for f in files:
+        try:
+            run_file(str(f))
+            print(f"ok   {f}")
+            passed += 1
+        except FTError as e:
+            print(f"fail {f}: {e.format(str(f))}")
+            failed += 1
+        except Exception as e:
+            print(f"fail {f}: {e}")
+            failed += 1
+    print(f"{passed} passed, {failed} failed")
+    return 1 if failed else 0
+
+
+def _collect_test_files(root: Path):
+    """Test files: *_test.ft, *.ft with Assert(, or a // test: marker line."""
+    if root.is_file():
+        return [root]
+    out = []
+    for pth in sorted(root.rglob("*.ft")):
+        if pth.name.endswith("_test.ft"):
+            out.append(pth)
+            continue
+        try:
+            text = pth.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if "Assert(" in text or "assert(" in text:
+            out.append(pth)
+            continue
+        for line in text.splitlines():
+            s = line.strip()
+            if s.startswith("// test:") or s.startswith("//test:"):
+                out.append(pth)
+                break
+    return out
+
+
+def cmd_lint(args: argparse.Namespace) -> int:
+    from .lint import lint_source
+    p = Path(args.file)
+    src = p.read_text(encoding="utf-8")
+    out, fixes = lint_source(src)
+    if not getattr(args, "fix", False):
+        for f in fixes:
+            print(f"{p}:{f.line}:{f.col}: {f.rule}: {f.message}")
+        if not fixes:
+            print("ok")
+        return 0
+    if getattr(args, "write", False):
+        if out != src:
+            p.write_text(out, encoding="utf-8")
+            print(f"fixed {p} ({len(fixes)} fix(es))")
+        else:
+            print(f"ok {p}")
+        return 0
+    sys.stdout.write(out)
+    return 0
+
+
+def _o200k_count(text: str):
+    """o200k token count via tiktoken or node gpt-tokenizer; None if unavailable."""
+    try:
+        import tiktoken  # type: ignore
+        return len(tiktoken.get_encoding("o200k_base").encode(text))
+    except Exception:
+        pass
+    try:
+        import json
+        import subprocess
+        import tempfile
+        import os
+        js = (
+            "const t=require('gpt-tokenizer');"
+            "const fs=require('fs');"
+            "const s=fs.readFileSync(process.argv[1],'utf8');"
+            "process.stdout.write(String(t.encode(s).length));"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False,
+                                         encoding="utf-8") as f:
+            f.write(js)
+            js_path = f.name
+        try:
+            r = subprocess.run(["node", js_path], capture_output=True, text=True,
+                               timeout=30)
+            if r.returncode == 0 and r.stdout.strip().isdigit():
+                return int(r.stdout.strip())
+        finally:
+            os.unlink(js_path)
+    except Exception:
+        pass
+    return None
+
+
+def cmd_tok(args: argparse.Namespace) -> int:
+    from .lexer import lex
+    for path in args.files:
+        src = Path(path).read_text(encoding="utf-8")
+        n_chars = len(src)
+        toks = lex(src)
+        n_toks = len([t for t in toks if t.kind != "eof"])
+        n_o200k = _o200k_count(src)
+        o200k = str(n_o200k) if n_o200k is not None else "skipped (no gpt-tokenizer)"
+        print(f"{path}: chars={n_chars} lexer_tokens={n_toks} o200k={o200k}")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """Environment self-check: ft version, Python, node, C compiler, test count."""
+    import platform
+    import re
+    import shutil
+    from .version import __version__
+    print("ft doctor")
+    print(f"  ft version:  {__version__}")
+    print(f"  python:      {platform.python_version()} ({sys.executable})")
+    node = shutil.which("node")
+    if node:
+        import subprocess
+        try:
+            v = subprocess.run([node, "--version"], capture_output=True, text=True,
+                               timeout=10).stdout.strip()
+        except Exception:
+            v = "?"
+        print(f"  node:        {v} ({node})")
+    else:
+        print("  node:        not found (JS backend unavailable)")
+    try:
+        from .codegen_c import find_c_compiler
+        cc = find_c_compiler()
+    except Exception:
+        cc = None
+    if cc:
+        print(f"  C compiler:  {cc['kind']} ({cc['cc']})")
+    else:
+        print("  C compiler:  not found (native backend unavailable)")
+    try:
+        from .wasm import wasm_toolchain_report
+        wt = wasm_toolchain_report()
+    except Exception:
+        wt = {}
+    if wt.get("compiler"):
+        print(f"  WASM:        {wt['compiler']} ({wt.get('cc')})")
+    else:
+        print("  WASM:        no C→wasm toolchain (buildw falls back to JS-as-portable)")
+    root = Path(__file__).resolve().parent.parent
+    tdir = root / "ft_tests"
+    n_files = n_tests = 0
+    if tdir.is_dir():
+        for p in sorted(tdir.glob("test_*.py")):
+            n_files += 1
+            try:
+                n_tests += len(re.findall(r"^def test_", p.read_text(encoding="utf-8"),
+                                          flags=re.M))
+            except OSError:
+                pass
+    print(f"  tests:       {n_tests} in {n_files} files (ft_tests/)")
+    # Gate summary: counts only (no heavy suites). Commands are the release gates.
+    bench = root / "ft_bench"
+    n_diff = 0
+    diff_src = tdir / "test_diff_backend.py"
+    if diff_src.is_file():
+        try:
+            n_diff = len(re.findall(r'^\s+\("', diff_src.read_text(encoding="utf-8"), flags=re.M))
+        except OSError:
+            pass
+    n_inv = 0
+    inv = root / "ft_docs" / "INVARIANTS.md"
+    if inv.is_file():
+        try:
+            n_inv = len(re.findall(r"^\|\s*\d+\s*\|", inv.read_text(encoding="utf-8"), flags=re.M))
+        except OSError:
+            pass
+    print("  gates:")
+    print(f"    run_diff.py         {n_diff} programs")
+    print(f"    run_invariants.py   {n_inv} invariants")
+    print(f"    fuzz_small.py       --seed 50 --n 50")
+    print(f"    acceptance2.py      full suite")
+    return 0
+
+
+def cmd_stats(args: argparse.Namespace) -> int:
+    """Summarize ft_bench/*results_firstpass.json first-pass rates + token sums.
+
+    For each bench suite (gen/med/med2/...), print FT-vs-Python first-pass rates
+    and o200k token sums when the matching *_tokens.json exists.
+    """
+    import json
+    from pathlib import Path
+
+    bench = Path(__file__).resolve().parent.parent / "ft_bench"
+    if not bench.is_dir():
+        print("ft stats: no ft_bench/ directory found")
+        return 0
+
+    def suite_of(name, suffix):
+        return name[: -len(suffix)] if name.endswith(suffix) else None
+
+    # Discover suites from first-pass (fallback: final) results files.
+    suites = {}
+    for p in sorted(bench.glob("*_results_firstpass.json")):
+        suites[suite_of(p.name, "_results_firstpass.json")] = p
+    for p in sorted(bench.glob("*_results.json")):
+        s = suite_of(p.name, "_results.json")
+        suites.setdefault(s, p)
+    if not suites:
+        print("ft stats: no ft_bench/*results*.json found")
+        return 0
+
+    # Collect the union of languages across suites (order: ft, python, rest).
+    lang_order = []
+    rows = []
+    for s in sorted(suites):
+        res = json.loads(suites[s].read_text(encoding="utf-8"))
+        summary = res.get("summary", {})
+        toks_path = bench / f"{s}_tokens.json"
+        tot = {}
+        if toks_path.is_file():
+            tot = json.loads(toks_path.read_text(encoding="utf-8")).get("tot", {})
+        for lang in summary:
+            if lang not in lang_order:
+                lang_order.append(lang)
+        for lang in tot:
+            if lang not in lang_order:
+                lang_order.append(lang)
+        rows.append((s, summary, tot))
+
+    # stable language ordering: ft first, then python, then others alpha
+    def lang_key(l):
+        return (0 if l == "ft" else 1 if l == "python" else 2, l)
+
+    lang_order.sort(key=lang_key)
+
+    # Table: suite | <lang> first-pass | ... | <lang> o200k | ...
+    pass_hdr = "  ".join(f"{l} pass".rjust(10) for l in lang_order)
+    tok_hdr = "  ".join(f"{l} o200k".rjust(10) for l in lang_order)
+    print("suite".ljust(8) + pass_hdr + "  " + tok_hdr)
+    print("-" * (8 + 12 * len(lang_order) * 2))
+    for s, summary, tot in rows:
+        cells = []
+        for l in lang_order:
+            v = summary.get(l)
+            cells.append((f"{v['ok']}/{v['total']}" if v else "-").rjust(10))
+        for l in lang_order:
+            v = tot.get(l)
+            cells.append((str(v.get("o200k", 0)) if v else "-").rjust(10))
+        print(s.ljust(8) + "  ".join(cells))
+
+    # Totals
+    print("-" * (8 + 12 * len(lang_order) * 2))
+    tot_cells = []
+    for l in lang_order:
+        ok = sum(rows_i[1].get(l, {}).get("ok", 0) for rows_i in rows)
+        tt = sum(rows_i[1].get(l, {}).get("total", 0) for rows_i in rows)
+        tot_cells.append((f"{ok}/{tt}" if tt else "-").rjust(10))
+    for l in lang_order:
+        tk = sum(rows_i[2].get(l, {}).get("o200k", 0) for rows_i in rows)
+        tot_cells.append((str(tk) if tk else "-").rjust(10))
+    print("ALL".ljust(8) + "  ".join(tot_cells))
+    return 0
+
+
+def cmd_translate(args: argparse.Namespace) -> int:
+    """Heuristic Python → FT translation (def/return/if/for/print ...)."""
+    from .translate import translate_file, TranslateError
+    p = Path(args.file)
+    if not p.is_file():
+        print(f"ft error: no such file: {p}", file=sys.stderr)
+        return 1
+    out_path = args.out
+    if out_path is None and getattr(args, "in_place", False):
+        out_path = str(p.with_suffix(".ft"))
+    try:
+        ft_src, _ = translate_file(str(p), out_path)
+    except TranslateError as e:
+        print(f"ft error: translate: {e}", file=sys.stderr)
+        return 1
+    if out_path:
+        print(f"translated {p} -> {out_path}")
+    else:
+        sys.stdout.write(ft_src)
+    return 0
+
+
+def cmd_lsp(args: argparse.Namespace) -> int:
+    """Language Server Protocol server on stdio (JSON-RPC, Content-Length)."""
+    from .lsp import serve_stdio
+    return serve_stdio()
+
+
+def cmd_repl(args: argparse.Namespace) -> int:
+    """Interactive REPL with a persistent session."""
+    from .repl import run_repl
+    return run_repl()
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="ft", description="FT language toolchain")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("run", help="run .ft with the stack VM")
+    p.add_argument("file")
+    p.add_argument("args", nargs=argparse.REMAINDER,
+                   help="arguments exposed to the program as Argv()")
+    p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("build", help="compile .ft to standalone .js")
+    p.add_argument("file", nargs="?", default=None)
+    p.add_argument("-o", "--out", default=None)
+    p.add_argument("--pkg", nargs="?", const=".", default=None,
+                   help="build the package in DIR (default .): check + build ft.pkg entry")
+    p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("buildc", help="compile .ft to standalone C99 .c")
+    p.add_argument("file")
+    p.add_argument("-o", "--out", default=None)
+    p.set_defaults(func=cmd_buildc)
+
+    p = sub.add_parser("native", help="compile .ft to a native exe and run it")
+    p.add_argument("file")
+    p.add_argument("-o", "--out", default=None)
+    p.add_argument("args", nargs=argparse.REMAINDER,
+                   help="arguments exposed to the program as Argv()")
+    p.set_defaults(func=cmd_native)
+
+    p = sub.add_parser("buildw",
+                       help="compile .ft to WASM (C path) with JS portable fallback + runner HTML")
+    p.add_argument("file")
+    p.add_argument("-o", "--out", default=None,
+                   help="output stem (.wasm/.js/.html are written beside it)")
+    p.set_defaults(func=cmd_buildw)
+
+    p = sub.add_parser("check", help="static check")
+    p.add_argument("file")
+    p.add_argument("--json", action="store_true",
+                   help="machine-readable diagnostics as a JSON array")
+    p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("gen", help="generation pipeline: check → fmt --check → run")
+    p.add_argument("file")
+    p.add_argument("--fix", action="store_true",
+                   help="fmt -w the file before the pipeline")
+    p.add_argument("args", nargs=argparse.REMAINDER,
+                   help="arguments exposed to the program as Argv()")
+    p.set_defaults(func=cmd_gen)
+
+    p = sub.add_parser("translate",
+                       help="heuristic Python → FT translation of a .py file")
+    p.add_argument("file", help="Python source file to translate")
+    p.add_argument("-o", "--out", default=None,
+                   help="write FT source here (default: stdout)")
+    p.set_defaults(func=cmd_translate)
+
+    p = sub.add_parser("disasm", help="print bytecode")
+    p.add_argument("file")
+    p.set_defaults(func=cmd_disasm)
+
+    p = sub.add_parser("parse", help="parse only")
+    p.add_argument("file")
+    p.set_defaults(func=cmd_parse)
+
+    p = sub.add_parser("fmt", help="pretty-print .ft source")
+    p.add_argument("file")
+    p.add_argument("-w", "--write", action="store_true",
+                   help="write the formatted source back to the file")
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 if the file would change (CI mode)")
+    p.add_argument("--diff", action="store_true",
+                   help="print a unified diff if the file would change; exit 1 if dirty")
+    p.set_defaults(func=cmd_fmt)
+
+    p = sub.add_parser("test", help="run .ft assertion tests")
+    p.add_argument("path", nargs="?", default=".",
+                   help="directory or .ft file (default: .)")
+    p.set_defaults(func=cmd_test)
+
+    p = sub.add_parser("lint", help="report / fix common authoring mistakes")
+    p.add_argument("file")
+    p.add_argument("--fix", action="store_true", help="apply safe rewrites")
+    p.add_argument("-w", "--write", action="store_true",
+                   help="with --fix, write the result back to the file")
+    p.set_defaults(func=cmd_lint)
+
+    p = sub.add_parser("tok", help="token counts: chars, lexer tokens, o200k")
+    p.add_argument("files", nargs="+", help=".ft files (multiple ok)")
+    p.set_defaults(func=cmd_tok)
+
+    p = sub.add_parser("doctor", help="environment self-check (versions, compilers, tests)")
+    p.set_defaults(func=cmd_doctor)
+
+    p = sub.add_parser("stats", help="summarize ft_bench first-pass rates + token sums")
+    p.set_defaults(func=cmd_stats)
+
+    p = sub.add_parser("new", help="scaffold a project (main.ft, ft.json, README, test)")
+    p.add_argument("name", help="project directory name")
+    p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser("pack", help="bundle a directory of .ft files into a .ftpack")
+    p.add_argument("path", help="project directory")
+    p.add_argument("-o", "--out", default=None,
+                   help="output .ftpack path (default: <path>.ftpack)")
+    p.set_defaults(func=cmd_pack)
+
+    p = sub.add_parser("pkg", help="package manager (init/publish/install/list)")
+    pkgsub = p.add_subparsers(dest="pkg_cmd", required=True)
+
+    q = pkgsub.add_parser("init", help="scaffold ft.pkg + entry + test")
+    q.add_argument("dir", nargs="?", default=".")
+    q.add_argument("--name", default=None, help="package name (default: dir name)")
+    q.add_argument("--entry", default=None, help="entry .ft name (default: main.ft)")
+    q.add_argument("--description", default=None)
+    q.set_defaults(func=cmd_pkg_init, pkg_func=cmd_pkg_init)
+
+    q = pkgsub.add_parser("publish", help="copy package into registry layout")
+    q.add_argument("dir", nargs="?", default=".", help="package dir (default: .)")
+    q.add_argument("--registry", default=None, help="registry directory (required)")
+    q.set_defaults(func=cmd_pkg, pkg_func=cmd_pkg_publish)
+
+    q = pkgsub.add_parser("install", help="install into ft_packages/ + ft.lock")
+    q.add_argument("name", nargs="?", default=None, help="package name in the registry")
+    q.add_argument("--registry", default=None,
+                   help="registry directory (default: ./ft_registry)")
+    q.add_argument("--version", default=None, help="version spec (e.g. ^0.1.0, 0.1.0)")
+    q.add_argument("--path", default=None,
+                   help="install a local package directory instead of the registry")
+    q.set_defaults(func=cmd_pkg, pkg_func=cmd_pkg_install)
+
+    q = pkgsub.add_parser("list", help="list installed packages")
+    q.add_argument("dir", nargs="?", default=".", help="project dir (default: .)")
+    q.set_defaults(func=cmd_pkg, pkg_func=cmd_pkg_list)
+
+    p = sub.add_parser("lsp", help="Language Server over stdio (JSON-RPC)")
+    p.add_argument("--stdio", action="store_true",
+                   help="use stdio transport (default; accepted for editor configs)")
+    p.set_defaults(func=cmd_lsp)
+
+    p = sub.add_parser("repl", help="interactive REPL with persistent session")
+    p.set_defaults(func=cmd_repl)
+
+    args = ap.parse_args(argv)
+    try:
+        return args.func(args)
+    except FTError as e:
+        print("ft error: " + e.format(getattr(args, "file", None)), file=sys.stderr)
+        return 1
+    except Exception as e:
+        print(f"ft error: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

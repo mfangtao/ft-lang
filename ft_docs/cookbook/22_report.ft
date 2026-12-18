@@ -1,0 +1,15 @@
+F row(name,score){
+  Fmt("| {} | {} |",name,score)
+}
+F main(){
+  O("| name | score |")
+  O("|------|-------|")
+  O(row("ada",92))
+  O(row("bob",77))
+  O(Fmt("| total | {} |",92+77))
+}
+// expect: | name | score |
+// expect: |------|-------|
+// expect: | ada | 92 |
+// expect: | bob | 77 |
+// expect: | total | 169 |

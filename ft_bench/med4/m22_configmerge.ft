@@ -1,0 +1,41 @@
+F is_map(x){Y(x)=="m"}
+F count_keys(d){Z(K(d))}
+F get_path(d,p){
+  parts=Sp(p,".")
+  cur=d
+  i=0
+  ~i<Z(parts){
+    cur=G(cur,parts[i],null)
+    i=i+1
+  }
+  cur
+}
+F merge(a,b){
+  out={}
+  V k K(a){S(out,k,a[k])}
+  V k K(b){
+    T H(a,k)&&is_map(a[k])&&is_map(b[k]){
+      S(out,k,merge(a[k],b[k]))
+    }:{
+      S(out,k,b[k])
+    }
+  }
+  out
+}
+F main(){
+  base=JsonP("{\"name\":\"app\",\"debug\":false,\"server\":{\"host\":\"localhost\",\"port\":80},\"tags\":[\"a\"]}")
+  over=JsonP("{\"debug\":true,\"server\":{\"port\":443},\"tags\":[\"b\",\"c\"]}")
+  m=merge(base,over)
+  js=JsonS(m)
+  path="_m22_cfg.json"
+  Write(path,js)
+  m2=JsonP(Read(path))
+  O("merged:"+js)
+  O("name:"+get_path(m,"name"))
+  O("host:"+get_path(m,"server.host"))
+  O("port:"+Sv(get_path(m,"server.port")))
+  T get_path(m,"debug"){O("debug:yes")}:{O("debug:no")}
+  O("tags:"+J(get_path(m,"tags"),","))
+  O("top_keys:"+Sv(count_keys(m)))
+  T JsonS(m2)==js{O("roundtrip:ok")}:{O("roundtrip:bad")}
+}

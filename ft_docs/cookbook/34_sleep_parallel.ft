@@ -1,0 +1,14 @@
+F slow(x){
+  Sleep(20)
+  return x*2
+}
+
+F main(){
+  a=Go(slow,1)
+  b=Go(slow,2)
+  O(Wait([a,b]))
+  Sleep(5)
+  O("tick")
+}
+// expect: [2,4]
+// expect: tick

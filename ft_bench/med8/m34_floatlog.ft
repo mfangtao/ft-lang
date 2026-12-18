@@ -1,0 +1,37 @@
+F main(){
+  rows=["s1 2.0","s1 4.0","s2 1.0","s2 3.0"]
+  path="_m34_log.txt"
+  Write(path,J(rows,Ch(10)))
+  got=Lines(Read(path))
+  sums={}
+  cnts={}
+  total=0.0
+  count=0
+  V r got{
+    f=Sp(r," ")
+    k=f[0]
+    v=Fv(f[1])
+    S(cnts,k,G(cnts,k,0)+1)
+    S(sums,k,G(sums,k,0.0)+v)
+    total=total+v
+    count=count+1
+  }
+  mean_s1=sums["s1"]/cnts["s1"]
+  mean_s2=sums["s2"]/cnts["s2"]
+  grand=total/count
+  O("s1:"+Sv(mean_s1))
+  O("s2:"+Sv(mean_s2))
+  O("grand:"+Sv(grand))
+  O("round_half:"+Sv(Round(2.5)))
+  O("round_1_5:"+Sv(Round(1.5)))
+  O("round_2_4:"+Sv(Round(2.4)))
+  O("floor:"+Sv(Floor(2.7)))
+  O("ceil:"+Sv(Ceil(2.1)))
+  O("ymean:"+Y(grand))
+  O("yn:"+Y(count))
+  snap={"grand":grand,"n":4}
+  Write("_m34_snap.json",JsonS(snap))
+  b=JsonP(Read("_m34_snap.json"))
+  T b["n"]==4&&b["grand"]==grand{O("rt:ok")}:{O("rt:no")}
+  O("n_rows:"+Sv(Z(got)))
+}

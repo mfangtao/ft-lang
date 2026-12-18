@@ -1,0 +1,13 @@
+F main(){
+  rows=[["fruit","apple"],["veg","carrot"],["fruit","pear"]]
+  g={}
+  V r rows{
+    k=r[0] cur=G(g,k,[])
+    P(cur,r[1])
+    g[k]=cur
+  }
+  O(g)
+  O(G(g,"fruit"))
+}
+// expect: {fruit:[apple,pear],veg:[carrot]}
+// expect: [apple,pear]

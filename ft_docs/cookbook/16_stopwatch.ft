@@ -1,0 +1,12 @@
+F main(){
+  running=false t=0
+  V ev ["start","tick","tick","lap","tick","stop","tick"]{
+    T ev=="start"{running=true}
+    T ev=="tick"{T running{t=t+1}}
+    T ev=="lap"{O(Fmt("lap {}",t))}
+    T ev=="stop"{running=false}
+  }
+  O(Fmt("total {}",t))
+}
+// expect: lap 2
+// expect: total 3

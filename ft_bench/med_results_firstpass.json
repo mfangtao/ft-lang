@@ -1,0 +1,24 @@
+{
+  "summary": {
+    "ft": {"ok": 4, "total": 8},
+    "python": {"ok": 8, "total": 8}
+  },
+  "rows": [
+    {"id": "m1_csv_agg", "lang": "ft", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m1_csv_agg", "lang": "python", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m2_md_wc", "lang": "ft", "ok": false, "error": "index get: string index out of range (&& evaluates both sides; empty line line[0])", "chars": 0, "lines": 0},
+    {"id": "m2_md_wc", "lang": "python", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m3_expr_eval", "lang": "ft", "ok": false, "error": "index get: string index out of range (&& in skip_sp at EOF)", "chars": 0, "lines": 0},
+    {"id": "m3_expr_eval", "lang": "python", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m4_rpn", "lang": "ft", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m4_rpn", "lang": "python", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m5_jsonish", "lang": "ft", "ok": false, "error": "wrong output a=true (1==true in fmt)", "chars": 0, "lines": 0},
+    {"id": "m5_jsonish", "lang": "python", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m6_lru", "lang": "ft", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m6_lru", "lang": "python", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m7_bsearch", "lang": "ft", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m7_bsearch", "lang": "python", "ok": true, "error": "", "chars": 0, "lines": 0},
+    {"id": "m8_template", "lang": "ft", "ok": false, "error": "index get: string index out of range (&& on {{ detect at EOF)", "chars": 0, "lines": 0}
+  ],
+  "note": "Honest first-pass snapshot: all 8 FT files written complete before first `python -m ft run`. 4/8 green on that first run; 4 fixed afterwards. Python was 8/8 first pass."
+}

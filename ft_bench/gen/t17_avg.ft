@@ -1,0 +1,2 @@
+F avg(xs)=Fv(Sm(xs))/Z(xs)
+F main(){O(avg([1,2,3,4]))}

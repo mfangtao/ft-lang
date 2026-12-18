@@ -1,0 +1,14 @@
+F main(){
+  i=0
+  ~i<10{
+    T i==3{break}
+    i=i+1
+  }
+  O(i)
+  s=""
+  V x [1,2,3,4,5]{
+    T x==3{continue}
+    s=s+Sv(x)
+  }
+  O(s)
+}

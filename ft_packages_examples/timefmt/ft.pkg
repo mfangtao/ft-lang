@@ -1,0 +1,11 @@
+{
+  "name": "timefmt",
+  "version": "0.1.0",
+  "entry": "timefmt.ft",
+  "license": "MIT",
+  "description": "Time formatting over FmtTime/Since. Version-depends on math ^0.1.0.",
+  "deps": {
+    "math": "^0.1.0"
+  },
+  "ft_version": "1.3.1"
+}

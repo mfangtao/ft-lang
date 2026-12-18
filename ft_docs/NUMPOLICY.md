@@ -1,0 +1,67 @@
+# FT 数值与 Map 语义策略（NUMPOLICY）
+
+参考语义 = **VM**（与 C 一致）。JS float 装箱（item 242）**已实现**（`FT_fl` / `test_floatbox.py`）。
+
+## 1. 数值标签
+
+| 形态 | VM | C | JS |
+|---|---|---|---|
+| `2` 整数字面量 | int → `Y`=`n` | T_INT | unboxed number → `Y`=`n` |
+| `2.0` / `Fv(2)` | float → `Y`=`f` | T_FLT | **装箱 float `FT_fl` → `Y`=`f`（242 已实现）** |
+| 运算 | int⊕int→int（`/` 地板除）；任一侧 float→真除 | 同左 | 同左（装箱/未装箱决定；`FT_wr` 重装箱） |
+
+**除法**：`7/2=3`，`7/2.0=3.5`，`f(7,2.0)=3.5`（参数路径亦真除）。
+
+**策略（242 落地）**：JS 对非整数字面量与 `Fv()` 返回装箱 float（`FT_fl(v)`）；`+ - * %` 遇装箱则重新装箱（`FT_wr`）；`Y(2.0)=="f"`；`Pow`/`Sqrt` 等按 VM 规则打标。打印/Sv/JsonS 把装箱当 VM float（整值 float 短打印：`2.0`→`2`）。
+
+### JsonP("2.0") residual（已知文本残差）
+
+`JsonP("2.0")` → float（`Y`=`f`），但 **`JsonS`/`Sv`/打印丢掉尾部 `.0`**：
+
+| 表达 | 结果 |
+|---|---|
+| `Y(JsonP("2.0"))` | `f`（类型保留） |
+| `JsonS(JsonP("2.0"))` | `2`（不是 `2.0`） |
+| `JsonS(JsonP("{\"a\":2.0}"))` | `{"a":2}` |
+| `JsonP("2.0")==2` | `true`（值等价于 int 2） |
+
+JSON 数字 `2.5` 往返无损；**仅整值 float 文本形式不保**（类型标仍是 `f`）。跨语言对齐请对整值 float 做 `int` 归一后再比文本（见 `ft_bench/med5_report.md` 的 `jconv`）。
+
+## 2. Map 键
+
+- 键相等使用 **ft_eq 类型严格**：`1` ≠ `"1"`，`true` ≠ `1`
+- `{1:0}` 与 `{"1":0}` 为两个键（VM/C 已如此；JS Map 端到端未完）
+- **VM 字面量插入 quirk**：map 字面量落到 Python `dict`，`{1:true, true:9}` 会**合并成一项**
+  （`hash(1)==hash(True)`），`1` 与 `1.0` 同样合并——尽管 `ft_eq` 认为它们不同键。
+  勿在同一 map 里混用数字键与布尔键（或 int 与 float 键）；先 `Iv`/`Sv`/`Bv` 统一类型。
+  运行时查找仍走 `ft_eq`，quirk 仅在字面量插入时出现（PITFALLS #65）。
+- Record 仍为 `__rec` 普通对象，不受影响
+
+## 3. 缺键 / 越界（策略 A：两边都抛）
+
+| 情况 | 行为 |
+|---|---|
+| `d["missing"]` | 抛 `index get: key not found` |
+| `xs[99]` | 抛 `index get: out of range` |
+| `G(d,k,def)` | 返回默认（缺省为 `null`），不抛 |
+
+JS 运行时已部分落地；**codegen 路由到 `FT_idx` 未完成**。
+
+## 4. 遍历
+
+| | Map ForEach | `Srt/Flt/Mp` 等 |
+|---|---|---|
+| VM | 元组 `(k,v)`（打印含圆括号） | 列表 `[k,v]` |
+| C | 模拟元组 | 同 VM |
+| JS | `[k,v]` | 列表 |
+
+**建议统一为列表 `[k,v]`**（待决议后改 VM/C 两行）。
+
+## 5. 已知缺口（截至本轮）
+
+- 211 JS `FT_map`→`Map` 端到端
+- ~~212–213 JS float 装箱~~ **242 已实现**（`FT_fl`，见 §1；残差仅 JsonP("2.0") 文本形式）
+- 214 codegen 索引路由到 `FT_idx`
+- 216 差分全绿验证
+
+C 后端在 211–214 上已是金标准；242 装箱后 JS float 标签/运算与 VM 对齐。JsonP("2.0") 文本残差见 §1。

@@ -1,0 +1,5 @@
+I "inc/g29_lib.ft"
+F main(){
+  O(add(2,3))
+  O(mul(2,3))
+}

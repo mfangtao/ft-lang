@@ -1,0 +1,10 @@
+F add(a,b)=a+b
+F max2(a,b){
+  T a>b{return a}
+  b
+}
+F main(){
+  O(add(2,3))
+  O(max2(4,7))
+  O(max2(9,2))
+}

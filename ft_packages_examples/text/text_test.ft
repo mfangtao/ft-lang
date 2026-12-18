@@ -1,0 +1,8 @@
+I "text.ft"
+Assert(shout("hi")=="HI!","shout")
+Assert(repeat("ab",3)=="ababab","repeat")
+Assert(repeat("x",0)=="","repeat0")
+Assert(revstr("abc")=="cba","revstr")
+Assert(revstr("")=="","revstr empty")
+Assert(title("hELLO")=="Hello","title")
+Assert(title("")=="","title empty")

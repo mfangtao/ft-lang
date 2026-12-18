@@ -1,0 +1,49 @@
+F tk(row){f=Sp(row," ") f[0]}
+F px(row){f=Sp(row," ") Fv(f[1])}
+F main(){
+  ticks=["AAPL 1.5","AAPL 2.5","MSFT 4.0","MSFT 6.0","GOOG 10.0"]
+  path="_m26_px.txt"
+  Write(path,J(ticks,Ch(10)))
+  got=Lines(Read(path))
+  first={}
+  last={}
+  n={}
+  sm={}
+  V r got{
+    t=tk(r)
+    p=px(r)
+    T !H(n,t){S(first,t,p)}
+    S(last,t,p)
+    S(n,t,G(n,t,0)+1)
+    S(sm,t,G(sm,t,0.0)+p)
+  }
+  V t Srt(K(n)){
+    O(t+":first="+Sv(first[t])+" last="+Sv(last[t])+" n="+Sv(n[t])+" mean="+Sv(sm[t]/n[t])+" delta="+Sv(last[t]-first[t]))
+  }
+  all_sum=0.0
+  all_n=0
+  V r got{
+    all_sum=all_sum+px(r)
+    all_n=all_n+1
+  }
+  amean=all_sum/all_n
+  O("all:"+Sv(amean))
+  O("ym:"+Y(amean))
+  tks=Srt(K(last))
+  mx=last[tks[0]]
+  V t tks{T last[t]>mx{mx=last[t]}}
+  O("ymax:"+Y(mx))
+  O("nmax:"+Sv(Z(last)))
+  nm={}
+  nm[1]="AAPL"
+  O("kn:"+Sv(G(nm,1,"?")))
+  O("ks:"+G(nm,"1","miss"))
+  App(path,Ch(10)+"END")
+  got2=Lines(Read(path))
+  O("rows:"+Sv(Z(got2)))
+  snap={}
+  V t K(last){S(snap,t,last[t])}
+  Write("_m26_snap.json",JsonS(snap))
+  back=JsonP(Read("_m26_snap.json"))
+  O("snap:"+JsonS(back))
+}

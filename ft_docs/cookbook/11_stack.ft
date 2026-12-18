@@ -1,0 +1,15 @@
+F main(){
+  st=[]
+  P(st,1) P(st,2) P(st,3)
+  O(st)
+  top=st[Z(st)-1]
+  st=Sl(st,0,Z(st)-1)
+  O(top)
+  O(st)
+  P(st,9)
+  O(st)
+}
+// expect: [1,2,3]
+// expect: 3
+// expect: [1,2]
+// expect: [1,2,9]

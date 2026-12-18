@@ -1,0 +1,15 @@
+F deq(q){[q[0],Sl(q,1,Z(q))]}
+F main(){
+  q=[]
+  P(q,"a") P(q,"b") P(q,"c")
+  O(q)
+  h,q=deq(q)
+  O(h)
+  O(q)
+  P(q,"d")
+  O(q)
+}
+// expect: [a,b,c]
+// expect: a
+// expect: [b,c]
+// expect: [b,c,d]

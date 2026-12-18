@@ -1,0 +1,129 @@
+# FT Agent Card
+
+Cheat sheet for LLMs writing **FT** (`.ft`) — a minimal, AI-oriented language.
+Ext: `.ft`. Comments: `// ...` or `# ...` to end of line. No install; run with
+`python -m ft run prog.ft`. Output via `O(x)` (println).
+
+## Grammar cheat sheet
+
+```text
+prog     := (I "file.ft" | R Name{f1,f2:type} | F def)*
+F def    := F name(params)=expr          # single-expression function (preferred)
+          | F name(params){stmts expr}   # block; LAST EXPRESSION is the return value
+          | F name#anchor(params) ...    # #anchor is ignored by the lexer
+params   := a,b  or  a:n,b:s             # types n s b l m u are optional
+stmt     := x=expr | a,b=expr | x[i]=expr | x[i][j]=expr
+          | ~cond{stmts}                 # while
+          | V x xs{stmts}                # for-each
+          | for i in 0..n{stmts}         # sugar → V i Rg(n); for i in a..b → V i Rg(a,b); for x in xs → V x xs
+          | T cond{stmts}:{else}         # if / else; else is {...} or expr
+          | break | continue | return | return expr | expr
+stmts    := stmt*                        # juxtaposed (spaces/newlines); NO semicolons
+expr     := 1 | 1.5 | 1e-3 | 2.5E2 | "s" | true | false | null | [1,2] | {k:v} | Pt{x:1,y:2}
+          | f(a,b) | x.y | x[i] | c?a:b | (a,b)=>expr | (expr)
+```
+
+- One line may hold several statements: `dx=a.x-b.x dy=a.y-b.y`
+- Multiple returns: return a list `[a,b]` or record `R`, then `a,b=f()` destructures
+- Ternary `c?a:b` is right-associative; 3 tokens — prefer it over `T` for value choice
+
+## Builtins (short name / alias)
+
+```text
+O/print  Z/len  P/push  G/get(d,k,def)  S/set  C/concat  Rg/range(n) or Rg(a,b)
+Or(a,b)  # null-based default: a if a is not null else b (NOT truthy; Or(0,5)=0)
+Sp/split J/join K/keys  Vls/values  H/has  D/del  Y/type
+Iv/int   Fv/float Sv/str Bv/bool      # Iv accepts "0x1f", "3.9", whitespace
+Sm/sum Mn/min Mx/max Ab/abs  Rv/rev   # Mn/Mx: (a,b,...) or single list
+Cn/contains Fd/find Sl/slice(xs,a[,b]) Od/ord Ch/chr  Argv/argv  Env
+Srt/sort SrtK/sortBy(f) Flt/filter(f) Mp/map(f) Enum/zip/Chunk/Uniq/Flatten
+Starts Ends Trim Upr Lwr Rep/s.replace(s,from,to) Fmt(tpl,...) Guard(expr,fallback)
+Floor Ceil Round Pow Sqrt Clamp(x,lo,hi) Exit Assert Env
+Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
+```
+
+`Srt/SrtK` copy + stable sort (numbers or strings homogeneous; mixed → error).
+`Fmt`: `{}` takes next arg, `{n}` is 1-based, `{{`/`}}` are literal braces.
+`Guard(expr, fallback)`: runs `expr`; on ANY runtime error returns `fallback`
+(div0, assert, undefined name, index). `Exit` is not caught.
+`Ok(x)`/`Err(e)` build Result records (`Y(r)` = `"Ok"`/`"Err"`, payload `.v`/`.e`);
+`Unwrap(r)` returns `Ok`'s `v` or errors `Unwrap: Err <e>` (Guard-catchable);
+`IsErr(r)` tests for `Err`. Pattern: `T IsErr(r){O(r.e)}:{O(Unwrap(r))}`.
+
+## Pitfalls (read twice)
+
+1. **`T` vs `?`** — `T cond{...}:{...}` is the if STATEMENT. `c?a:b` is the
+   ternary EXPRESSION. Never write `T cond?a:b`. Else always needs `:`.
+2. **Floor division** — `/` on two ints is FLOOR div (Python `//`): `1/2` → `0`,
+   `(0-1)/2` → `-1`, `(0-7)/2` → `-4` (NOT truncation toward zero as in C).
+   Use a float for real division: `x/2.0`. `%` matches Python.
+3. **`1==true` is `false`** — `==`/`!=` are type-strict; a number never equals a
+   bool. `if 1` is still truthy. Null: `x=null`, `x==null` is true.
+4. **`C`/`concat` needs strings or lists** — `C("a","b")`→`"ab"`,
+   `C([1],[2])`→`[1,2]`; if either side is a string the other is stringified
+   (`C(1,"x")`→`"1x"`). `C(1,2)` ERRORS ("not iterable"). For numbers use `+`
+   (`1+2`) or stringify: `C(Sv(1),Sv(2))`→`"12"`. `+` also joins lists/strings.
+   `C` takes exactly 2 args — nest for more: `C(C(a,b),c)`.
+5. **Lambda is `()=>e`** — body is ONE expression: `(x)=>x*2`. No `fn`/`def`,
+   no nested arrow chains like `(n)=>()=>e` (parse trap) — use `F` instead.
+   A 0-arg lambda is `()=>7`; call it `f()`.
+6. **Last-expr return + `return`** — a function returns its last expression;
+   `return e` (value on the same line) / bare `return` (→ null) exits early,
+   even from inside `~`/`V`/`T` loops (exits the FUNCTION, not the loop).
+   `F f(){1 2 3}` returns `3`.
+   As the function tail, `T c{a}:{b}` returns the taken branch's value
+   (no else + false cond → `null`). A mid-body `T` still discards its value.
+7. **`Guard(expr, fallback)`** is the only error handling. Wrap risky calls:
+   `Guard(Iv(s),0)`, `Guard(xs[9],null)`. Undefined names are runtime errors.
+8. **`break`/`continue`** work only inside `~`/`V` loops (innermost); using them
+   outside a loop is an error.
+9. **Map literal keys are expressions** — `{"a":1}` is right; `{a:1}` looks up
+   variable `a`. Record `Pt{x,y}` shorthand is the exception. No trailing commas.
+10. **No semicolons** — separate statements with space/newline. `O(1);O(2)` errors.
+11. **Printing** — `O` renders lists `[1,2]`, maps `{a:1}`, records `Pt{x:3}`;
+    floats print short (`2.0`→`2`), `Z(s)` counts Unicode CHARS not UTF-8 bytes.
+
+## Numeric & map policy (see `ft_docs/NUMPOLICY.md`)
+
+- **Floor div**: int `/` is Python `//` (`(0-7)/2`→`-4`); float side anywhere → true division (`7/2.0=3.5`, `f(7,2.0)=3.5`).
+- **Floats**: `2.0`, `1e-3`, `2.5E2` are `Y`=`f`; int literals are `n`. Scientific notation is always float. C is int64 (portable max `2^63-1`); VM ints are unbounded.
+- **Map keys are type-strict**: `{1:0}` ≠ `{"1":0}` (`ft_eq`); `true` ≠ `1`. Convert keys with `Iv`/`Sv` consistently. VM literal insert can collapse `1`/`true` and `1`/`1.0` (PITFALLS #65) — do not mix those key types.
+- **`Y` type codes**: `Y(2)=="n"`, `Y(2.0)=="f"`; float boxing in the JS backend is an open gap (VM/C are the reference).
+- **`Guard(expr, fallback)` is a special form**: `expr` must be inline (it is thunked); the fallback is evaluated eagerly and outside the catch.
+- **Index/key miss throws**: `xs[99]`→out of range, `d["nope"]`→key not found; defaulting read is `G(d,k,def)`, presence is `H(d,k)`.
+- **`Rg`**: `Rg(n)`→`[0..n)`, `Rg(a,b)`→`[a..b)` (Python `range`, end-exclusive, no step).
+- **Recursion** capped at 256: `recursion limit: 256` (readable FTError).
+
+## Checker tip (static strictness — E201/W201)
+
+- `ft check` flags clearly-incompatible literal binops (`1+"a"`→**E201** error) and
+  literal-vs-annotation mismatches on params/returns (**W201** warn); vars/calls are
+  unknown and never flagged. Runtime still coerces (`1+"a"`→`"1a"`), so `ft run` works —
+  `ft check` is intentionally stricter to catch likely bugs.
+
+## Gold examples
+
+Fibonacci (single-expression function + ternary):
+
+```text
+F fib(n)=n<2?n:fib(n-1)+fib(n-2)
+F main(){O(fib(20))}
+```
+
+Accumulate + map/dict + last-expr return:
+
+```text
+F sum(xs){t=0 V x xs{t=t+x} t}
+F main(){d={} V w Sp("a b a"," "){d[w]=G(d,w,0)+1} O(d) O(sum([1,2,3]))}
+```
+
+Guard + lambda + safe indexing:
+
+```text
+F main(){
+  xs=[10,20,30]
+  O(Mp(xs,(x)=>x*2))
+  O(Guard(xs[9],"out of range"))
+  O(Guard(Iv("42")+1,0))
+}
+```

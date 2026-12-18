@@ -1,0 +1,100 @@
+// wordstats — word frequency top10, longest word, counts.
+// Usage: python -m ft run ft_apps/wordstats.ft [text words ...]
+//        (no args -> embedded sample text)
+F lower(s) {
+  out = ""
+  V c Sp(s, "") {
+    n = Od(c)
+    T n >= 65 & n <= 90 {
+      out = out + Ch(n + 32)
+    } : {
+      out = out + c
+    }
+  }
+  out
+}
+
+F isal(c) {
+  n = Od(c)
+  low = n >= 97 & n <= 122
+  high = n >= 48 & n <= 57
+  low | high
+}
+
+F words(text) {
+  out = []
+  cur = ""
+  V c Sp(lower(text), "") {
+    T isal(c) {
+      cur = cur + c
+    } : {
+      T cur != "" {
+        P(out, cur)
+        cur = ""
+      }
+    }
+  }
+  T cur != "" {
+    P(out, cur)
+  }
+  out
+}
+
+F freq(ws) {
+  d = {}
+  V w ws {
+    d[w] = G(d, w, 0) + 1
+  }
+  d
+}
+
+// insertion sort of [count, word] pairs, highest count first
+F sortpairs(ps) {
+  i = 1
+  ~ i < Z(ps) {
+    cur = G(ps, i)
+    j = i - 1
+    ~ j >= 0 & G(cur, 0) > G(G(ps, j), 0) {
+      ps[j + 1] = G(ps, j)
+      j = j - 1
+    }
+    ps[j + 1] = cur
+    i = i + 1
+  }
+  ps
+}
+
+F longest(ws) {
+  best = ""
+  V w ws {
+    T Z(w) > Z(best) {
+      best = w
+    }
+  }
+  best
+}
+
+F main() {
+  a = Argv()
+  text = "the quick brown fox jumps over the lazy dog the fox barks at the lazy cat while the quick dog sleeps"
+  T Z(a) > 0 {
+    text = J(a, " ")
+  }
+  ws = words(text)
+  d = freq(ws)
+  ps = []
+  V w K(d) {
+    P(ps, [G(d, w), w])
+  }
+  ps = sortpairs(ps)
+  O("words:   " + Sv(Z(ws)))
+  O("unique:  " + Sv(Z(K(d))))
+  O("longest: " + longest(ws) + " (" + Sv(Z(longest(ws))) + " chars)")
+  O("top10:")
+  i = 0
+  ~ i < 10 & i < Z(ps) {
+    pair = G(ps, i)
+    O("  " + Sv(G(pair, 0)) + "  " + G(pair, 1))
+    i = i + 1
+  }
+}

@@ -1,0 +1,12 @@
+F fact(n){
+  T n<2{return 1}
+  n*fact(n-1)
+}
+F fib(n){
+  T n<2{return n}
+  fib(n-1)+fib(n-2)
+}
+F main(){
+  O(fact(5))
+  O(fib(10))
+}

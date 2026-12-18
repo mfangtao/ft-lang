@@ -1,0 +1,19 @@
+// ft-translate: heuristic Python → FT
+F fib(n){
+T (n<2){
+return n
+}
+return (fib((n-1))+fib((n-2)))
+}
+F classify(x){
+T (x>0){
+return "pos"
+}:{
+return "nonpos"
+}
+}
+F main(){
+O(fib(10))
+O(classify(5))
+O(classify((-2)))
+}

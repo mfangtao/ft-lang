@@ -1,0 +1,51 @@
+F rle(s){
+  T s==""{return ""}
+  out=""
+  cur=s[0]
+  cnt=1
+  i=1
+  ~i<Z(s){
+    T s[i]==cur{cnt=cnt+1}:{
+      out=out+cur+Sv(cnt)
+      cur=s[i]
+      cnt=1
+    }
+    i=i+1
+  }
+  out+cur+Sv(cnt)
+}
+F unrl(s){
+  out=""
+  i=0
+  ~i<Z(s){
+    ch=s[i]
+    j=i+1
+    num=0
+    ~j<Z(s){
+      n=Od(s[j])-48
+      T n>=0&&n<=9{
+        num=num*10+n
+        j=j+1
+      }:{
+        break
+      }
+    }
+    k=0
+    ~k<num{
+      out=out+ch
+      k=k+1
+    }
+    i=j
+  }
+  out
+}
+F main(){
+  s="mississippi"
+  e=rle(s)
+  O("enc:"+e)
+  d=unrl(e)
+  O("dec:"+d)
+  T d==s{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  O("enclen:"+Sv(Z(e)))
+  O("guard:"+Sv(Guard(1/0,0-1)))
+}

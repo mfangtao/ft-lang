@@ -1,0 +1,114 @@
+# FT 语言工具链
+
+```bash
+python -m ft run file.ft       # 栈式 VM 执行
+python -m ft build file.ft     # 编译为独立 file.js（Node 可跑，无 Python）
+python -m ft buildc file.ft    # 编译为独立 file.c（C99，单文件内嵌运行时）
+python -m ft native file.ft    # 生成 .c → 调本机 C 编译器 → 生成 .exe 并运行
+python -m ft buildc file.ft    # 编译为独立 file.c（C99 单文件）
+python -m ft native file.ft    # 生成 .c → 本机 C 编译器（MSVC/gcc/clang）→ 运行 exe
+python -m ft gen file.ft       # 生成管道：check → fmt --check → run（任一步失败退出非 0）
+python -m ft check file.ft     # 静态检查（未定义名、参数个数、记录字段）
+python -m ft check --json file.ft  # 同上，JSON 诊断数组（见 DIAG_CODES.md）
+python -m ft fmt --check file.ft   # CI：已格式化则 0，否则 1 并打印 diff
+python -m ft test [dir|file]   # 跑 *_test.ft / 含 Assert / // test: 的程序
+python -m ft lint --fix file.ft [-w]  # 安全修复：# 注释、?→T、去 let
+python -m ft parse file.ft     # 仅语法
+python -m ft disasm file.ft    # 字节码
+python -m ft new demo_app      # 脚手架：main.ft + ft.json + README + 测试
+python -m ft pack demo_app -o demo_app.ftpack   # 打包为单文件
+python -m ft run demo_app.ftpack                # 解压到临时目录并运行入口
+python -m ft lsp                # Language Server（stdio JSON-RPC；见 LSP.md）
+python -m ft lsp --stdio        # 同上（显式 stdio，便于编辑器配置）
+python -m ft repl               # 交互解释器（持久会话；:help :load :quit）
+python ft/dist/ft.pyz run file.ft   # zipapp，仅需 Python3
+```
+
+## 交互与 IDE / REPL & LSP
+
+```bash
+python -m ft repl
+ft> x=6*7
+ft> F add(a,b)=a+b
+ft> add(x,1)
+43
+ft> :load lib.ft
+ft> :quit
+```
+
+REPL 命令：`:help` / `:load <file>` / `:quit`（另支持 `:clear`）。
+变量与 `F`/`R` 定义跨行持久；每行在持久全局帧上求值。
+
+`python -m ft lsp` 提供诊断（复用 `ft check`）、补全（关键字/内置/作用域名）、
+跳转定义（`F`/`R`）、hover（内置元数）。VS Code / Neovim 接入步骤见
+`ft_docs/LSP.md`。
+
+## 项目与打包 / Project & pack
+
+```text
+demo_app/
+  main.ft        # 入口
+  ft.json        # { "name": "...", "entry": "main.ft", "version": "0.1.0" }
+  README.md
+  main_test.ft
+```
+
+`ft pack` 把目录下全部 `.ft`（以及 `ft.json`）打成 **zip 格式** 的
+`.ftpack`。`ft run app.ftpack` 解压到临时目录，按 `ft.json` 的 `entry` →
+`main.ft` → 唯一 `.ft` 文件的顺序选择入口后运行。
+
+## 模块
+
+```text
+I "lib.ft"          # 导入（展开合并声明）
+F main(){O(add(2,3))}
+```
+
+## 稳定锚点
+
+```text
+F add#a1(a,b)=a+b   # #a1 为稳定 ID，改名时 AI 可锚定，词法忽略
+```
+
+## 静态检查
+
+- 未定义名 / 未定义函数
+- 调用参数个数
+- 记录字段是否声明
+- 未知类型名（警告）
+
+诊断码 E001–E005 / W101–W104 与 JSON 格式见 t_docs/DIAG_CODES.md。
+
+## 独立 JS
+
+`ft build` 生成的 `.js` 内嵌运行时，直接：
+
+```bash
+node file.js
+```
+
+
+## 原生后端（C99）
+
+t buildc 把 FT 程序编译成**单个自包含 C99 文件**（内嵌值运行时与已支持内置
+O G P C Sp Rg 等），不需要 Python / Node 即可运行。未实现的内置
+（`Read/Write/App/Exist/JsonP/JsonS/Now/FmtTime/Since/Match/Lines/Pad`）
+在 **编译期报错**，不会静默编成 `env_get`（见 `C_LIMITS.md`）：
+
+`ash
+python -m ft buildc file.ft -o file.c
+gcc -O2 -std=c99 -o file file.c -lm          # 或 clang / MinGW
+# Windows MSVC:
+#   vcvars64.bat && cl /nologo /O2 /utf-8 /std:c11 file.c /Fe:file.exe
+./file
+
+python -m ft native file.ft                  # 一步：生成 + 编译 + 运行
+`
+
+t native 自动探测编译器（MSVC cl / gcc / clang / tcc）。语义与
+t run（栈式 VM）一致：floor 除法与取模、末表达式为返回值、dict 迭代产出
+(k,v) 对、字符串按码点计长。已知限制：整数为 int64（非任意精度），内存只分
+不释（短进程无妨）。
+
+本机（开发机）已验证：MSVC 19.50（VS 18 Community + vcvars64）可编译；
+t_examples/fib.ft 原生运行输出 55 / 6765，与 VM 一致。

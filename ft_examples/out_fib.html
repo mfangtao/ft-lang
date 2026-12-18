@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>out_fib — FT runner</title>
+<style>
+  body { font: 14px/1.5 ui-monospace, Consolas, monospace; margin: 2rem; background:#111; color:#ddd; }
+  h1 { font-size: 1.1rem; }
+  #log { white-space: pre-wrap; background:#1b1b1b; padding: 1rem; border-radius: 6px; min-height: 6rem; }
+  .tag { display:inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; background:#333; margin-right:0.5rem; }
+  .ok { background:#1a4d1a; } .warn { background:#5a4a1a; }
+</style>
+</head>
+<body>
+<h1><span class="tag" id="mode">js</span>out_fib</h1>
+<p>FT portable runner. WASM preferred when <code>out_fib.wasm</code> loads;
+   otherwise the JS backend <code>out_fib.js</code> is used (same semantics).</p>
+<div id="log">booting…</div>
+<script>
+const LOG = document.getElementById("log");
+const MODE = document.getElementById("mode");
+function log(s) { LOG.textContent = (LOG.textContent === "booting…" ? "" : LOG.textContent + "\n") + s; }
+function bootJS() {
+  MODE.textContent = "js";
+  MODE.className = "tag warn";
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = 'out_fib.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("failed to load " + 'out_fib.js'));
+    document.body.appendChild(s);
+  }).then(() => log("[js] portable backend loaded"));
+}
+async function bootWasm() {
+  const res = await fetch('out_fib.wasm');
+  if (!res.ok) throw new Error("no wasm: " + res.status);
+  const buf = await res.arrayBuffer();
+  // Host imports expected by ft buildw C→wasm output (WASI-lite / custom).
+  const imports = {
+    env: {
+      memory: new WebAssembly.Memory({ initial: 256 }),
+      puts: (p) => log("[wasm] ptr " + p),
+      emscripten_log: (p) => log("[wasm] " + p),
+    },
+    wasi_snapshot_preview1: {
+      fd_write: () => 0,
+      proc_exit: () => {},
+    },
+  };
+  const { instance } = await WebAssembly.instantiate(buf, imports);
+  if (instance.exports.main) instance.exports.main();
+  else if (instance.exports._start) instance.exports._start();
+  log("[wasm] instantiated exports: " + Object.keys(instance.exports).join(", "));
+}
+(async () => {
+  try {
+    await bootWasm();
+  } catch (e) {
+    log("[wasm] " + (e && e.message ? e.message : e) + " — falling back to JS");
+    try { await bootJS(); }
+    catch (e2) { log("[js] failed: " + (e2 && e2.message ? e2.message : e2)); }
+  }
+})();
+</script>
+</body>
+</html>

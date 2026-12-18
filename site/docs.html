@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FT 教程 / Tutorial — 5 章可跟做</title>
+<style>
+  :root { --bg:#0f1115; --fg:#e8e8ea; --dim:#9aa0aa; --acc:#6ea8fe; --code:#161a22; --border:#2a2f3a; --ok:#3dd68c; --warn:#f0b429; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.7 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; padding: 40px 20px 80px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.25; margin-bottom: 8px; }
+  .sub { color: var(--dim); margin-bottom: 20px; }
+  nav { display:flex; flex-wrap:wrap; gap:10px; margin: 18px 0 28px; }
+  nav a { background: var(--code); border:1px solid var(--border); border-radius:999px; padding:6px 14px; color:var(--acc); text-decoration:none; font-size:.92rem; }
+  nav a:hover { border-color: var(--acc); }
+  h2 { font-size: 1.35rem; margin: 40px 0 12px; border-top: 1px solid var(--border); padding-top: 28px; }
+  h3 { font-size: 1.1rem; margin: 22px 0 8px; color: var(--acc); }
+  p { margin: 10px 0; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  pre { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: .9rem; line-height: 1.6; margin: 12px 0; }
+  code { color: var(--acc); }
+  p code, li code { background: var(--code); padding: 2px 6px; border-radius: 5px; font-size: .9em; }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  ul, ol { padding-left: 1.3em; margin: 10px 0; }
+  li { margin: 6px 0; }
+  .tag { display:inline-block; font-size:.75rem; padding:2px 8px; border-radius:999px; margin-left:8px; vertical-align:middle; }
+  .run { background:rgba(61,214,140,.15); color:var(--ok); border:1px solid rgba(61,214,140,.35); }
+  .note { background:rgba(240,180,41,.1); border:1px solid rgba(240,180,41,.35); border-radius:10px; padding:12px 16px; margin:14px 0; color:var(--fg); }
+  .card { background: var(--code); border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .card b { display:block; margin-bottom:4px; }
+  .card span { color:var(--dim); font-size:.92rem; }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:.92rem; }
+  th, td { border:1px solid var(--border); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--code); color:var(--dim); font-weight:600; }
+  footer { margin-top: 56px; color: var(--dim); font-size: .88rem; border-top: 1px solid var(--border); padding-top: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>FT 教程 / Tutorial</h1>
+<p class="sub">5 章可跟做 · 每个示例均可 <code>python -m ft run</code> 运行 / five hands-on chapters</p>
+
+<nav>
+  <a href="index.html">首页 Home</a>
+  <a href="docs.html">教程 Tutorial</a>
+  <a href="api.html">API 表</a>
+  <a href="migrate.html">Py→FT 迁移</a>
+  <a href="../ft_docs/SPEC.md">SPEC</a>
+  <a href="../ft_docs/CONCURRENCY.md">并发</a>
+</nav>
+
+<div class="note">
+  <b>约定 / Convention</b>：带 <span class="tag run">可运行 RUN</span> 的代码块均已实测通过
+  （<code>python ft_bench/run_cookbook.py</code> 或本地 <code>ft run</code>）。
+  标 <b>示意</b> 的是配置/命令片段，不单独作为 .ft 程序执行。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="ch1">第 1 章 · 入门 / Getting started</h2>
+
+<h3>1.1 安装与第一个程序</h3>
+<p>零依赖：只需要 Python 3。在仓库根目录执行：</p>
+<pre># 保存为 hello.ft
+F main(){
+  O("Hello, FT!")
+}</pre>
+<p class="tag run">可运行 RUN</p>
+<pre>python -m ft run hello.ft
+# → Hello, FT!</pre>
+
+<h3>1.2 10 行看懂</h3>
+<pre>F fib(n)=n<2?n:fib(n-1)+fib(n-2)
+
+F main(){
+  O(fib(10))
+  d={}
+  V w Sp("a b a c a b"," "){d[w]=G(d,w,0)+1}
+  O(d)
+}</pre>
+<p class="tag run">可运行 RUN</p>
+<p>输出 <code>55</code> 与 <code>{a:3,b:2,c:1}</code>。语义：<code>F</code> 函数 ·
+<code>=</code> 单表达式体 · <code>?:</code> 三元 · <code>V</code> 遍历 ·
+<code>O()</code> 打印 · <code>G/S</code> 映射读写 · <code>Sp</code> 切分。</p>
+
+<h3>1.3 工具链一分钟</h3>
+<pre>python -m ft check hello.ft     # 静态检查
+python -m ft fmt hello.ft -w    # 格式化
+python -m ft build hello.ft     # → hello.js（Node 可跑）
+python -m ft buildc hello.ft    # → hello.c
+python -m ft gen hello.ft       # check + fmt --check + run</pre>
+<p>示意（命令，非 .ft）。详见 <a href="../ft_docs/TOOLCHAIN.md">TOOLCHAIN.md</a>。</p>
+
+<h3>1.4 练习</h3>
+<ul>
+  <li>把 <code>fib(10)</code> 改成读取 <code>Argv()</code> 的参数。</li>
+  <li>用 <code>Assert(fib(10)==55)</code> 做自检。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="ch2">第 2 章 · 核心语法 / Core syntax</h2>
+
+<h3>2.1 值、集合与控制流</h3>
+<pre>F main(){
+  xs=[1,2,3]
+  m={"a":1}
+  O(Z(xs))
+  O(G(m,"a",0))
+  T Z(xs)>2{ O("big") }:{ O("small") }
+  i=0
+  ~i<3{ i=i+1 }
+  O(i)
+}</pre>
+<p class="tag run">可运行 RUN</p>
+<p>输出：<code>3</code> · <code>1</code> · <code>big</code> · <code>3</code>。</p>
+
+<h3>2.2 函数与 lambda</h3>
+<pre>F add(a,b){ return a+b }
+F main(){
+  O(add(2,3))
+  O(Mp([1,2,3],(x)=>x*x))
+}</pre>
+<p class="tag run">可运行 RUN</p>
+<p>输出：<code>5</code> · <code>[1,4,9]</code>。注意：lambda 体是<b>表达式</b>，多语句请用
+<code>F</code> 命名函数。</p>
+
+<h3>2.3 记录与 Result</h3>
+<pre>R Point(x,y)
+F main(){
+  p=Point{1,2}
+  O(p)
+  r=Ok(42)
+  O(Unwrap(r))
+  O(IsErr(Err("boom")))
+}</pre>
+<p class="tag run">可运行 RUN</p>
+
+<h3>2.4 关键字表</h3>
+<table>
+  <tr><th>关键字</th><th>含义</th></tr>
+  <tr><td><code>F</code></td><td>函数定义 / function</td></tr>
+  <tr><td><code>R</code></td><td>记录类型 / record</td></tr>
+  <tr><td><code>V</code></td><td>遍历 for-each</td></tr>
+  <tr><td><code>T</code></td><td>条件 if / 三元</td></tr>
+  <tr><td><code>I</code></td><td>import 包 / module</td></tr>
+  <tr><td><code>~</code></td><td>while 循环</td></tr>
+  <tr><td><code>for i in 0..n</code></td><td>范围糖 → <code>V i Rg(n)</code></td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="ch3">第 3 章 · 标准库 / Stdlib</h2>
+
+<h3>3.1 常用短码</h3>
+<table>
+  <tr><th>短码</th><th>全名</th><th>作用</th></tr>
+  <tr><td><code>O</code>/<code>print</code></td><td>—</td><td>打印</td></tr>
+  <tr><td><code>Z</code>/<code>len</code></td><td>—</td><td>长度</td></tr>
+  <tr><td><code>P</code>/<code>push</code></td><td>—</td><td>列表追加</td></tr>
+  <tr><td><code>G</code>/<code>S</code></td><td>get/set</td><td>映射/列表读写</td></tr>
+  <tr><td><code>Rg</code></td><td>range</td><td>范围列表</td></tr>
+  <tr><td><code>Sp</code>/<code>J</code></td><td>split/join</td><td>切分/连接</td></tr>
+  <tr><td><code>Mp</code>/<code>Flt</code>/<code>Srt</code></td><td>map/filter/sort</td><td>序列</td></tr>
+  <tr><td><code>Fmt</code></td><td>—</td><td><code>{}</code> 占位符格式化</td></tr>
+  <tr><td><code>Guard</code></td><td>—</td><td>运行时错误兜底</td></tr>
+  <tr><td><code>Go/Wait/Sleep</code></td><td>—</td><td>并发（见第 3.3）</td></tr>
+</table>
+<p>完整表见 <a href="api.html">api.html</a>。</p>
+
+<h3>3.2 文件 / JSON / 时间</h3>
+<pre>F main(){
+  Write("_t_ft_docs.txt","hi")
+  O(Read("_t_ft_docs.txt"))
+  O(JsonS({"a":1}))
+  O(Y(Now()))
+}</pre>
+<p class="tag run">可运行 RUN</p>
+<p>输出含 <code>hi</code>、<code>{"a":1}</code>、<code>n</code>。</p>
+
+<h3>3.3 并发 Go / Wait</h3>
+<pre>F add(a,b){ return a+b }
+
+F main(){
+  t=Go(add,1,2)
+  O(Wait(t))
+  O(Par([1,2,3],(x)=>x*x))
+}</pre>
+<p class="tag run">可运行 RUN</p>
+<p>输出：<code>3</code> · <code>[1,4,9]</code>。
+VM 后端真线程；JS 后端顺序执行；C 后端未实现。
+详见 <a href="../ft_docs/CONCURRENCY.md">CONCURRENCY.md</a>。</p>
+
+<!-- ============================================================ -->
+<h2 id="ch4">第 4 章 · 包 / Packages</h2>
+
+<h3>4.1 清单 <code>ft.pkg</code></h3>
+<pre>{
+  "name": "math",
+  "version": "0.1.0",
+  "entry": "math.ft",
+  "deps": { "local": "../local" }
+}</pre>
+<p>示意（JSON 配置）。初始化：</p>
+<pre>python -m ft pkg init . --name demo --entry main.ft
+python -m ft pkg list</pre>
+
+<h3>4.2 依赖与锁</h3>
+<ul>
+  <li>版本：<code>*</code> / <code>1.2.3</code> / <code>^1.2.3</code> / <code>~1.2.3</code></li>
+  <li>路径依赖：<code>"../math"</code> → 安装进 <code>ft_packages/</code></li>
+  <li>锁定文件：<code>ft.lock</code>（name → version/source/sha256）</li>
+</ul>
+<p>详见 <a href="../ft_docs/PKG.md">PKG.md</a>。示例包在
+<code>ft_packages_examples/</code>。</p>
+
+<h3>4.3 在代码里 import</h3>
+<pre>I "lib.ft"
+F main(){
+  O(helper())
+}</pre>
+<p>示意（需存在 <code>lib.ft</code> 且导出 <code>helper</code>）。
+真实可跑例子见 <code>ft_examples/mod_main.ft</code>。</p>
+
+<!-- ============================================================ -->
+<h2 id="ch5">第 5 章 · LSP / 编辑器</h2>
+
+<h3>5.1 启动 Language Server</h3>
+<pre>python -m ft lsp
+python -m ft lsp --stdio</pre>
+<p>示意（stdio JSON-RPC）。能力：诊断、补全、跳转定义、悬停元数。</p>
+
+<h3>5.2 VS Code / 通用 LSP 客户端</h3>
+<table>
+  <tr><th>项</th><th>值</th></tr>
+  <tr><td>command</td><td><code>python</code></td></tr>
+  <tr><td>args</td><td><code>["-m","ft","lsp","--stdio"]</code></td></tr>
+  <tr><td>filetypes</td><td><code>ft</code></td></tr>
+  <tr><td>root</td><td>含 <code>ft.pkg</code> 或 <code>.git</code> 的目录</td></tr>
+</table>
+
+<h3>5.3 诊断码</h3>
+<p>与 <code>ft check</code> 同源（E001+ / W102+），LSP 列为 0-based。
+对照表见 <a href="../ft_docs/DIAG_CODES.md">DIAG_CODES.md</a>。</p>
+
+<h3>5.4 验证编辑器接入</h3>
+<pre>python -m ft check ft_examples/hello.ft
+python -m pytest ft_tests/test_lsp.py -q</pre>
+<p class="tag run">可运行 RUN（命令）</p>
+
+<!-- ============================================================ -->
+<h2>下一步 / Next</h2>
+<ul>
+  <li><a href="api.html">API 一页权威表</a></li>
+  <li><a href="migrate.html">Python → FT 迁移指南</a></li>
+  <li><a href="../ft_docs/cookbook/">Cookbook 40 例</a></li>
+  <li><a href="../ft_docs/CONCURRENCY.md">并发设计</a></li>
+</ul>
+
+<footer>
+  FT Tutorial · 示例以 <code>ft_docs/cookbook</code> 与 <code>python -m ft run</code> 为准
+</footer>
+
+</div>
+</body>
+</html>

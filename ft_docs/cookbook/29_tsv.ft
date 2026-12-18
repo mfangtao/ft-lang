@@ -1,0 +1,12 @@
+F pad(s,n){
+  r=s
+  ~Z(r)<n{r=r+" "}
+  r
+}
+F main(){
+  rows=[["name","qty"],["apple",3],["pear",12]]
+  V r rows{O(C(pad(r[0],8),Sv(r[1])))}
+}
+// expect: name    qty
+// expect: apple   3
+// expect: pear    12

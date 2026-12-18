@@ -1,0 +1,31 @@
+F cls(n){T n<=1{"once"}:{T n==2{"twice"}:{"many"}}}
+F find_w(d,w){T H(d,w){return d[w]} return 0}
+F main(){
+  text="the cat and the hat and the dog"
+  words=Sp(text," ")
+  freq={}
+  V w words{S(freq,w,G(freq,w,0)+1)}
+  O("freq_the:"+Sv(G(freq,"the",0)))
+  O("freq_and:"+Sv(G(freq,"and",0)))
+  O("freq_cat:"+Sv(G(freq,"cat",0)))
+  O("freq_hat:"+Sv(G(freq,"hat",0)))
+  O("freq_dog:"+Sv(G(freq,"dog",0)))
+  O("cls_big:"+cls(3))
+  O("cls_two:"+cls(2))
+  O("cls_one:"+cls(1))
+  O("find_hat:"+Sv(find_w(freq,"hat")))
+  O("find_zz:"+Sv(find_w(freq,"zz")))
+  T G({"x":1},"x",0)>0{O("lit:ok")}:{O("lit:no")}
+  V x [{"a":1}]{O("pair:"+Sv(G(x,"a",0)))}
+  O("n_words:"+Sv(Z(words)))
+  O("n_uniq:"+Sv(Z(K(freq))))
+  bc=0
+  bn=""
+  V k Srt(K(freq)){
+    T freq[k]>bc{
+      bc=freq[k]
+      bn=k
+    }
+  }
+  O("top:"+bn)
+}

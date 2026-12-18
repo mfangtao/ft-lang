@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FT API 一页表 — builtins · Result · 并发 · pkg</title>
+<style>
+  :root { --bg:#0f1115; --fg:#e8e8ea; --dim:#9aa0aa; --acc:#6ea8fe; --code:#161a22; --border:#2a2f3a; --ok:#3dd68c; --warn:#f0b429; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.7 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; padding: 40px 20px 80px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.25; margin-bottom: 8px; }
+  .sub { color: var(--dim); margin-bottom: 20px; }
+  nav { display:flex; flex-wrap:wrap; gap:10px; margin: 18px 0 28px; }
+  nav a { background: var(--code); border:1px solid var(--border); border-radius:999px; padding:6px 14px; color:var(--acc); text-decoration:none; font-size:.92rem; }
+  nav a:hover { border-color: var(--acc); }
+  h2 { font-size: 1.35rem; margin: 40px 0 12px; border-top: 1px solid var(--border); padding-top: 28px; }
+  h3 { font-size: 1.08rem; margin: 22px 0 8px; color: var(--acc); }
+  p { margin: 10px 0; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  pre { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: .9rem; line-height: 1.6; margin: 12px 0; }
+  code { color: var(--acc); }
+  p code, li code, td code { background: var(--code); padding: 2px 6px; border-radius: 5px; font-size: .9em; }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  ul { padding-left: 1.3em; margin: 10px 0; }
+  li { margin: 6px 0; }
+  .note { background:rgba(240,180,41,.1); border:1px solid rgba(240,180,41,.35); border-radius:10px; padding:12px 16px; margin:14px 0; }
+  .ok { color: var(--ok); }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:.9rem; }
+  th, td { border:1px solid var(--border); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--code); color:var(--dim); font-weight:600; }
+  td code { white-space: nowrap; }
+  .small { color: var(--dim); font-size: .86rem; }
+  footer { margin-top: 56px; color: var(--dim); font-size: .88rem; border-top: 1px solid var(--border); padding-top: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>FT API 一页权威表</h1>
+<p class="sub">builtins（短码 / 别名 / 元数）· Result · 并发 · pkg 命令 · generated from <code>ft/builtins.py</code> <code>BUILTIN_ARITY</code></p>
+
+<nav>
+  <a href="index.html">首页 Home</a>
+  <a href="docs.html">教程 Tutorial</a>
+  <a href="api.html">API 表</a>
+  <a href="migrate.html">Py→FT 迁移</a>
+  <a href="../ft_docs/SPEC.md">SPEC</a>
+  <a href="../ft_docs/AGENT_CARD.md">Agent 卡</a>
+  <a href="../ft_docs/CONCURRENCY.md">并发</a>
+  <a href="../ft_docs/PKG.md">PKG</a>
+</nav>
+
+<div class="note">
+  <b>元数 / Arity</b>：<code>1</code> = 恰好 1 参；<code>2–3</code> = 2 或 3 参；<code>1+</code> = 1 参起可变。
+  别名与短码完全等价（同一实现）。缺失键读写一律 <code>G(d,k,def)</code> / <code>H(d,k)</code>，裸 <code>d[k]</code> 未命中会抛错。
+</div>
+
+<h2 id="core">1. 值与集合 / Values &amp; collections</h2>
+<table>
+  <tr><th>短码</th><th>别名</th><th>元数</th><th>说明</th></tr>
+  <tr><td><code>O</code></td><td><code>print</code></td><td>0–1</td><td>打印一行（结构化渲染：<code>[1,2]</code> <code>{a:1}</code> <code>Pt{x:3}</code>）</td></tr>
+  <tr><td><code>Z</code></td><td><code>len</code></td><td>1</td><td>长度：列表长度 / 字符串 Unicode 字符数</td></tr>
+  <tr><td><code>P</code></td><td><code>push</code></td><td>2</td><td>列表追加 <code>P(xs,x)</code>，返回列表</td></tr>
+  <tr><td><code>G</code></td><td><code>get</code></td><td>2–3</td><td>映射默认读 <code>G(d,k,def)</code>，缺键返回 def（缺省 null），不抛错</td></tr>
+  <tr><td><code>S</code></td><td><code>set</code></td><td>3</td><td>写 <code>S(d,k,v)</code>（映射/列表下标）</td></tr>
+  <tr><td><code>C</code></td><td><code>concat</code></td><td>2</td><td>连接字符串或列表；<strong>恰好 2 参</strong>，3+ 需嵌套 <code>C(C(a,b),c)</code>；<code>C(1,2)</code> 报错</td></tr>
+  <tr><td><code>Rg</code></td><td><code>range</code></td><td>1–2</td><td><code>Rg(n)</code>→<code>[0..n)</code>，<code>Rg(a,b)</code>→<code>[a..b)</code>；端开区间，无 step</td></tr>
+  <tr><td><code>Sp</code></td><td><code>split</code></td><td>1–2</td><td>切分字符串 <code>Sp(s,sep)</code>，sep 缺省空格</td></tr>
+  <tr><td><code>J</code></td><td><code>join</code></td><td>1–2</td><td>连接列表 <code>J(xs,sep)</code>，sep 缺省 <code>""</code></td></tr>
+  <tr><td><code>K</code></td><td><code>keys</code></td><td>1</td><td>映射键列表</td></tr>
+  <tr><td><code>Vls</code></td><td>—</td><td>1</td><td>映射值列表</td></tr>
+  <tr><td><code>H</code></td><td><code>has</code></td><td>2</td><td>键存在性 <code>H(d,k)</code>（类型严格）</td></tr>
+  <tr><td><code>D</code></td><td>—</td><td>2</td><td>删键 <code>D(d,k)</code>；删不存在的键不报错</td></tr>
+  <tr><td><code>Y</code></td><td><code>type</code></td><td>1</td><td>类型码单字符：<code>n</code> int · <code>f</code> float · <code>s</code> str · <code>b</code> bool · <code>l</code> list · <code>m</code> map · <code>u</code> record · <code>t</code> task · <code>c</code> chan · <code>Ok</code>/<code>Err</code> · null</td></tr>
+</table>
+
+<h2 id="conv">2. 转换与数值 / Conversions &amp; math</h2>
+<table>
+  <tr><th>短码</th><th>别名</th><th>元数</th><th>说明</th></tr>
+  <tr><td><code>Iv</code></td><td><code>int</code></td><td>1</td><td>转 int（宽容：<code>"0x1f"</code>→31、<code>"3.9"</code>→3、容空白）；垃圾输入抛错，包 <code>Guard</code></td></tr>
+  <tr><td><code>Fv</code></td><td><code>float</code></td><td>1</td><td>转 float（<code>Y(Fv(3))=="f"</code>）</td></tr>
+  <tr><td><code>Sv</code></td><td><code>str</code></td><td>1</td><td>转字符串</td></tr>
+  <tr><td><code>Bv</code></td><td><code>bool</code></td><td>1</td><td>转 bool（真值语义）</td></tr>
+  <tr><td><code>Sm</code></td><td><code>sum</code></td><td>1</td><td>求和；空列表 → 0</td></tr>
+  <tr><td><code>Mn</code>/<code>Mx</code></td><td><code>min</code>/<code>max</code></td><td>1+</td><td>变参 <code>Mn(1,2)</code> 或单列表 <code>Mn([1,2])</code>；<code>Mn([])</code> 报错</td></tr>
+  <tr><td><code>Ab</code></td><td><code>abs</code></td><td>1</td><td>绝对值</td></tr>
+  <tr><td><code>Floor</code>/<code>Ceil</code></td><td><code>floor</code>/<code>ceil</code></td><td>1</td><td>向下 / 向上取整</td></tr>
+  <tr><td><code>Round</code></td><td><code>round</code></td><td>1</td><td>半远离零（C 语义）：<code>Round(2.5)==3</code></td></tr>
+  <tr><td><code>Pow</code></td><td><code>pow</code></td><td>2</td><td>幂</td></tr>
+  <tr><td><code>Sqrt</code></td><td><code>sqrt</code></td><td>1</td><td>平方根</td></tr>
+  <tr><td><code>Clamp</code></td><td><code>clamp</code></td><td>3</td><td><code>Clamp(x,lo,hi)</code> 夹取</td></tr>
+</table>
+
+<h2 id="seq">3. 序列 / 字符串 / Sequence &amp; string</h2>
+<table>
+  <tr><th>短码</th><th>别名</th><th>元数</th><th>说明</th></tr>
+  <tr><td><code>Rv</code></td><td><code>rev</code> <code>Rev</code></td><td>1</td><td>反转列表（副本）</td></tr>
+  <tr><td><code>Cn</code></td><td>—</td><td>2</td><td>包含判定 <code>Cn(xs,x)</code></td></tr>
+  <tr><td><code>Fd</code></td><td>—</td><td>2</td><td>查找下标 <code>Fd(xs,x)</code>（未找到 -1）</td></tr>
+  <tr><td><code>Sl</code></td><td>—</td><td>2–3</td><td>切片 <code>Sl(xs,a[,b])</code>，<strong>端开区间</strong>：<code>Sl("hello",1,3)=="el"</code></td></tr>
+  <tr><td><code>Od</code>/<code>Ch</code></td><td>—</td><td>1</td><td>字符 ↔ 码点</td></tr>
+  <tr><td><code>Srt</code></td><td><code>sort</code></td><td>1</td><td>稳定排序（副本）；列表需同类（纯数或纯串）</td></tr>
+  <tr><td><code>SrtK</code></td><td><code>sortBy</code></td><td>2</td><td>按键函数排序 <code>SrtK(xs,f)</code></td></tr>
+  <tr><td><code>Flt</code>/<code>Mp</code></td><td><code>filter</code>/<code>map</code></td><td>2</td><td>过滤 / 映射 <code>Mp(xs,(x)=>e)</code></td></tr>
+  <tr><td><code>Enum</code></td><td><code>enumerate</code></td><td>1</td><td><code>[[i,v],…]</code></td></tr>
+  <tr><td><code>Zip</code></td><td><code>zip</code></td><td>2</td><td>两列表配对</td></tr>
+  <tr><td><code>Chunk</code></td><td><code>chunk</code></td><td>2</td><td>按 n 分块</td></tr>
+  <tr><td><code>Uniq</code></td><td><code>uniq</code></td><td>1</td><td>去重（保序）</td></tr>
+  <tr><td><code>Flatten</code></td><td><code>flatten</code></td><td>1</td><td>展平一层/嵌套列表</td></tr>
+  <tr><td><code>Starts</code>/<code>Ends</code></td><td><code>starts</code>/<code>ends</code></td><td>2</td><td>前缀 / 后缀判定</td></tr>
+  <tr><td><code>Trim</code>/<code>Upr</code>/<code>Lwr</code></td><td><code>trim</code>/<code>upper</code>/<code>lower</code></td><td>1</td><td>去空白 / 大写 / 小写</td></tr>
+  <tr><td><code>Rep</code></td><td><code>replace</code></td><td>3</td><td><code>Rep(s,from,to)</code> 全量替换</td></tr>
+  <tr><td><code>Fmt</code></td><td>—</td><td>1+</td><td>占位符格式化：<code>{}</code> 顺序取参，<code>{n}</code> <strong>1-based</strong>，<code>{{</code>/<code>}}</code> 转义字面花括号</td></tr>
+  <tr><td><code>Lines</code>/<code>Pad</code></td><td>—</td><td>1 / 2</td><td>按行切分（剥一个尾 <code>\r</code>）/ 右侧补齐宽度</td></tr>
+</table>
+
+<h2 id="err">4. 错误处理与 Result / Error handling</h2>
+<table>
+  <tr><th>名称</th><th>别名</th><th>元数</th><th>说明</th></tr>
+  <tr><td><code>Guard</code></td><td>—</td><td>2</td><td><strong>特殊形式</strong>：<code>Guard(expr, fallback)</code> 捕获运行时错误（div0、断言、越界、未定义名）返回 fallback。<code>expr</code> 必须内联（编译器做 thunk）；fallback 立即求值且在 catch 之外，务必安全值。<code>Exit</code> 不被捕获。</td></tr>
+  <tr><td><code>Or</code></td><td>—</td><td>2</td><td>null 默认：<code>Or(a,b)</code> = a 非 null 则 a，否则 b（<strong>非</strong>真值语义：<code>Or(0,5)==0</code>）</td></tr>
+  <tr><td><code>Ok</code></td><td>—</td><td>1</td><td>成功 Result：<code>Ok(x)</code> → 记录 <code>Ok{v:x}</code>，<code>Y(r)=="Ok"</code></td></tr>
+  <tr><td><code>Err</code></td><td>—</td><td>1</td><td>失败 Result：<code>Err(e)</code> → 记录 <code>Err{e:e}</code>，<code>Y(r)=="Err"</code></td></tr>
+  <tr><td><code>Unwrap</code></td><td>—</td><td>1</td><td>取 <code>Ok</code> 的 <code>.v</code>；<code>Err</code> 时抛 <code>Unwrap: Err &lt;e&gt;</code>（可被 <code>Guard</code> 捕获）</td></tr>
+  <tr><td><code>IsErr</code></td><td>—</td><td>1</td><td>是否 <code>Err</code> 记录</td></tr>
+  <tr><td><code>Assert</code></td><td><code>assert</code></td><td>1–2</td><td>断言失败抛错（可被 <code>Guard</code> 捕获）</td></tr>
+  <tr><td><code>Exit</code></td><td><code>exit</code></td><td>1</td><td>退出进程（<strong>不</strong>被 <code>Guard</code> 捕获）</td></tr>
+</table>
+<h3>Result 模式 / Result pattern</h3>
+<pre>F parse(s){
+  r=Ok(Iv(s))
+  return r
+}
+
+F main(){
+  r=parse("42")
+  T IsErr(r){ O(r.e) }:{ O(Unwrap(r)) }
+  O(Guard(Unwrap(Err("boom")),-1))   // -1
+}</pre>
+<p class="small">Result 是普通记录（<code>R</code> 记录语义），字段 <code>.v</code> / <code>.e</code>；不是新类型系统。
+详见 <a href="../ft_docs/SPEC.md">SPEC.md</a> · 测试 <code>ft_tests/test_result.py</code>。</p>
+
+<h2 id="concurrency">5. 并发 / Concurrency</h2>
+<table>
+  <tr><th>名称</th><th>别名</th><th>元数</th><th>说明</th></tr>
+  <tr><td><code>Go</code></td><td><code>go</code></td><td>1+</td><td><code>Go(fn,…)</code> 新线程执行，立即返回 Task（<code>Y(task)=="t"</code>）。不 Wait 也会在进程结束前 join。</td></tr>
+  <tr><td><code>Wait</code></td><td><code>wait</code></td><td>1</td><td><code>Wait(t)</code>→值；<code>Wait([t1,t2])</code>→按列表顺序的值列表。错误在 Wait 处抛出。</td></tr>
+  <tr><td><code>Sleep</code></td><td><code>sleep</code></td><td>1</td><td>阻塞毫秒</td></tr>
+  <tr><td><code>Chan</code></td><td>—</td><td>0</td><td>无界 MPMC 队列（<code>Y(ch)=="c"</code>）</td></tr>
+  <tr><td><code>Put</code></td><td>—</td><td>2</td><td>入队（不阻塞）</td></tr>
+  <tr><td><code>Take</code></td><td>—</td><td>1</td><td>出队（空则阻塞）</td></tr>
+  <tr><td><code>Par</code></td><td>—</td><td>2</td><td><code>Par(xs,fn)</code> 并行 map（每项一个 Go，全部 Wait）</td></tr>
+</table>
+<h3>示例 / Example</h3>
+<pre>F add(a,b){ return a+b }
+
+F main(){
+  t=Go(add,1,2)
+  O(Wait(t))                       // 3
+  ts=[Go(add,1,1),Go(add,2,2)]
+  O(Wait(ts))                      // [2,4]
+  O(Par([1,2,3],(x)=>x*x))         // [1,4,9]
+}</pre>
+<table>
+  <tr><th>后端</th><th>行为</th></tr>
+  <tr><td>VM <code>ft run</code></td><td>真线程（<code>threading</code>）</td></tr>
+  <tr><td>JS <code>ft build</code></td><td>顺序执行（<code>Go</code> 立即调用并缓存，<code>Sleep</code> 空操作），无并行加速</td></tr>
+  <tr><td>C <code>ft buildc</code></td><td>未实现——编译期拒绝 <code>Go/Wait/Sleep/Chan/Put/Take/Par</code></td></tr>
+</table>
+<p class="small">无数据竞争保护：共享容器并发写会损坏，请用 <code>Chan</code> 传值。完整限制见
+<a href="../ft_docs/CONCURRENCY.md">CONCURRENCY.md</a> · 测试 <code>ft_tests/test_concurrency.py</code>。</p>
+
+<h2 id="io">6. 文件 / JSON / 时间 / 系统</h2>
+<table>
+  <tr><th>名称</th><th>别名</th><th>元数</th><th>说明</th></tr>
+  <tr><td><code>Read</code>/<code>Write</code>/<code>App</code>/<code>Exist</code></td><td>—</td><td>1 / 2 / 2 / 1</td><td>读 / 写 / 追加 / 存在。换行原样保留（CRLF 不折叠）。路径可含空格。</td></tr>
+  <tr><td><code>JsonP</code>/<code>JsonS</code></td><td>—</td><td>1</td><td>JSON 解析 / 序列化。注意 <code>JsonP("2.0")</code> 文本形态丢 <code>.0</code>（值仍 ==2）。</td></tr>
+  <tr><td><code>Now</code>/<code>FmtTime</code>/<code>Since</code></td><td>—</td><td>0 / 1 / 1</td><td>时间戳 / 格式化 / 经过秒数</td></tr>
+  <tr><td><code>Match</code></td><td>—</td><td>2</td><td>通配符匹配（<code>*</code> <code>?</code>）</td></tr>
+  <tr><td><code>Argv</code></td><td><code>argv</code></td><td>0</td><td>命令行参数列表（无 <code>sys.argv</code>/<code>process</code>）</td></tr>
+  <tr><td><code>Env</code></td><td><code>env</code></td><td>1</td><td>读环境变量</td></tr>
+  <tr><td><code>ccall</code></td><td>—</td><td>1+</td><td>调用宿主注册的 C/宿主函数（<code>register_ccall</code>）；见 <a href="../ft_docs/FFI.md">FFI.md</a></td></tr>
+</table>
+<div class="note"><b>C 后端子集</b>：<code>Read Write App Exist JsonP JsonS Now FmtTime Since Match Lines Pad</code> 等为 VM-only，
+<code>ft buildc</code> 会在<strong>编译期</strong>报 <code>C backend does not implement builtin(s): …</code>。见
+<a href="../ft_docs/C_LIMITS.md">C_LIMITS.md</a>。</div>
+
+<h2 id="pkg">7. pkg 命令 / Package commands</h2>
+<pre># 初始化清单 ft.pkg
+python -m ft pkg init [dir] [--name N] [--entry E]
+
+# 发布到本地注册表 / 安装依赖 / 列出
+python -m ft pkg publish [dir] --registry &lt;reg&gt;
+python -m ft pkg install name [--registry reg] [--path dir] [--version spec]
+python -m ft pkg list
+
+# 一键构建（读 ft.pkg）
+python -m ft build --pkg [dir]</pre>
+<p>清单 <code>ft.pkg</code>（JSON）：</p>
+<pre>{
+  "name": "math",
+  "version": "0.1.0",
+  "entry": "math.ft",
+  "license": "MIT",
+  "deps": { "other": "^0.1.0", "local": "../local" },
+  "ft_version": "1.3.1"
+}</pre>
+<ul>
+  <li>版本约束：<code>*</code> / <code>1.2.3</code> / <code>^1.2.3</code> / <code>~1.2.3</code>（取最高满足）</li>
+  <li>路径依赖装进 <code>ft_packages/</code>；锁定文件 <code>ft.lock</code>（name → version/source/sha256）</li>
+  <li>示例包：<code>ft_packages_examples/{math,text,jsonx,stat,timefmt}/</code></li>
+  <li>代码内导入：<code>I "lib.ft"</code>（文本展开）</li>
+</ul>
+<p class="small">详见 <a href="../ft_docs/PKG.md">PKG.md</a> · 测试 <code>ft_tests/test_pkg.py</code>。</p>
+
+<h2 id="syntax">8. 语法速记 / Syntax recap</h2>
+<pre>F name(a,b)=expr          # 单表达式函数
+F name(a,b){stmts expr}   # 块函数，最后表达式即返回值
+T cond{a}:{b}             # if/else 语句（else 需要 :）
+c?a:b                     # 三元表达式
+~cond{stmts}              # while
+V x xs{stmts}             # for-each
+for i in 0..n{stmts}      # 糖 → V i Rg(n)
+(x)=>e                    # lambda，体是单表达式
+R Pt(x,y)  Pt{1,2}        # 记录定义与字面量
+I "lib.ft"                # 导入</pre>
+<p class="small">无分号；语句以空白/换行分隔。<code>f(x)(y)</code> 无空格才链式调用。
+陷阱全表见 <a href="../ft_docs/PITFALLS.md">PITFALLS.md</a>，迁移对照见 <a href="migrate.html">migrate.html</a>。</p>
+
+<footer>
+  FT API · 与 <code>ft/builtins.py</code> 的 <code>BUILTINS</code>/<code>BUILTIN_ARITY</code> 同步（1.4.0-dev）·
+  <a href="docs.html">← 教程</a> · <a href="migrate.html">迁移 →</a>
+</footer>
+
+</div>
+</body>
+</html>

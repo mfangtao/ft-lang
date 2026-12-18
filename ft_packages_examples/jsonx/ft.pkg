@@ -1,0 +1,9 @@
+{
+  "name": "jsonx",
+  "version": "0.1.0",
+  "entry": "jsonx.ft",
+  "license": "MIT",
+  "description": "JSON helpers over JsonP/JsonS: parse/serialize/path lookup.",
+  "deps": {},
+  "ft_version": "1.3.1"
+}

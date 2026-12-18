@@ -1,0 +1,22 @@
+F main(){
+  O(7+3*2)
+  O((7+3)*2)
+  O(7/2)
+  O(7%3)
+  O(7.5+2.25)
+  O(Sqrt(16))
+  O(Pow(2,10))
+  O(Ab(0-42))
+  O(Clamp(15,0,10))
+  O(Mn(3,1,2))
+}
+// expect: 13
+// expect: 20
+// expect: 3
+// expect: 1
+// expect: 9.75
+// expect: 4
+// expect: 1024
+// expect: 42
+// expect: 10
+// expect: 1

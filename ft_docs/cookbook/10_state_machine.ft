@@ -1,0 +1,36 @@
+F step(state,ev){
+  r=state
+  T state=="idle"{
+    T ev=="start"{r="running"}
+  }:{
+    T state=="running"{
+      T ev=="stop"{r="done"}
+      T ev=="pause"{r="paused"}
+    }:{
+      T state=="paused"{
+        T ev=="start"{r="running"}
+      }
+    }
+  }
+  r
+}
+F main(){
+  st="idle"
+  O(st)
+  st=step(st,"start")
+  O(st)
+  st=step(st,"pause")
+  O(st)
+  st=step(st,"start")
+  O(st)
+  st=step(st,"stop")
+  O(st)
+  st=step(st,"bogus")
+  O(st)
+}
+// expect: idle
+// expect: running
+// expect: paused
+// expect: running
+// expect: done
+// expect: done

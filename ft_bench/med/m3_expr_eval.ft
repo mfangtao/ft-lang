@@ -1,0 +1,87 @@
+F skip_sp(s,st){
+  go=true
+  ~go{
+    go=false
+    T st[0]<Z(s){
+      T s[st[0]]==" "{
+        st[0]=st[0]+1
+        go=true
+      }
+    }
+  }
+}
+F peek(s,st){
+  skip_sp(s,st)
+  c=""
+  T st[0]<Z(s){c=s[st[0]]}:{c=""}
+  c
+}
+F eat(s,st){
+  c=peek(s,st)
+  st[0]=st[0]+1
+  skip_sp(s,st)
+  c
+}
+F is_dig(c){
+  r=false
+  T Z(c)>0{
+    T Cn("0123456789",c){r=true}
+  }
+  r
+}
+F parse_num(s,st){
+  n=0
+  ~is_dig(peek(s,st)){
+    n=n*10+Iv(eat(s,st))
+  }
+  n
+}
+F parse_fact(s,st){
+  c=peek(s,st)
+  r=0
+  T c=="("{
+    eat(s,st)
+    v=parse_expr(s,st)
+    eat(s,st)
+    r=v
+  }:{
+    T c=="-"{
+      eat(s,st)
+      r=0-parse_fact(s,st)
+    }:{
+      r=parse_num(s,st)
+    }
+  }
+  r
+}
+F parse_term(s,st){
+  v=parse_fact(s,st)
+  more=true
+  ~more{
+    c=peek(s,st)
+    T c=="*"||c=="/"{
+      op=eat(s,st)
+      rr=parse_fact(s,st)
+      T op=="*"{v=v*rr}:{v=v/rr}
+    }:{more=false}
+  }
+  v
+}
+F parse_expr(s,st){
+  v=parse_term(s,st)
+  more=true
+  ~more{
+    c=peek(s,st)
+    T c=="+"||c=="-"{
+      op=eat(s,st)
+      rr=parse_term(s,st)
+      T op=="+"{v=v+rr}:{v=v-rr}
+    }:{more=false}
+  }
+  v
+}
+F main(){
+  src="2+3*(4-1)-6/2"
+  st=[0]
+  O(parse_expr(src,st))
+}

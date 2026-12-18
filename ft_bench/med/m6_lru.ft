@@ -1,0 +1,62 @@
+F remove(xs,k){
+  out=[]
+  V x xs{
+    T x!=k{P(out,x)}
+  }
+  out
+}
+F contains(xs,k){
+  r=false
+  V x xs{
+    T x==k{r=true}
+  }
+  r
+}
+F lru_run(cap,ops){
+  store={}
+  order=[]
+  lines=[]
+  V op ops{
+    p=Sp(op," ")
+    T p[0]=="put"{
+      k=p[1]
+      v=Iv(p[2])
+      T contains(order,k){
+        order=remove(order,k)
+      }:{
+        T Z(order)>=cap{
+          dead=order[0]
+          order=Sl(order,1)
+          D(store,dead)
+        }
+      }
+      store[k]=v
+      P(order,k)
+      P(lines,"put "+k)
+    }:{
+      k=p[1]
+      T H(store,k){
+        order=remove(order,k)
+        P(order,k)
+        P(lines,"get "+k+"="+Sv(store[k]))
+      }:{
+        P(lines,"get "+k+"=miss")
+      }
+    }
+  }
+  rev=[]
+  i=Z(order)-1
+  ~i>=0{
+    P(rev,order[i])
+    i=i-1
+  }
+  P(lines,"keys:"+J(rev,","))
+  lines
+}
+F main(){
+  cap=2
+  ops=["put a 1","put b 2","get a","put c 3","get b","get c","put a 9","get a","get c"]
+  V line lru_run(cap,ops){
+    O(line)
+  }
+}

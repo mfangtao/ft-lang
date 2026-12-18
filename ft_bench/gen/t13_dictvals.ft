@@ -1,0 +1,2 @@
+F dsum(d){t=0 V kv d{t=t+kv[1]} t}
+F main(){O(dsum({"a":1,"b":2,"c":3}))}

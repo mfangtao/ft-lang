@@ -1,0 +1,59 @@
+F kids(tree,n){G(G(tree,n,{}),"kids",[])}
+F score(tree,n){G(G(tree,n,{}),"score",0)}
+F rollup(tree,n){
+  t=score(tree,n)
+  V k kids(tree,n){t=t+rollup(tree,k)}
+  t
+}
+F depth(tree,n){
+  ks=kids(tree,n)
+  T Z(ks)==0{return 1}
+  m=0
+  V k ks{
+    d=depth(tree,k)
+    T d>m{m=d}
+  }
+  m+1
+}
+F leaves(tree,n,out){
+  ks=kids(tree,n)
+  T Z(ks)==0{P(out,n) return}
+  V k ks{leaves(tree,k,out)}
+}
+F main(){
+  tree={}
+  root={"kids":["a","b"],"score":10}
+  tree["root"]=root
+  nd_a={"kids":["c","d"],"score":1}
+  tree["a"]=nd_a
+  nd_b={"kids":[],"score":2}
+  tree["b"]=nd_b
+  nd_c={"kids":[],"score":3}
+  tree["c"]=nd_c
+  nd_d={"kids":["e"],"score":4}
+  tree["d"]=nd_d
+  nd_e={"kids":[],"score":5}
+  tree["e"]=nd_e
+  O("rollup_e:"+Sv(rollup(tree,"e")))
+  O("rollup_d:"+Sv(rollup(tree,"d")))
+  O("rollup_c:"+Sv(rollup(tree,"c")))
+  O("rollup_a:"+Sv(rollup(tree,"a")))
+  O("rollup_b:"+Sv(rollup(tree,"b")))
+  O("rollup_root:"+Sv(rollup(tree,"root")))
+  O("depth_root:"+Sv(depth(tree,"root")))
+  O("depth_a:"+Sv(depth(tree,"a")))
+  lv=[]
+  leaves(tree,"root",lv)
+  O("leaves:"+J(lv,","))
+  O("n_nodes:"+Sv(Z(tree)))
+  mx=0
+  V k K(tree){
+    s=score(tree,k)
+    T s>mx{mx=s}
+  }
+  O("max_score:"+Sv(mx))
+  cfg={"deep":1}
+  T G(cfg,"deep",0)>1{O("cfg:hi")}:{O("cfg:lo")}
+  xs=[{"k":5}]
+  T xs[0]["k"]>3{O("xs:ok")}:{O("xs:no")}
+}

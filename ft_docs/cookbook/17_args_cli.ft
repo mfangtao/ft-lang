@@ -1,0 +1,11 @@
+F main(){
+  args=Argv()
+  T Z(args)==0{
+    O("usage: greet <name>")
+  }:{
+    O(Fmt("hello {}",args[0]))
+  }
+  O(Fmt("argc={}",Z(args)))
+}
+// expect: usage: greet <name>
+// expect: argc=0

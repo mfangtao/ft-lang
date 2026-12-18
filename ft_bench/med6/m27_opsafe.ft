@@ -1,0 +1,39 @@
+F kind(n){T n<0{"neg"}:{T n==0{"zero"}:{"pos"}}}
+F cmp(a,b){T a<b{"lt"}:{T a==b{"eq"}:{"gt"}}}
+F abs_n(n){T n<0{return (0-n)} n}
+F safe_div(a,b){T b==0{return null} a/b}
+F safe_mod(a,b){return Guard(a%b,null)}
+F apply(op,a,b){
+  T op=="+"{return a+b}
+  T op=="-"{return a-b}
+  T op=="*"{return a*b}
+  T op=="/"{return safe_div(a,b)}
+  T op=="%"{return safe_mod(a,b)}
+  return null
+}
+F fmt_job(op,a,b){
+  r=apply(op,a,b)
+  T r==null{return op+":"+Sv(a)+","+Sv(b)+"=err"}
+  op+":"+Sv(a)+","+Sv(b)+"="+Sv(r)+"("+kind(r)+")"
+}
+F parse_n(s){return Guard(Iv(s),null)}
+F main(){
+  jobs=[["+",10,3],["-",10,3],["*",7,2],["/",7,2],["/",10,0],["%",(0-3),2],["%",7,0],["#",4,5]]
+  n_ok=0
+  n_err=0
+  V j jobs{
+    O(fmt_job(j[0],j[1],j[2]))
+    r=apply(j[0],j[1],j[2])
+    T r==null{n_err=n_err+1}:{n_ok=n_ok+1}
+  }
+  O("ok:"+Sv(n_ok))
+  O("err:"+Sv(n_err))
+  O("kinds:"+kind(0)+","+kind((0-1))+","+kind(1))
+  O("cmp:"+cmp(1,2)+","+cmp(2,2)+","+cmp(3,2))
+  O("abs:"+Sv(abs_n((0-5)))+","+Sv(abs_n(5)))
+  a=parse_n("42")
+  b=parse_n("x")
+  O("parse:"+Sv(a)+","+kind(a))
+  T b==null{O("parse:bad")}:{O("parse:"+Sv(b))}
+  O("mix:"+cmp(safe_div(7,2),safe_div(8,2))+","+kind(safe_mod(7,2)))
+}

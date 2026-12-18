@@ -1,0 +1,34 @@
+F matmul(A,B){
+  n=Z(A)
+  m=Z(B[0])
+  k=Z(B)
+  C=[]
+  i=0
+  ~i<n{
+    row=[]
+    j=0
+    ~j<m{
+      s=0
+      t=0
+      ~t<k{
+        s=s+A[i][t]*B[t][j]
+        t=t+1
+      }
+      P(row,s)
+      j=j+1
+    }
+    P(C,row)
+    i=i+1
+  }
+  C
+}
+F main(){
+  A=[[1,2,3],[4,5,6]]
+  B=[[7,8],[9,10],[11,12]]
+  C=matmul(A,B)
+  V row C{
+    O(J(Mp(row,(x)=>Sv(x)),","))
+  }
+  O("shape:"+Sv(Z(C))+"x"+Sv(Z(C[0])))
+  O("trace:"+Sv(C[0][0]+C[1][1]))
+}

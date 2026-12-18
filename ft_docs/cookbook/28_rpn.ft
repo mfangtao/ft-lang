@@ -1,0 +1,20 @@
+F pop(st){[st[Z(st)-1],Sl(st,0,Z(st)-1)]}
+F rpn(tokens){
+  st=[]
+  V t tokens{
+    T t=="+"||t=="*"{
+      b,st=pop(st)
+      a,st=pop(st)
+      P(st,t=="+"?a+b:a*b)
+    }:{
+      P(st,Iv(t))
+    }
+  }
+  st[0]
+}
+F main(){
+  O(rpn(["3","4","+","2","*"]))
+  O(rpn(["1","2","+","3","*"]))
+}
+// expect: 14
+// expect: 9

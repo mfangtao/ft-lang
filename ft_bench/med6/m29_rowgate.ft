@@ -1,0 +1,55 @@
+F name_of(row){f=Sp(row," ") f[0]}
+F row_status(row){
+  f=Sp(row," ")
+  T Z(f)!=2{return "bad-fields"}
+  T Z(f[0])==0{return "bad-name"}
+  v=Guard(Iv(f[1]),null)
+  T v==null{return "bad-num"}
+  T v<0||v>100{return "bad-range"}
+  return "ok"
+}
+F letter(score){
+  T score>=90{"A"}:{T score>=80{"B"}:{T score>=70{"C"}:{"D"}}}
+}
+F main(){
+  rows=["alice 88","bob bad","carol 95","dave","erin 72","frank 100","gina -5","hank 88 extra"]
+  c_ok=0
+  c_bf=0
+  c_bn=0
+  c_bnm=0
+  c_br=0
+  gA=0
+  gB=0
+  gC=0
+  gD=0
+  i=0
+  ~i<Z(rows){
+    r=rows[i]
+    st=row_status(r)
+    O("status:"+Sv(i)+":"+st)
+    T st=="ok"{
+      sc=Iv(Sp(r," ")[1])
+      L=letter(sc)
+      O("letter:"+name_of(r)+":"+L)
+      T L=="A"{gA=gA+1}
+      T L=="B"{gB=gB+1}
+      T L=="C"{gC=gC+1}
+      T L=="D"{gD=gD+1}
+      c_ok=c_ok+1
+    }
+    T st=="bad-fields"{c_bf=c_bf+1}
+    T st=="bad-name"{c_bnm=c_bnm+1}
+    T st=="bad-num"{c_bn=c_bn+1}
+    T st=="bad-range"{c_br=c_br+1}
+    i=i+1
+  }
+  O("ok:"+Sv(c_ok))
+  O("bad_fields:"+Sv(c_bf))
+  O("bad_name:"+Sv(c_bnm))
+  O("bad_num:"+Sv(c_bn))
+  O("bad_range:"+Sv(c_br))
+  O("A:"+Sv(gA))
+  O("B:"+Sv(gB))
+  O("C:"+Sv(gC))
+  O("D:"+Sv(gD))
+}

@@ -1,0 +1,6 @@
+F add#a1(a,b)=a+b
+F sub#a2(a,b)=a-b
+F mul#a3(a,b)=a*b
+F div#a4(a,b)=a/b
+F sq#a5(x)=x*x
+F gcd#a6(a,b){~b{t=b b=a%b a=t} a}

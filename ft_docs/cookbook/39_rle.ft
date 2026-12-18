@@ -1,0 +1,25 @@
+F rle(s){
+  T Z(s)==0{ return "" }
+  out=""
+  cur=Sl(s,0,1)
+  n=1
+  V i Rg(1,Z(s)){
+    c=Sl(s,i,i+1)
+    T c==cur{ n=n+1 }:{
+      out=out+cur+Sv(n)
+      cur=c
+      n=1
+    }
+  }
+  out=out+cur+Sv(n)
+  return out
+}
+
+F main(){
+  O(rle("aaabbc"))
+  O(rle("abc"))
+  O(rle("a"))
+}
+// expect: a3b2c1
+// expect: a1b1c1
+// expect: a1

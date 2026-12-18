@@ -1,0 +1,49 @@
+F render(tpl,data){
+  out=""
+  i=0
+  n=Z(tpl)
+  ~i<n{
+    hit=false
+    T i+1<n{
+      T tpl[i]=="{"{
+        T tpl[i+1]=="{"{hit=true}
+      }
+    }
+    T hit{
+      j=i+2
+      key=""
+      done=false
+      ~!done{
+        T j>=n{done=true}:{
+          T tpl[j]=="}"{
+            T j+1<n{
+              T tpl[j+1]=="}"{done=true}:{key=key+tpl[j] j=j+1}
+            }:{key=key+tpl[j] j=j+1}
+          }:{key=key+tpl[j] j=j+1}
+        }
+      }
+      T j>=n{
+        out=out+Sl(tpl,i)
+        i=n
+      }:{
+        T H(data,key){
+          out=out+Sv(data[key])
+        }:{
+          out=out+Sl(tpl,i,j+2)
+        }
+        i=j+2
+      }
+    }:{
+      out=out+tpl[i]
+      i=i+1
+    }
+  }
+  out
+}
+F main(){
+  tpl="Hello {{name}}! You are {{age}}. Unknown={{nope}}. End {{name}}."
+  data={"name":"Ada","age":36}
+  s=render(tpl,data)
+  O(s)
+  O("len="+Sv(Z(s)))
+}

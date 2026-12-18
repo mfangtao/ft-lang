@@ -1,0 +1,74 @@
+{
+  "rows": [
+    {
+      "id": "m33_mapclass",
+      "lang": "ft",
+      "chars": 809,
+      "lines": 32,
+      "ok": true,
+      "o200k": 328,
+      "total_cost": 328
+    },
+    {
+      "id": "m33_mapclass",
+      "lang": "python",
+      "chars": 1291,
+      "lines": 53,
+      "ok": true,
+      "o200k": 411,
+      "total_cost": 411
+    },
+    {
+      "id": "m34_floatlog",
+      "lang": "ft",
+      "chars": 863,
+      "lines": 38,
+      "ok": true,
+      "o200k": 387,
+      "total_cost": 387
+    },
+    {
+      "id": "m34_floatlog",
+      "lang": "python",
+      "chars": 2161,
+      "lines": 76,
+      "ok": true,
+      "o200k": 732,
+      "total_cost": 732
+    },
+    {
+      "id": "m35_orders",
+      "lang": "ft",
+      "chars": 770,
+      "lines": 37,
+      "ok": true,
+      "o200k": 319,
+      "total_cost": 319
+    },
+    {
+      "id": "m35_orders",
+      "lang": "python",
+      "chars": 1382,
+      "lines": 56,
+      "ok": true,
+      "o200k": 439,
+      "total_cost": 439
+    }
+  ],
+  "tot": {
+    "ft": {
+      "o200k": 1034,
+      "chars": 2442,
+      "lines": 107,
+      "total_cost": 1034,
+      "n": 3
+    },
+    "python": {
+      "o200k": 1582,
+      "chars": 4834,
+      "lines": 185,
+      "total_cost": 1582,
+      "n": 3
+    }
+  }
+}

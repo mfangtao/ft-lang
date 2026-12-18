@@ -1,0 +1,8 @@
+F main(){
+  a="foo"
+  b="bar"
+  O(a+b)
+  O(C(a,b))
+  O(C(C(a,b),"!"))
+  O(C(Sv(1),"x"))
+}

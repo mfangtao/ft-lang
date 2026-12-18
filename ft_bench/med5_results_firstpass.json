@@ -1,0 +1,62 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 3,
+      "total": 3
+    },
+    "python": {
+      "ok": 3,
+      "total": 3
+    }
+  },
+  "rows": [
+    {
+      "id": "m24_sensorstats",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 965,
+      "lines": 43
+    },
+    {
+      "id": "m24_sensorstats",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 2239,
+      "lines": 81
+    },
+    {
+      "id": "m25_cartmix",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 1005,
+      "lines": 43
+    },
+    {
+      "id": "m25_cartmix",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 2045,
+      "lines": 78
+    },
+    {
+      "id": "m26_pricelog",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 1088,
+      "lines": 49
+    },
+    {
+      "id": "m26_pricelog",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 2575,
+      "lines": 99
+    }
+  ]
+}

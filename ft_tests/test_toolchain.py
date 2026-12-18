@@ -1,0 +1,346 @@
+"""Toolchain tests: check --json, fmt --check, test runner, lint --fix."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from ft.checker import check_source
+from ft.lint import lint_source
+
+ROOT = Path(__file__).resolve().parents[1]
+PY = sys.executable
+
+
+def ft_cli(*args, cwd=None):
+    return subprocess.run(
+        [PY, "-m", "ft", *args],
+        capture_output=True, text=True, cwd=str(cwd or ROOT), encoding="utf-8",
+    )
+
+
+def test_ft_stats():
+    r = ft_cli("stats")
+    assert r.returncode == 0, r.stderr
+    out = r.stdout
+    assert "suite" in out
+    assert "ft pass" in out or "ft o200k" in out
+    assert "ALL" in out
+
+
+# ---- check --json ----------------------------------------------------------
+
+def test_check_json_ok():
+    r = ft_cli("check", "--json", "ft_examples/fib.ft")
+    assert r.returncode == 0, r.stderr
+    data = json.loads(r.stdout)
+    assert isinstance(data, list)
+    # fib.ft is clean of errors; warnings allowed but none expected for errors
+    assert all(d["severity"] != "error" for d in data)
+    for d in data:
+        assert set(d) >= {"severity", "line", "col", "code", "message"}
+
+
+def test_check_json_codes():
+    src = "F add(a,b)=a+b\nF main(){O(add(1)) O(nope)}\n"
+    diags = check_source(src)
+    codes = {d.code for d in diags}
+    assert "E001" in codes  # nope
+    assert "E002" in codes  # add arity
+    assert any(d.code == "E001" and "nope" in d.message for d in diags)
+    assert any(d.code == "E002" for d in diags)
+
+
+def test_check_json_parse_lex():
+    assert any(d.code == "E004" for d in check_source("F main(){"))
+    assert any(d.code == "E005" for d in check_source('F main(){O("abc)}'))
+
+
+def test_check_json_record_and_warns():
+    src = "R Pt{x,y}\nF f(n: int)=1\nF main(){p=Pt{z:1} O(p.x)}\n"
+    diags = check_source(src)
+    codes = {d.code for d in diags}
+    assert "E003" in codes          # RecLit field z not on Pt
+    diags_r = check_source("F main(){p=Foo{a:1} O(p.a)}\n")
+    assert any(d.code == "E003" for d in diags_r)  # unknown record Foo
+    assert "W103" in codes          # unknown type int
+    assert "W101" in codes          # unused param n
+    # shadow
+    diags2 = check_source("F O(x)=x\nF main(){O(1)}")
+    assert any(d.code == "W102" for d in diags2)
+
+
+def test_check_json_cli_payload():
+    r = ft_cli("check", "--json", "ft_examples/fib.ft")
+    assert r.returncode == 0
+    data = json.loads(r.stdout)
+    assert isinstance(data, list)
+    for d in data:
+        assert d["code"][0] in "EW"
+
+
+def test_check_json_error_exit():
+    # write a temp bad file
+    bad = ROOT / "ft_tests" / "_tmp_bad.ft"
+    bad.write_text("F main(){O(nope)}\n", encoding="utf-8")
+    try:
+        r = ft_cli("check", "--json", str(bad.relative_to(ROOT)))
+        assert r.returncode == 1
+        data = json.loads(r.stdout)
+        assert any(d["code"] == "E001" for d in data)
+    finally:
+        bad.unlink(missing_ok=True)
+
+
+# ---- fmt --check -----------------------------------------------------------
+
+def test_fmt_check_clean(tmp_path):
+    from ft.fmt import fmt_source
+    src = "F main() = O(1)\n"
+    assert fmt_source(src) == src
+    f = tmp_path / "clean.ft"
+    f.write_text(src, encoding="utf-8")
+    r = ft_cli("fmt", "--check", str(f))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "would reformat" not in r.stderr
+
+
+def test_fmt_check_dirty(tmp_path):
+    src = "F main(){O(1)}\n"  # not canonical (block vs one-liner spacing)
+    f = tmp_path / "dirty.ft"
+    f.write_text(src, encoding="utf-8")
+    r = ft_cli("fmt", "--check", str(f))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "would reformat" in r.stderr
+    assert "-" in r.stderr and "+" in r.stderr  # diff-ish
+
+
+# ---- ft test ---------------------------------------------------------------
+
+def test_ft_test_ok(tmp_path):
+    (tmp_path / "pass_test.ft").write_text(
+        "F main(){Assert(1==1,\"eq\") O(\"done\")}\n", encoding="utf-8")
+    r = ft_cli("test", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "ok" in r.stdout
+    assert "1 passed" in r.stdout
+
+
+def test_ft_test_fail(tmp_path):
+    (tmp_path / "boom_test.ft").write_text(
+        "F main(){Assert(1==2,\"should fail\")}\n", encoding="utf-8")
+    r = ft_cli("test", str(tmp_path))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "fail" in r.stdout
+    assert "0 passed" in r.stdout or "failed" in r.stdout
+
+
+def test_ft_test_mixed(tmp_path):
+    (tmp_path / "a_test.ft").write_text("F main(){Assert(true)}\n", encoding="utf-8")
+    (tmp_path / "b_test.ft").write_text("F main(){Assert(false,\"x\")}\n", encoding="utf-8")
+    r = ft_cli("test", str(tmp_path))
+    assert r.returncode == 1
+    assert "1 passed" in r.stdout
+    assert "1 failed" in r.stdout
+
+
+def test_ft_test_marker(tmp_path):
+    # // test: marker selects a file even without Assert in the name
+    (tmp_path / "marked.ft").write_text(
+        "// test: smoke\nF main(){Assert(1==1)}\n", encoding="utf-8")
+    (tmp_path / "plain.ft").write_text("F main(){O(0)}\n", encoding="utf-8")
+    r = ft_cli("test", str(tmp_path))
+    assert r.returncode == 0
+    assert "marked.ft" in r.stdout
+    assert "plain.ft" not in r.stdout
+
+
+# ---- lint --fix ------------------------------------------------------------
+
+def test_lint_hash_comment():
+    src = "F main(){O(1)}\n# hello\n"
+    out, fixes = lint_source(src)
+    assert "// hello" in out
+    assert "# hello" not in out
+    assert any(f.rule == "L001" for f in fixes)
+    # idempotent
+    out2, fixes2 = lint_source(out)
+    assert out2 == out
+    assert fixes2 == []
+
+
+def test_lint_hash_keeps_anchor():
+    src = "F add#a1(a,b)=a+b\nF main(){O(add(1,2))}\n"
+    out, fixes = lint_source(src)
+    assert "add#a1" in out
+    assert not any(f.rule == "L001" for f in fixes)
+
+
+def test_lint_hash_in_string_untouched():
+    src = 'F main(){O("a#b")}\n'
+    out, _ = lint_source(src)
+    assert '"a#b"' in out
+
+
+def test_lint_q_to_T():
+    src = "F main(){\n  ? x>0 {\n    O(1)\n  }\n}\n"
+    # even if x is undefined, the rewrite is textual
+    out, fixes = lint_source(src)
+    assert "T x>0 {" in out
+    assert any(f.rule == "L002" for f in fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out
+    assert fixes2 == []
+
+
+def test_lint_q_ternary_untouched():
+    src = "F main(){x=1 O(x>0?\"y\":\"n\")}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_let_drop():
+    src = "F main(){\n  let x = 1\n  O(x)\n}\n"
+    out, fixes = lint_source(src)
+    assert "let " not in out
+    assert "x = 1" in out
+    assert any(f.rule == "L003" for f in fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out
+    assert fixes2 == []
+
+
+def test_lint_cli_fix_write(tmp_path):
+    f = tmp_path / "m.ft"
+    f.write_text("F main(){\n  let x = 1\n  O(x)\n}\n", encoding="utf-8")
+    r = ft_cli("lint", "--fix", str(f), "-w")
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = f.read_text(encoding="utf-8")
+    assert "let " not in text
+    assert "x = 1" in text
+
+
+def test_lint_cli_report_only(tmp_path):
+    f = tmp_path / "m.ft"
+    f.write_text("# hi\nF main(){O(1)}\n", encoding="utf-8")
+    r = ft_cli("lint", str(f))
+    assert r.returncode == 0
+    assert "L001" in r.stdout
+    # file unchanged
+    assert f.read_text(encoding="utf-8").startswith("# hi")
+
+
+def test_lint_all_three():
+    src = "F main(){\n  let x = 1\n  ? x>0 {\n    O(1)\n  }\n}\n# end\n"
+    out, fixes = lint_source(src)
+    rules = {f.rule for f in fixes}
+    assert rules == {"L001", "L002", "L003"}
+    assert "let " not in out
+    assert "T x>0 {" in out
+    assert "// end" in out
+
+
+# ---- gen pipeline ----------------------------------------------------------
+
+def test_gen_ok(tmp_path):
+    f = tmp_path / "ok.ft"
+    f.write_text('F main() = O("hi")\n', encoding="utf-8")
+    r = ft_cli("gen", str(f))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "[gen] check" in r.stdout
+    assert "[gen] fmt --check" in r.stdout
+    assert "[gen] run" in r.stdout
+    assert "[gen] ok" in r.stdout
+    assert "hi" in r.stdout
+
+
+def test_gen_check_fail(tmp_path):
+    f = tmp_path / "bad.ft"
+    f.write_text("F main(){O(nope)}\n", encoding="utf-8")
+    r = ft_cli("gen", str(f))
+    assert r.returncode == 1
+    assert "[gen] FAIL check" in r.stderr
+
+
+def test_gen_fmt_fail(tmp_path):
+    f = tmp_path / "dirty.ft"
+    f.write_text("F main(){O(1)}\n", encoding="utf-8")  # not canonical
+    r = ft_cli("gen", str(f))
+    assert r.returncode == 1
+    assert "[gen] FAIL fmt --check" in r.stderr
+
+
+def test_gen_run_fail(tmp_path):
+    f = tmp_path / "throw.ft"
+    # passes check + fmt (canonical), dies at runtime
+    src = 'F main() = Assert(false, "boom")\n'
+    f.write_text(src, encoding="utf-8")
+    r = ft_cli("gen", str(f))
+    assert r.returncode == 1
+    assert "[gen] FAIL run" in r.stderr
+
+
+def test_gen_missing_file(tmp_path):
+    r = ft_cli("gen", str(tmp_path / "nope.ft"))
+    assert r.returncode == 1
+    assert "no such file" in r.stderr
+
+
+# ---- gen --fix (fmt -w then pipeline) --------------------------------------
+
+def test_gen_fix_formats_then_passes(tmp_path):
+    f = tmp_path / "dirty.ft"
+    f.write_text("F main(){O(1)}\n", encoding="utf-8")  # not canonical
+    r0 = ft_cli("gen", str(f))
+    assert r0.returncode == 1  # baseline: fmt --check fails
+    assert "[gen] FAIL fmt --check" in r0.stderr
+
+    r = ft_cli("gen", "--fix", str(f))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "[gen] fmt -w" in r.stdout
+    assert "[gen] fmt --check" in r.stdout
+    assert "[gen] ok" in r.stdout
+    # file was rewritten to canonical form and is now fmt --check clean
+    r2 = ft_cli("fmt", "--check", str(f))
+    assert r2.returncode == 0, r2.stdout + r2.stderr
+    r3 = ft_cli("gen", str(f))
+    assert r3.returncode == 0, r3.stdout + r3.stderr
+
+
+def test_gen_fix_idempotent(tmp_path):
+    f = tmp_path / "ok.ft"
+    f.write_text('F main() = O("hi")\n', encoding="utf-8")
+    r = ft_cli("gen", "--fix", str(f))
+    assert r.returncode == 0, r.stdout + r.stderr
+    text_after = f.read_text(encoding="utf-8")
+    r2 = ft_cli("gen", "--fix", str(f))
+    assert r2.returncode == 0
+    assert f.read_text(encoding="utf-8") == text_after  # fmt idempotent
+
+
+def test_gen_fix_still_reports_check_fail(tmp_path):
+    f = tmp_path / "bad.ft"
+    f.write_text("F main(){O(nope)}\n", encoding="utf-8")
+    r = ft_cli("gen", "--fix", str(f))
+    assert r.returncode == 1
+    assert "[gen] FAIL check" in r.stderr
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.path.insert(0, str(ROOT))
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            # provide a tiny tmp_path stand-in for standalone runs
+            import tempfile
+            if fn.__code__.co_argcount:
+                with tempfile.TemporaryDirectory() as td:
+                    fn(Path(td))
+            else:
+                fn()
+            print("OK", name)
+    print("all passed")

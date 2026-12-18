@@ -1,0 +1,119 @@
+// csvsum — parse embedded CSV, sum each numeric column, print a table.
+// Usage: python -m ft run ft_apps/csvsum.ft
+F data() = "name,qty,price,red
+apple,3,1.5,1
+banana,5,0.75,0
+cherry,2,3.25,1
+date,10,0.25,0
+elderberry,1,12.5,1"
+
+F isnum(s) {
+  ok = Z(s) > 0
+  V c Sp(s, "") {
+    n = Od(c)
+    T (n < 48 | n > 57) {
+      T c != "." {
+        ok = false
+      }
+    }
+  }
+  ok
+}
+
+F isint(s) {
+  ok = Z(s) > 0
+  V c Sp(s, "") {
+    T c == "." {
+      ok = false
+    }
+  }
+  ok
+}
+
+F pad(s, n) {
+  out = Sv(s)
+  ~ Z(out) < n {
+    out = out + " "
+  }
+  out
+}
+
+F width(rows, j) {
+  w = 2
+  V r rows {
+    T Z(Sv(G(r, j))) > w {
+      w = Z(Sv(G(r, j)))
+    }
+  }
+  w + 2
+}
+
+F colsum(rows, j, asint) {
+  t = 0
+  V r rows {
+    v = G(r, j)
+    T asint {
+      t = t + Iv(v)
+    } : {
+      t = t + Fv(v)
+    }
+  }
+  t
+}
+
+F show(rows, header) {
+  n = Z(header)
+  w = []
+  j = 0
+  ~ j < n {
+    P(w, width(rows, j))
+    j = j + 1
+  }
+  line = ""
+  j = 0
+  ~ j < n {
+    line = line + pad(G(header, j), G(w, j))
+    j = j + 1
+  }
+  O(line)
+  V r rows {
+    line = ""
+    j = 0
+    ~ j < n {
+      line = line + pad(G(r, j), G(w, j))
+      j = j + 1
+    }
+    O(line)
+  }
+  line = pad("TOTAL", G(w, 0))
+  j = 1
+  ~ j < n {
+    asint = true
+    V r rows {
+      T isnum(G(r, j)) == false | isint(G(r, j)) == false {
+        asint = false
+      }
+    }
+    line = line + pad(Sv(colsum(rows, j, asint)), G(w, j))
+    j = j + 1
+  }
+  O(line)
+}
+
+F main() {
+  lines = []
+  V ln Sp(data(), "\n") {
+    T ln != "" {
+      P(lines, ln)
+    }
+  }
+  header = Sp(G(lines, 0), ",")
+  rows = []
+  i = 1
+  ~ i < Z(lines) {
+    P(rows, Sp(G(lines, i), ","))
+    i = i + 1
+  }
+  O("csvsum: " + Sv(Z(rows)) + " rows, " + Sv(Z(header)) + " columns")
+  show(rows, header)
+}

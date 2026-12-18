@@ -1,0 +1,13 @@
+F main(){
+  O(Fmt("a={} b={}",1,2))
+  O(Guard(()=>1/0,-1))
+  a,b=1,2
+  O(a+b)
+  i=0
+  ~i<5{
+    i=i+1
+    T i==3{continue}
+    T i==4{break}
+  }
+  O(i)
+}

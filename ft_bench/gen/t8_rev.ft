@@ -1,0 +1,2 @@
+F rev(s){t="" V i Rg(Z(s)){t=C(s[i],t)} t}
+F main(){O(rev("hello"))}

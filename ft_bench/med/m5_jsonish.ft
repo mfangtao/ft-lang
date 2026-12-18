@@ -1,0 +1,86 @@
+F parse_flat(src){
+  n=Z(src)
+  i=1
+  obj={}
+  ~i<n&&src[i]!="}"{
+    T src[i]==","{i=i+1}
+    T i<n&&src[i]!="" {
+      T src[i]=="\""{
+        i=i+1
+        k=""
+        ~src[i]!="\""{
+          k=k+src[i]
+          i=i+1
+        }
+        i=i+1
+        ~src[i]!=":"{i=i+1}
+        i=i+1
+        T src[i]=="\""{
+          i=i+1
+          v=""
+          ~src[i]!="\""{
+            v=v+src[i]
+            i=i+1
+          }
+          i=i+1
+          obj[k]=v
+        }:{
+          T src[i]=="t"{obj[k]=true i=i+4}:{
+            T src[i]=="f"{obj[k]=false i=i+5}:{
+              T src[i]=="n"{obj[k]=null i=i+4}:{
+                sign=1
+                T src[i]=="-"{sign=-1 i=i+1}
+                num=0
+                ~i<n&&Cn("0123456789",src[i]){
+                  num=num*10+Iv(src[i])
+                  i=i+1
+                }
+                obj[k]=sign*num
+              }
+            }
+          }
+        }
+      }:{i=i+1}
+    }
+  }
+  obj
+}
+F skeys(d){
+  w=K(d)
+  out=[]
+  ~Z(w)>0{
+    b=0
+    i=1
+    ~i<Z(w){
+      T w[i]<w[b]{b=i}
+      i=i+1
+    }
+    P(out,w[b])
+    nw=[]
+    j=0
+    ~j<Z(w){
+      T j!=b{P(nw,w[j])}
+      j=j+1
+    }
+    w=nw
+  }
+  out
+}
+F fmt(v){
+  t=Y(v)
+  r=""
+  T t=="u"{r="null"}:{
+    T t=="b"{
+      T v{r="true"}:{r="false"}
+    }:{r=Sv(v)}
+  }
+  r
+}
+F main(){
+  src="{\"a\":1,\"b\":\"x\",\"c\":true,\"d\":null,\"e\":-3}"
+  obj=parse_flat(src)
+  V k skeys(obj){
+    O(k+"="+fmt(obj[k]))
+  }
+  O("nkeys:"+Sv(Z(obj)))
+}

@@ -1,0 +1,480 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 22,
+      "total": 22
+    },
+    "python": {
+      "ok": 22,
+      "total": 22
+    },
+    "javascript": {
+      "ok": 22,
+      "total": 22
+    }
+  },
+  "rows": [
+    {
+      "id": "t1_add",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 37
+    },
+    {
+      "id": "t1_add",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 45
+    },
+    {
+      "id": "t1_add",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 52
+    },
+    {
+      "id": "t2_fib",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 54
+    },
+    {
+      "id": "t2_fib",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 70
+    },
+    {
+      "id": "t2_fib",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 69
+    },
+    {
+      "id": "t3_sum",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 61
+    },
+    {
+      "id": "t3_sum",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 89
+    },
+    {
+      "id": "t3_sum",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 88
+    },
+    {
+      "id": "t4_max",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 68
+    },
+    {
+      "id": "t4_max",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 109
+    },
+    {
+      "id": "t4_max",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 96
+    },
+    {
+      "id": "t5_count",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 72
+    },
+    {
+      "id": "t5_count",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 139
+    },
+    {
+      "id": "t5_count",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 129
+    },
+    {
+      "id": "t6_fact",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 49
+    },
+    {
+      "id": "t6_fact",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 65
+    },
+    {
+      "id": "t6_fact",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 64
+    },
+    {
+      "id": "t7_filter",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 90
+    },
+    {
+      "id": "t7_filter",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 136
+    },
+    {
+      "id": "t7_filter",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 123
+    },
+    {
+      "id": "t8_rev",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 69
+    },
+    {
+      "id": "t8_rev",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 99
+    },
+    {
+      "id": "t8_rev",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 97
+    },
+    {
+      "id": "t9_grade",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 94
+    },
+    {
+      "id": "t9_grade",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 138
+    },
+    {
+      "id": "t9_grade",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 121
+    },
+    {
+      "id": "t10_point",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 102
+    },
+    {
+      "id": "t10_point",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 171
+    },
+    {
+      "id": "t10_point",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 114
+    },
+    {
+      "id": "t11_vowels",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 90
+    },
+    {
+      "id": "t11_vowels",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 126
+    },
+    {
+      "id": "t11_vowels",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 115
+    },
+    {
+      "id": "t12_mult",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 52
+    },
+    {
+      "id": "t12_mult",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 71
+    },
+    {
+      "id": "t12_mult",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 77
+    },
+    {
+      "id": "t13_dictvals",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 73
+    },
+    {
+      "id": "t13_dictvals",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 102
+    },
+    {
+      "id": "t13_dictvals",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 98
+    },
+    {
+      "id": "t14_hanoi",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 41
+    },
+    {
+      "id": "t14_hanoi",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 57
+    },
+    {
+      "id": "t14_hanoi",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 56
+    },
+    {
+      "id": "t15_sort3",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 118
+    },
+    {
+      "id": "t15_sort3",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 140
+    },
+    {
+      "id": "t15_sort3",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 136
+    },
+    {
+      "id": "t16_primes",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 113
+    },
+    {
+      "id": "t16_primes",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 173
+    },
+    {
+      "id": "t16_primes",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 175
+    },
+    {
+      "id": "t17_avg",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 54
+    },
+    {
+      "id": "t17_avg",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 61
+    },
+    {
+      "id": "t17_avg",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 95
+    },
+    {
+      "id": "t18_minidx",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 96
+    },
+    {
+      "id": "t18_minidx",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 124
+    },
+    {
+      "id": "t18_minidx",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 115
+    },
+    {
+      "id": "t19_flatten",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 101
+    },
+    {
+      "id": "t19_flatten",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 156
+    },
+    {
+      "id": "t19_flatten",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 144
+    },
+    {
+      "id": "t20_capwords",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 154
+    },
+    {
+      "id": "t20_capwords",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 135
+    },
+    {
+      "id": "t20_capwords",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 147
+    },
+    {
+      "id": "t21_gcd",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 52
+    },
+    {
+      "id": "t21_gcd",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 68
+    },
+    {
+      "id": "t21_gcd",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 68
+    },
+    {
+      "id": "t22_palindrome",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 111
+    },
+    {
+      "id": "t22_palindrome",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 113
+    },
+    {
+      "id": "t22_palindrome",
+      "lang": "javascript",
+      "ok": true,
+      "error": "",
+      "chars": 150
+    }
+  ]
+}

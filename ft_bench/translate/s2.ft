@@ -1,0 +1,44 @@
+// ft-translate: heuristic Python → FT
+F sum_to(n){
+total=0
+V i Sl(Rg((n+1)),1){
+total+=i
+}
+return total
+}
+F gcd(a, b){
+~(b!=0){
+a,b=[b,(a%b)]
+}
+return a
+}
+F bucket(x){
+T (x<0){
+return "neg"
+}:{
+T (x==0){
+return "zero"
+}:{
+T (x<10){
+return "small"
+}:{
+return "big"
+}
+}
+}
+}
+F main(){
+O(sum_to(10))
+O(gcd(12,18))
+O(bucket((-3)))
+O(bucket(0))
+O(bucket(4))
+O(bucket(40))
+n=1
+acc=1
+~(n<5){
+acc=(acc*n)
+n=(n+1)
+}
+O(acc)
+}

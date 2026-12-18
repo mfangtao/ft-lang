@@ -1,0 +1,53 @@
+F dist(a,b){
+  n=Z(a)
+  m=Z(b)
+  dp=[]
+  i=0
+  ~i<=n{
+    row=[]
+    j=0
+    ~j<=m{
+      P(row,0)
+      j=j+1
+    }
+    P(dp,row)
+    i=i+1
+  }
+  i=0
+  ~i<=n{
+    dp[i][0]=i
+    i=i+1
+  }
+  j=0
+  ~j<=m{
+    dp[0][j]=j
+    j=j+1
+  }
+  i=1
+  ~i<=n{
+    j=1
+    ~j<=m{
+      cost=1
+      T a[i-1]==b[j-1]{cost=0}
+      x=dp[i-1][j]+1
+      y=dp[i][j-1]+1
+      z=dp[i-1][j-1]+cost
+      best=x
+      T y<best{best=y}
+      T z<best{best=z}
+      dp[i][j]=best
+      j=j+1
+    }
+    i=i+1
+  }
+  dp[n][m]
+}
+F main(){
+  d1=dist("kitten","sitting")
+  d2=dist("flaw","lawn")
+  d3=dist("","abc")
+  O("d1:"+Sv(d1))
+  O("d2:"+Sv(d2))
+  O("d3:"+Sv(d3))
+  O("total:"+Sv(d1+d2+d3))
+}

@@ -1,0 +1,4 @@
+F main(){
+  O("hello")
+  O("golden")
+}

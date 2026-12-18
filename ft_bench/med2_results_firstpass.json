@@ -1,0 +1,78 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 3,
+      "total": 4
+    },
+    "python": {
+      "ok": 3,
+      "total": 4
+    }
+  },
+  "rows": [
+    {
+      "id": "m9_caesar",
+      "lang": "ft",
+      "ok": false,
+      "error": "checks failed, out='encode:nullnullnullnullnullnullnullnullnullnullnullnullnullnull\\ndecode:nullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnullnull\\nroundtrip:bad\\nfound:-1\\n'",
+      "chars": 529,
+      "lines": 33
+    },
+    {
+      "id": "m9_caesar",
+      "lang": "python",
+      "ok": false,
+      "error": "checks failed, out='encode:dwwdfn dw gdzq\\ndecode:attack at dawn\\nroundtrip:ok\\nfound:23\\n'",
+      "chars": 624,
+      "lines": 30
+    },
+    {
+      "id": "m10_rot",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 464,
+      "lines": 36
+    },
+    {
+      "id": "m10_rot",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 509,
+      "lines": 27
+    },
+    {
+      "id": "m11_merge",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 614,
+      "lines": 43
+    },
+    {
+      "id": "m11_merge",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 798,
+      "lines": 40
+    },
+    {
+      "id": "m12_topk",
+      "lang": "ft",
+      "ok": true,
+      "error": "",
+      "chars": 587,
+      "lines": 39
+    },
+    {
+      "id": "m12_topk",
+      "lang": "python",
+      "ok": true,
+      "error": "",
+      "chars": 740,
+      "lines": 35
+    }
+  ]
+}

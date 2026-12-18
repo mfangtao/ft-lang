@@ -1,0 +1,2 @@
+F vowels(s){t=0 V c Sp(s,""){T Cn("aeiou",c){t=t+1}} t}
+F main(){O(vowels("hello world"))}

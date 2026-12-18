@@ -1,0 +1,10 @@
+F main(){
+  r=Ok(7)
+  O(Y(r))
+  O(r.v)
+  e=Err("x")
+  O(Y(e))
+  O(e.e)
+  O(Ok(1))
+  O(Guard(Unwrap(Err("boom")),"caught"))
+}

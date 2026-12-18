@@ -1,0 +1,43 @@
+F kind(row){f=Sp(row," ") Iv(f[0])}
+F key(row){f=Sp(row," ") f[1]}
+F qty(row){f=Sp(row," ") Iv(f[2])}
+F price_of(row,pid,pnm){
+  T kind(row)==0{G(pid,Iv(key(row)),0.0)}:{G(pnm,key(row),0.0)}
+}
+F main(){
+  pid={}
+  pid[10]=2.5
+  pid[20]=0.75
+  pid[30]=1.25
+  pnm={}
+  pnm["pen"]=2.5
+  pnm["pad"]=0.75
+  pnm["clip"]=1.25
+  cart=["0 10 2","1 pad 4","0 20 3","1 pen 1","0 30 1"]
+  path="_m25_cart.txt"
+  Write(path,J(cart,Ch(10)))
+  got=Lines(Read(path))
+  grand=0.0
+  i=0
+  ~i<Z(got){
+    r=got[i]
+    total=price_of(r,pid,pnm)*qty(r)
+    O("line"+Sv(i)+":"+Sv(total))
+    grand=grand+total
+    i=i+1
+  }
+  disc=grand/4.0
+  pay=grand-disc
+  O("grand:"+Sv(grand))
+  O("disc:"+Sv(disc))
+  O("pay:"+Sv(pay))
+  O("st1:"+Sv(G(pid,"10",(0-1))))
+  O("st2:"+Sv(G(pid,10,(0-1))))
+  T H(pnm,"pen"){O("st3:yes")}:{O("st3:no")}
+  T H(pnm,10){O("st4:yes")}:{O("st4:no")}
+  snap={}
+  snap["pay"]=pay
+  Write("_m25_pay.json",JsonS(snap))
+  back=JsonP(Read("_m25_pay.json"))
+  T back["pay"]==pay{O("rt:ok")}:{O("rt:bad")}
+}

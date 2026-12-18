@@ -1,0 +1,2 @@
+F minidx(xs){m=xs[0] k=0 V i Rg(Z(xs)){T xs[i]<m{m=xs[i] k=i}} k}
+F main(){O(minidx([5,3,8,1]))}

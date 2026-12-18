@@ -1,0 +1,3 @@
+F cap(w){n=Od(w[0]) C(n>=97&&n<=122?Ch(n-32):w[0],Sl(w,1))}
+F caps(s){out=[] V w Sp(s," "){P(out,cap(w))} J(out," ")}
+F main(){O(caps("hello world foo"))}

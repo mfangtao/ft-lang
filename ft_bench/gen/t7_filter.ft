@@ -1,0 +1,2 @@
+F process(xs){out=[] V x xs{T x>0{P(out,x*x)}} out}
+F main(){O(process([-2,-1,0,1,2,3]))}

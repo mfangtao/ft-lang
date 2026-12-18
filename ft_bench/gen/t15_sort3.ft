@@ -1,0 +1,2 @@
+F sort3(a,b,c){x=a y=b z=c T x>y{t=x x=y y=t} T y>z{t=y y=z z=t} T x>y{t=x x=y y=t} [x,y,z]}
+F main(){O(sort3(3,1,2))}

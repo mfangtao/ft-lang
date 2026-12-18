@@ -1,0 +1,43 @@
+F nm(row){f=Sp(row," ") f[0]}
+F vl(row){f=Sp(row," ") Fv(f[1])}
+F main(){
+  rows=["a 1.0","a 3.0","b 2.0","b 4.0","c 6.0"]
+  path="_m24_s.txt"
+  Write(path,J(rows,Ch(10)))
+  got=Lines(Read(path))
+  cnt={}
+  sums={}
+  V r got{
+    k=nm(r)
+    S(cnt,k,G(cnt,k,0)+1)
+    S(sums,k,G(sums,k,0.0)+vl(r))
+  }
+  total_sum=0.0
+  total_n=0
+  V k Srt(K(cnt)){
+    O("avg_"+k+":"+Sv(sums[k]/cnt[k]))
+    total_sum=total_sum+sums[k]
+    total_n=total_n+cnt[k]
+  }
+  mean=total_sum/total_n
+  O("mean:"+Sv(mean))
+  O("ym:"+Y(mean))
+  O("yn:"+Y(total_n))
+  O("round:"+Sv(Round(mean)))
+  O("floor:"+Sv(Floor(mean)))
+  O("ceil:"+Sv(Ceil(mean)))
+  ids={}
+  ids[1]="one"
+  ids["1"]="str1"
+  O("idn:"+G(ids,1,"?"))
+  O("ids:"+G(ids,"1","?"))
+  O("idz:"+Sv(Z(ids)))
+  snap={}
+  snap["mean"]=mean
+  snap["n"]=total_n
+  Write("_m24_s.json",JsonS(snap))
+  back=JsonP(Read("_m24_s.json"))
+  O("rt:"+JsonS(back))
+  ok=back["mean"]==mean&&back["n"]==total_n
+  T ok{O("ok:yes")}:{O("ok:no")}
+}

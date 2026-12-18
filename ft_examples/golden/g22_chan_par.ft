@@ -1,0 +1,10 @@
+F produce(ch){ Put(ch,10) Put(ch,20) return 0 }
+F sq(x){ return x*x }
+F main(){
+  ch=Chan()
+  t=Go(produce,ch)
+  O(Take(ch))
+  O(Take(ch))
+  Wait(t)
+  O(Par([1,2,3,4],sq))
+}

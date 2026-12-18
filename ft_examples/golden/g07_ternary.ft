@@ -1,0 +1,5 @@
+F main(){
+  x=2
+  O(x>3?"big":"small")
+  O(x==2?"yes":"no")
+}

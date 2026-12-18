@@ -1,0 +1,74 @@
+{
+  "rows": [
+    {
+      "id": "m24_sensorstats",
+      "lang": "ft",
+      "chars": 965,
+      "lines": 44,
+      "ok": true,
+      "o200k": 403,
+      "total_cost": 403
+    },
+    {
+      "id": "m24_sensorstats",
+      "lang": "python",
+      "chars": 2239,
+      "lines": 82,
+      "ok": true,
+      "o200k": 723,
+      "total_cost": 723
+    },
+    {
+      "id": "m25_cartmix",
+      "lang": "ft",
+      "chars": 1005,
+      "lines": 44,
+      "ok": true,
+      "o200k": 450,
+      "total_cost": 450
+    },
+    {
+      "id": "m25_cartmix",
+      "lang": "python",
+      "chars": 2045,
+      "lines": 79,
+      "ok": true,
+      "o200k": 696,
+      "total_cost": 696
+    },
+    {
+      "id": "m26_pricelog",
+      "lang": "ft",
+      "chars": 1088,
+      "lines": 50,
+      "ok": true,
+      "o200k": 468,
+      "total_cost": 468
+    },
+    {
+      "id": "m26_pricelog",
+      "lang": "python",
+      "chars": 2575,
+      "lines": 100,
+      "ok": true,
+      "o200k": 819,
+      "total_cost": 819
+    }
+  ],
+  "tot": {
+    "ft": {
+      "o200k": 1321,
+      "chars": 3058,
+      "lines": 138,
+      "total_cost": 1321,
+      "n": 3
+    },
+    "python": {
+      "o200k": 2238,
+      "chars": 6859,
+      "lines": 261,
+      "total_cost": 2238,
+      "n": 3
+    }
+  }
+}

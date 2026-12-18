@@ -1,0 +1,15 @@
+F addM(a,b){
+  r=[]
+  V i Rg(Z(a)){
+    row=[]
+    V j Rg(Z(a[i])){P(row,a[i][j]+b[i][j])}
+    P(r,row)
+  }
+  r
+}
+F main(){
+  O(addM([[1,2],[3,4]],[[5,6],[7,8]]))
+  O(addM([[0,0]],[[1,2]]))
+}
+// expect: [[6,8],[10,12]]
+// expect: [[1,2]]

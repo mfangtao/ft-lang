@@ -1,0 +1,9 @@
+F main(){
+  sq=(x)=>x*x
+  O(sq(4))
+  xs=[1,2,3]
+  ys=Mp(xs,(x)=>x*2)
+  O(J(ys,","))
+  ev=Flt(xs,(x)=>x%2==1)
+  O(J(ev,","))
+}

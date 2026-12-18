@@ -1,0 +1,7 @@
+F sign(n){T n>0{"pos"}:{"nonpos"}}
+F main(){
+  O(sign(5))
+  neg=0-2
+  O(sign(neg))
+  O(sign(0))
+}

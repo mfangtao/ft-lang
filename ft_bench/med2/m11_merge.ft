@@ -1,0 +1,43 @@
+// m11: merge overlapping intervals
+F isort(iv){
+  i=1
+  ~i<Z(iv){
+    cur=iv[i]
+    j=i-1
+    ~j>=0{
+      T iv[j][0]>cur[0]{
+        iv[j+1]=iv[j]
+        j=j-1
+      }:{
+        break
+      }
+    }
+    iv[j+1]=cur
+    i=i+1
+  }
+  iv
+}
+F merge(iv){
+  iv=isort(iv)
+  out=[]
+  V x iv{
+    T Z(out)==0{
+      P(out,[x[0],x[1]])
+    }:{
+      T x[0]<=out[Z(out)-1][1]{
+        T x[1]>out[Z(out)-1][1]{out[Z(out)-1][1]=x[1]}
+      }:{
+        P(out,[x[0],x[1]])
+      }
+    }
+  }
+  out
+}
+F main(){
+  iv=[[1,3],[2,6],[8,10],[15,18],[18,20]]
+  m=merge(iv)
+  V x m{
+    O(Sv(x[0])+"-"+Sv(x[1]))
+  }
+  O("n:"+Sv(Z(m)))
+}

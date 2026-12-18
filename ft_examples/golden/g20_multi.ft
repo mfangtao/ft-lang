@@ -1,0 +1,11 @@
+R Pt{x,y}
+F pair(){[10,20]}
+F mk(){Pt{x:1,y:2}}
+F main(){
+  a,b=pair()
+  O(a+b)
+  p=mk()
+  O(p.x)
+  O(p.y)
+  O(p.x+p.y)
+}

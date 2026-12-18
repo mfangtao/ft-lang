@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FT 迁移指南 — Python→FT / JS→FT 速查</title>
+<style>
+  :root { --bg:#0f1115; --fg:#e8e8ea; --dim:#9aa0aa; --acc:#6ea8fe; --code:#161a22; --border:#2a2f3a; --ok:#3dd68c; --warn:#f0b429; --bad:#f87171; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.7 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; padding: 40px 20px 80px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.25; margin-bottom: 8px; }
+  .sub { color: var(--dim); margin-bottom: 20px; }
+  nav { display:flex; flex-wrap:wrap; gap:10px; margin: 18px 0 28px; }
+  nav a { background: var(--code); border:1px solid var(--border); border-radius:999px; padding:6px 14px; color:var(--acc); text-decoration:none; font-size:.92rem; }
+  nav a:hover { border-color: var(--acc); }
+  h2 { font-size: 1.35rem; margin: 40px 0 12px; border-top: 1px solid var(--border); padding-top: 28px; }
+  h3 { font-size: 1.08rem; margin: 22px 0 8px; color: var(--acc); }
+  p { margin: 10px 0; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  pre { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: .9rem; line-height: 1.6; margin: 12px 0; }
+  code { color: var(--acc); }
+  p code, li code, td code { background: var(--code); padding: 2px 6px; border-radius: 5px; font-size: .9em; }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  ul, ol { padding-left: 1.3em; margin: 10px 0; }
+  li { margin: 6px 0; }
+  .note { background:rgba(240,180,41,.1); border:1px solid rgba(240,180,41,.35); border-radius:10px; padding:12px 16px; margin:14px 0; }
+  .bad { background:rgba(248,113,113,.08); border:1px solid rgba(248,113,113,.35); border-radius:10px; padding:12px 16px; margin:14px 0; }
+  .ok { color: var(--ok); }
+  .no { color: var(--bad); }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:.9rem; }
+  th, td { border:1px solid var(--border); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--code); color:var(--dim); font-weight:600; }
+  td code { white-space: nowrap; }
+  .small { color: var(--dim); font-size: .86rem; }
+  footer { margin-top: 56px; color: var(--dim); font-size: .88rem; border-top: 1px solid var(--border); padding-top: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>FT 迁移速查 / Migration cheat sheet</h1>
+<p class="sub">Python → FT · JavaScript → FT · 常见陷阱（摘自 PITFALLS 全 75 条中的高频项）</p>
+
+<nav>
+  <a href="index.html">首页 Home</a>
+  <a href="docs.html">教程 Tutorial</a>
+  <a href="api.html">API 表</a>
+  <a href="migrate.html">Py→FT 迁移</a>
+  <a href="../ft_docs/AGENT_CARD.md">Agent 卡</a>
+  <a href="../ft_docs/PITFALLS.md">PITFALLS 全表</a>
+  <a href="../ft/translate.py">ft translate</a>
+</nav>
+
+<div class="note">
+  <b>总原则</b>：FT 是「最后表达式返回」的极简语言——没有 <code>let/var/def/class</code>、没有分号、没有 <code>elif</code>、
+  没有 <code>None/True/False</code>（用小写 <code>null/true/false</code>）。关键字只有
+  <code>F R V T I ~</code>。入口是 <code>F main()</code>。
+  另有半自动工具 <code>python -m ft translate file.py</code>（启发式，不支持的结构变成 <code>// py-drop:</code> 注释）。
+</div>
+
+<!-- ================= Python ================= -->
+<h2 id="py">1. Python → FT</h2>
+
+<h3>1.1 语法对照 / Syntax mapping</h3>
+<table>
+  <tr><th>Python</th><th>FT</th><th>注意</th></tr>
+  <tr><td><code>def f(a, b):</code></td><td><code>F f(a,b){…}</code> 或 <code>F f(a,b)=expr</code></td><td>块函数<strong>最后表达式</strong>即返回值</td></tr>
+  <tr><td><code>return x</code></td><td><code>return x</code></td><td>值必须与 <code>return</code> 同一行</td></tr>
+  <tr><td><code>if c: … else: …</code></td><td><code>T c{…}:{…}</code></td><td>else 写成 <code>:{…}</code> 或 <code>:expr</code>；无 <code>elif</code>，嵌套 <code>T</code></td></tr>
+  <tr><td><code>x if c else y</code></td><td><code>c?x:y</code></td><td>三元是表达式；别写成 <code>T c?x:y</code></td></tr>
+  <tr><td><code>while c: …</code></td><td><code>~c{…}</code></td><td><code>break</code>/<code>continue</code> 只在 <code>~</code>/<code>V</code> 内</td></tr>
+  <tr><td><code>for x in xs: …</code></td><td><code>V x xs{…}</code></td><td>索引循环：<code>i=0 ~i&lt;n{… i=i+1}</code> 或 <code>V i Rg(n){…}</code></td></tr>
+  <tr><td><code>for i in range(a,b):</code></td><td><code>V i Rg(a,b){…}</code> / <code>for i in a..b{…}</code></td><td><code>Rg</code> 端开区间，与 <code>range</code> 一致</td></tr>
+  <tr><td><code>lambda x: x*2</code></td><td><code>(x)=>x*2</code></td><td>体是<strong>单表达式</strong>，不能写 <code>return</code>；多语句用 <code>F</code></td></tr>
+  <tr><td><code>x = 1</code></td><td><code>x=1</code></td><td>无 <code>let/var</code>；赋值是语句，不能嵌在表达式里</td></tr>
+  <tr><td><code>a, b = f()</code></td><td><code>a,b=f()</code></td><td>返回列表/记录再解构</td></tr>
+  <tr><td><code>[1,2,3]</code> <code>{"a":1}</code></td><td><code>[1,2,3]</code> <code>{"a":1}</code></td><td>map 字面量键是<strong>表达式</strong>：<code>{a:1}</code> 查变量 a；<strong>无尾逗号</strong></td></tr>
+  <tr><td><code>class Pt: …</code></td><td><code>R Pt(x,y)</code> · <code>Pt{1,2}</code></td><td>记录即结构体；<code>p.x</code> 读字段</td></tr>
+  <tr><td><code>import m</code></td><td><code>I "m.ft"</code></td><td>文本展开式导入</td></tr>
+  <tr><td><code># comment</code></td><td><code># comment</code> / <code>// comment</code></td><td>仅行注释，无 <code>"""…"""</code></td></tr>
+  <tr><td><code>print(x)</code></td><td><code>O(x)</code></td><td>别名 <code>print</code> 亦可</td></tr>
+</table>
+
+<h3>1.2 内置对照 / Builtin mapping</h3>
+<table>
+  <tr><th>Python</th><th>FT</th><th>陷阱</th></tr>
+  <tr><td><code>len(s)</code></td><td><code>Z(s)</code></td><td>数 Unicode 字符，不是 UTF-8 字节</td></tr>
+  <tr><td><code>d.get(k, default)</code></td><td><code>G(d,k,def)</code></td><td>裸 <code>d[k]</code> 缺键<strong>抛错</strong>，没有 KeyError→None</td></tr>
+  <tr><td><code>k in d</code></td><td><code>H(d,k)</code></td><td><code>T d{…}</code> 测的是<strong>非空</strong>，不是键存在</td></tr>
+  <tr><td><code>d.pop(k)</code> / <code>del d[k]</code></td><td><code>D(d,k)</code></td><td>删缺失键不报错</td></tr>
+  <tr><td><code>list(map(f,xs))</code></td><td><code>Mp(xs,f)</code></td><td><code>Flt</code> 同理</td></tr>
+  <tr><td><code>sorted(xs, key=f)</code></td><td><code>SrtK(xs,f)</code></td><td><code>Srt/SrtK</code> 需同类列表（纯数或纯串）</td></tr>
+  <tr><td><code>"-".join(xs)</code></td><td><code>J(xs,"-")</code></td><td>sep 缺省 <code>""</code></td></tr>
+  <tr><td><code>s.split(" ")</code></td><td><code>Sp(s," ")</code></td><td>sep 缺省空格</td></tr>
+  <tr><td><code>s.replace(a,b)</code></td><td><code>Rep(s,a,b)</code></td><td>全量替换</td></tr>
+  <tr><td><code>f"{a} {b}"</code> / <code>.format</code></td><td><code>Fmt("{} {}",a,b)</code></td><td><code>{n}</code> 是 <strong>1-based</strong>；<code>{{</code>/<code>}}</code> 转义</td></tr>
+  <tr><td><code>s[i:j]</code></td><td><code>Sl(s,i,j)</code></td><td>端开区间一致：<code>Sl("hello",1,3)=="el"</code></td></tr>
+  <tr><td><code>range(a,b)</code></td><td><code>Rg(a,b)</code></td><td>无 step 参数</td></tr>
+  <tr><td><code>sum/min/max</code></td><td><code>Sm/Mn/Mx</code></td><td><code>Mn/Mx</code>：变参<strong>或</strong>单列表；<code>Mn([])</code> 报错</td></tr>
+  <tr><td><code>int(s)</code></td><td><code>Iv(s)</code></td><td>宽容解析（<code>"0x1f"</code>→31、<code>"3.9"</code>→3）；垃圾输入抛错</td></tr>
+  <tr><td><code>str(x)</code> / <code>float(x)</code> / <code>bool(x)</code></td><td><code>Sv/Fv/Bv</code></td><td><code>Y(Fv(3))=="f"</code> — float 装箱后即使整值也是 <code>f</code></td></tr>
+  <tr><td><code>try/except</code></td><td><code>Guard(expr, fallback)</code></td><td><strong>特殊形式</strong>：expr 必须内联；fallback 立即求值且在 catch 外；<code>Exit</code> 不捕获</td></tr>
+  <tr><td><code>sys.argv</code></td><td><code>Argv()</code></td><td>环境变量：<code>Env(k)</code></td></tr>
+  <tr><td><code>open().read()</code></td><td><code>Read(p)</code> / <code>Write(p,s)</code> / <code>App(p,s)</code></td><td>换行原样保留（CRLF 不折叠）</td></tr>
+</table>
+
+<h3>1.3 Python 程序员的高频陷阱 / Top traps</h3>
+<div class="bad">
+<b>① 整数 <code>/</code> 是地板除，不是真除</b>（PITFALLS #3/#50）<br>
+<code>1/2</code>→<code>0</code>，<code>(0-7)/2</code>→<code>-4</code>（向 −∞ 取整，非 C 截断）。真除用 <code>x/2.0</code> 或 <code>Fv(x)/Fv(y)</code>。
+<code>%</code> 跟随地板除符号（<code>(0-1)%26</code>→<code>25</code>）。
+</div>
+<div class="bad">
+<b>② <code>==</code> 类型严格</b>（#4/#5）<br>
+<code>1==true</code> → <code>false</code>；<code>"1"==1</code> → <code>false</code>。没有数字/布尔/字符串互等。先 <code>Iv</code>/<code>Sv</code>/<code>Bv</code> 转换再比。
+</div>
+<div class="bad">
+<b>③ 无 <code>None</code> / <code>True</code> / <code>False</code> / <code>elif</code> / <code>def</code> / <code>class</code> / 分号</b>（#11/#16/#33）<br>
+小写 <code>null/true/false</code>。语句用空白/换行分隔——<code>O(1);O(2)</code> 是错误。
+</div>
+<div class="bad">
+<b>④ 缺键/越界不是返回 None，而是抛错</b>（#59/#74）<br>
+<code>xs[99]</code>、<code>d["nope"]</code> 都抛。默认读 <code>G(d,k,def)</code>，存在性 <code>H(d,k)</code>，或 <code>Guard(xs[99],null)</code>。
+</div>
+<div class="bad">
+<b>⑤ map 字面量键是表达式 + 类型严格</b>（#10/#54/#73）<br>
+<code>{"a":1}</code> 才是字面键；<code>{a:1}</code> 查变量。键 <code>1</code> ≠ <code>"1"</code> ≠ <code>1.0</code>。别混用数字/布尔键（VM 字面插入会坍缩，#65）。
+</div>
+<div class="bad">
+<b>⑥ <code>Guard</code> 不是 <code>try</code></b>（#20/#52/#53）<br>
+<code>e=f(x) Guard(e,0)</code> <span class="no">不捕获</span> f 的错误（它已经跑完了）；必须写 <code>Guard(f(x),0)</code>。
+fallback 立即求值：<code>Guard(1/0, 1/0)</code> 会在 fallback 上抛错。
+</div>
+<div class="bad">
+<b>⑦ 函数尾 <code>T</code> 才是返回值</b>（#2/#43/#44）<br>
+<code>F f(){T c{a}:{b}}</code> 返回分支值；<code>F f(){T c{a}:{b} 0}</code> 返回 <code>0</code>（中间 T 丢弃）。
+无 else 且条件假 → <code>null</code>（不是 0）。嵌套 T-tail 从最内层取值（#45）。
+</div>
+<div class="bad">
+<b>⑧ lambda 体是单表达式</b>（#7/#42）<br>
+无 <code>return</code>、无语句块、无嵌套箭头链 <code>(n)=>()=>e</code>（解析陷阱）。要多语句就用 <code>F</code>。
+</div>
+<ul>
+  <li><b>真值</b>（#34/#48）：<code>0 "" [] {} null</code> 为假，但 <code>"0"</code> 为真（非空串）。</li>
+  <li><b>科学计数法是 float</b>（#62/#71）：<code>1e-3</code>、<code>2.5E2</code> 的 <code>Y</code> 都是 <code>f</code>。</li>
+  <li><b><code>Round</code> 半远离零</b>（#72）：<code>Round(2.5)==3</code>，不是 Python 的 <code>2</code>。</li>
+  <li><b>递归上限 256</b>（#63）。</li>
+  <li><b>dict 遍历</b>（#13）：<code>V x d</code> 绑定 <code>[k,v]</code> 对；推荐 <code>V k K(d){… d[k] …}</code>。</li>
+  <li><b>多语句一行合法</b>（#31）：<code>dx=a.x-b.x dy=a.y-b.y</code>，但小心格式化把 <code>f(x)(y)</code> 拼成链式调用（#14/#46/#47）。</li>
+</ul>
+
+<!-- ================= JS ================= -->
+<h2 id="js">2. JavaScript → FT</h2>
+
+<h3>2.1 语法对照 / Syntax mapping</h3>
+<table>
+  <tr><th>JavaScript</th><th>FT</th><th>注意</th></tr>
+  <tr><td><code>function f(a,b){}</code> / <code>const f=(a,b)=>{}</code></td><td><code>F f(a,b){…}</code> / <code>F f(a,b)=expr</code></td><td>FT 无箭头多语句体</td></tr>
+  <tr><td><code>const x = 1; let y;</code></td><td><code>x=1</code></td><td>无 <code>let/const/var</code>；无分号</td></tr>
+  <tr><td><code>if (c) {} else {}</code></td><td><code>T c{…}:{…}</code></td><td>else 必须带 <code>:</code>；无 <code>else if</code>，嵌套 <code>T</code></td></tr>
+  <tr><td><code>c ? a : b</code></td><td><code>c?a:b</code></td><td>右结合；勿与 <code>T</code> 混写</td></tr>
+  <tr><td><code>while (c) {}</code></td><td><code>~c{…}</code></td><td></td></tr>
+  <tr><td><code>for (const x of xs) {}</code></td><td><code>V x xs{…}</code></td><td></td></tr>
+  <tr><td><code>for (let i=0;i&lt;n;i++) {}</code></td><td><code>V i Rg(n){…}</code></td><td>无三段式 for；无 <code>i++</code>，写 <code>i=i+1</code></td></tr>
+  <tr><td><code>(x) =&gt; x*2</code></td><td><code>(x)=>x*2</code></td><td>体是单表达式；无闭包捕获调用方局部变量</td></tr>
+  <tr><td><code>{a: 1}</code> 对象</td><td><code>{"a":1}</code></td><td>FT 的 <code>{a:1}</code> 是<strong>变量查找</strong>，键必须加引号（字面量）</td></tr>
+  <tr><td><code>class Pt { constructor(x,y)…</code></td><td><code>R Pt(x,y)</code> · <code>Pt{1,2}</code></td><td>无方法/继承</td></tr>
+  <tr><td><code>import {f} from "./m.js"</code></td><td><code>I "m.ft"</code></td><td>文本展开</td></tr>
+  <tr><td><code>console.log(x)</code></td><td><code>O(x)</code></td><td></td></tr>
+  <tr><td><code>true / false / null / undefined</code></td><td><code>true / false / null</code></td><td>无 <code>undefined</code>；未定义名是运行时错误</td></tr>
+</table>
+
+<h3>2.2 JS 程序员的高频陷阱 / Top traps</h3>
+<div class="bad">
+<b>① 没有真值相等的 <code>==</code> 习惯可用——FT <code>==</code> 类型严格</b>（#4/#5）<br>
+JS 的 <code>1 == "1"</code> 侥幸成立、<code>1 == true</code> 成立；FT 两者都是 <code>false</code>。JS 的 <code>===</code> 直觉更接近，但 FT 连 <code>1 === true</code> 也不成立（类型不同就是不同）。
+</div>
+<div class="bad">
+<b>② 除法/取模是 Python 语义，不是 JS 语义</b>（#3/#21/#51）<br>
+<code>1/2</code>→<code>0</code>（不是 0.5）；<code>(0-7)/2</code>→<code>-4</code>；<code>(0-1)%26</code>→<code>25</code>。要真除写 <code>1/2.0</code>。
+</div>
+<div class="bad">
+<b>③ 缺键/越界抛错，不是 <code>undefined</code></b>（#59）<br>
+JS <code>obj.missing</code> → <code>undefined</code>；FT <code>d["nope"]</code> → 抛 <code>key not found</code>。
+<code>G(d,k,def)</code> 才是 <code>obj[k] ?? def</code> 的等价物。
+</div>
+<div class="bad">
+<b>④ map 字面量键是表达式</b>（#10）<br>
+<code>{key: 1}</code> 在 JS 里键是字符串 <code>"key"</code>；FT 里 <code>{key:1}</code> 会查变量 <code>key</code>。字面键写 <code>{"key":1}</code>。
+</div>
+<div class="bad">
+<b>⑤ 没有 <code>async/await</code> / Promise 链</b><br>
+并发用 <code>Go</code>/<code>Wait</code>/<code>Chan</code>（VM 真线程）；JS 后端是顺序执行。lambda 体不能写多语句，任务体用 <code>F</code> 命名函数。
+</div>
+<div class="bad">
+<b>⑥ 没有 <code>try/catch</code>，只有 <code>Guard</code></b>（#52/#53）<br>
+同 Python 陷阱 ⑥：表达式必须内联 <code>Guard(f(x),0)</code>，fallback 立即求值。
+</div>
+<ul>
+  <li><b>无 <code>;</code> 分隔</b>（#11）：换行/空格分隔语句；<code>f(x)(y)</code> 无空格才是链式调用（#46）。</li>
+  <li><b>无 <code>++</code> / <code>+=</code> 之外的自增</b>：<code>i=i+1</code>；复合赋值 <code>x+=e</code> 支持。</li>
+  <li><b>字符串索引给 1 字符串</b>（#39）：<code>s[i]</code> 是 <code>"a"</code>（同 JS <code>s[i]</code>），码点用 <code>Od/Ch</code>。</li>
+  <li><b>模板字符串</b>：<code>`hi ${x}`</code> → <code>Fmt("hi {}",x)</code>。</li>
+  <li><b>JSON</b>：<code>JSON.parse/stringify</code> → <code>JsonP/JsonS</code>（注意 <code>JsonP("2.0")</code> 文本形态丢 <code>.0</code>，#75）。</li>
+  <li><b>进程/环境</b>：<code>process.argv</code> → <code>Argv()</code>；<code>process.env</code> → <code>Env(k)</code>。</li>
+  <li><b>解构</b>：<code>const [a,b]=f()</code> → <code>a,b=f()</code>；对象解构无对应，用 <code>p.x</code> / <code>G(d,"x",null)</code>。</li>
+  <li><b>数组方法</b>：<code>map/filter/reduce</code> → <code>Mp/Flt</code> + 手写累加（无 <code>reduce</code>）；<code>includes</code> → <code>Cn</code>；<code>find</code> → <code>Fd</code>（返回下标）。</li>
+</ul>
+
+<!-- ================= shared ================= -->
+<h2 id="shared">3. 两边都要记住 / Applies to everyone</h2>
+<table>
+  <tr><th>主题</th><th>规则</th></tr>
+  <tr><td>入口</td><td>程序入口是 <code>F main()</code>；顶层只允许 <code>F</code>/<code>R</code>/<code>I</code> 定义（加脚本体，见 #69）</td></tr>
+  <tr><td>返回值</td><td>块函数最后表达式即返回；<code>return e</code> 值必须同行（#8/#41）；多值返回列表/记录再解构（#30）</td></tr>
+  <tr><td>类型</td><td>注解 <code>a:n,b:s</code> 是提示，运行时不强制（#37）；<code>Y(v)</code> 取类型码（<code>n f s b l m u t c</code>）</td></tr>
+  <tr><td>数值</td><td>VM int 无界、C int64、JS double（2^53 精确）；可移植代码别超 2^63-1（#64）</td></tr>
+  <tr><td>浮点</td><td><code>O(2.0)</code> 打印 <code>2</code>（#24）；断言用 <code>Y</code>+数值，别断言打印形态</td></tr>
+  <tr><td>集合</td><td><code>C</code> 恰好 2 参且需可迭代（#6）；无尾逗号（#32）；<code>O(["a","b"])</code> 打印不带引号（#12）</td></tr>
+  <tr><td>错误</td><td><code>Guard</code> 是唯一捕获机制；<code>Ok/Err/Unwrap/IsErr</code> 是 Result 记录约定（见 <a href="api.html#err">API §4</a>）</td></tr>
+  <tr><td>格式化</td><td><code>ft gen</code> 同时查格式（#57）：跑不过就 <code>ft fmt -w</code> / <code>ft gen --fix</code></td></tr>
+</table>
+
+<h3>迁移自查清单 / Self-check</h3>
+<ol>
+  <li>所有 <code>elif</code> 已换成嵌套 <code>T</code>；所有 <code>else</code> 带 <code>:</code>。</li>
+  <li>所有缺键/越界读用 <code>G</code>/<code>H</code>/<code>Guard</code> 包好。</li>
+  <li>整数除法改地板除或显式 <code>/2.0</code>；取模符号按 Python 想。</li>
+  <li>map 字面量键已加引号；数字/布尔键已统一类型。</li>
+  <li><code>Guard</code> 的 expr 内联、fallback 安全。</li>
+  <li>每个 <code>.ft</code> 有 <code>F main()</code>；<code>python -m ft gen file.ft</code> 全绿。</li>
+</ol>
+
+<p class="small">陷阱全表（75 条，含编号可回溯）：<a href="../ft_docs/PITFALLS.md">ft_docs/PITFALLS.md</a> ·
+生成提示词：<a href="../ft_docs/PROMPT.md">PROMPT.md</a> ·
+API 全表：<a href="api.html">api.html</a>。</p>
+
+<footer>
+  FT Migration guide · Python / JavaScript → FT · 与 PITFALLS 同步（1.4.0-dev）
+</footer>
+
+</div>
+</body>
+</html>

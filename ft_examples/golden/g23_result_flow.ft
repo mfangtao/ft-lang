@@ -1,0 +1,7 @@
+F div(a,b){T b==0{Err("div0")}:{Ok(a/b)}}
+F main(){
+  r=div(10,2)
+  T IsErr(r){O(r.e)}:{O(Unwrap(r))}
+  r2=div(1,0)
+  T IsErr(r2){O(r2.e)}:{O(Unwrap(r2))}
+}

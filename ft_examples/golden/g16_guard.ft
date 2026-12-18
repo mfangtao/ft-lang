@@ -1,0 +1,6 @@
+F main(){
+  O(Guard(1/0,99))
+  O(Guard(Iv("42"),0))
+  O(Guard(Iv("zz"),0-1))
+  O(Iv("0x1f"))
+}

@@ -1,0 +1,10 @@
+F main(){
+  acc=0
+  V x [1,2,3,4]{
+    acc=acc+x
+  }
+  O(acc)
+  s=""
+  V i Rg(3){s=s+Sv(i)}
+  O(s)
+}

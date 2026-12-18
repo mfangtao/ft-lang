@@ -1,0 +1,18 @@
+R Pt{x,y}
+R User{name,age:n}
+F dist2(a,b){dx=a.x-b.x dy=a.y-b.y dx*dx+dy*dy}
+F main(){
+  p=Pt{x:3,y:4}
+  q=Pt{x:0,y:0}
+  O(p)
+  O(p.x)
+  O(dist2(p,q))
+  u=User{name:"ada",age:36}
+  O(u.name)
+  O(u.age+1)
+}
+// expect: Pt{x:3,y:4}
+// expect: 3
+// expect: 25
+// expect: ada
+// expect: 37

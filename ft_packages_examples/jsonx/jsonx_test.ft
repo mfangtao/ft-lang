@@ -1,0 +1,10 @@
+I "jsonx.ft"
+o=jparse("{\"a\":{\"b\":[10,20]}}")
+Assert(jpath(o,["a","b",0])==10,"jpath0")
+Assert(jpath(o,["a","b",1])==20,"jpath1")
+Assert(jhas(o,"a"),"jhas")
+Assert(Z(jkeys(o))==1,"jkeys len")
+Assert(G(jkeys(o),0)=="a","jkeys0")
+Assert(jstr([1,2])=="[1,2]","jstr list")
+Assert(jstr({"a":1})=="{\"a\":1}","jstr map")
+Assert(jstr(jparse("[1,2]"))=="[1,2]","roundtrip")
