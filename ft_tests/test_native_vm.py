@@ -78,6 +78,16 @@ CASES = [
     ("list_ops", "F main(){O(P([1,2],3)) O(C([1],[2])) O(Sm([1,2,3])) O(Mx([1,9,3])) O(Mn([4,2])) O(Ab(-5))}"),
     ("str_ops", 'F main(){O(Upr("ab")) O(Lwr("AB")) O(Trim("  x  ")) O(Rep("aaa","a","b"))}'),
     ("srt_uniq", "F main(){O(Srt([3,1,2])) O(Uniq([1,1,2,2,3]))}"),
+    ("srt_uniq_map_str",
+     'F main(){O(Srt({"b":2,"a":1})) O(Uniq({"a":1,"b":1,"c":1}))'
+     ' O(Srt("cba")) O(Srt([[10],[2]])) O(Uniq("aabc"))}'),
+    ("zip_flt_mp_chunk",
+     'F main(){O(Zip("ab",[1,2,3])) O(Zip({"a":1,"b":2},[10,20,30]))'
+     ' O(Flt({"a":1,"b":2},(kv)=>kv[1]>1)) O(Mp("ab",(c)=>c+c))'
+     ' O(Chunk({"a":1,"b":2,"c":3},2)) O(Chunk("abcde",2)) O(Chunk([1,2,3],2))}'),
+    ("jsonp_nan_inf",
+     'F main(){O(Y(JsonP("NaN"))) O(Y(JsonP("Infinity"))) O(JsonP("Infinity")>1000000)'
+     ' O(JsonP("-Infinity")<0) O(JsonP("NaN")!=JsonP("NaN")) O(JsonP("1e999")>1000000)}'),
     ("range_enum", "F main(){O(Rg(3)) O(Rg(1,4)) O(Enum([10,20]))}"),
     ("rec_eq", "R P{x,y}\nF main(){O(P{x:1,y:2}==P{x:1,y:2}) O(P{x:1,y:2}==P{x:1,y:3})}"),
     ("fact", "F fact(n)=n<=1?1:n*fact(n-1)\nF main(){O(fact(10))}"),

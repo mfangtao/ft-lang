@@ -31,6 +31,9 @@ python -m ft_tests.test_native_vm                 # VM vs native differential
 | truthiness | Python (`0`, `""`, `[]`, `{}`, `null`, `false` falsy) |
 | maps | ordered; `K`/`to_str` follow insertion order |
 | `to_str` | `null/true/false`, int, integral float as int, `Rec{k:v}`, `[..]`, `{k:v}` |
+| float print | `nan` / `inf` / `-inf` (matches Python `str`) |
+| seq ops | `Srt/SrtK/Uniq/Flt/Mp/Enum/Zip/Chunk` accept list, str→chars, map→`[k,v]` pairs |
+| `JsonP` | matches `json.loads`, including `NaN` / `Infinity` / `-Infinity` (and `1e999`→inf); `JsonS` rejects non-finite |
 | call depth | 256 (`recursion limit`) |
 | `Guard(e,f)` | compiler wraps `e` in thunk; C uses `setjmp` |
 

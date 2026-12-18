@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.2 — 2026-12-18 (native C VM)
+
+- **Native bytecode VM** (`ft_native/ftvm.c`): `ft buildx` / `ft nativevm` — fib(22) **~10 ms** vs ~380 ms Python VM
+- Release ships `ftvm-fib-demo.exe`; portable zip includes `ft_native/`
+- Native builtins: SrtK, Read/Write/Exist/App, JsonP/JsonS, Now/FmtTime/Since, Match
+- Native seq parity: Srt/Uniq on maps yield `[k,v]` pairs; Zip/Flt/Mp/Chunk accept str/map
+- JsonP accepts `NaN`/`Infinity`/`-Infinity` (matches `json.loads`); float print `nan`/`inf`
+- Concurrency/ccall refused at compile time on native (clear error)
+- VM integer opcodes + faster call/load (~25% fib speedup)
+
 ## 1.4.1 — 2026-12-18 (release automation + adoption)
 
 - Release workflow auto-bumps Scoop (`ft-scoop`) and Homebrew (`homebrew-ft`) via `TAP_TOKEN`

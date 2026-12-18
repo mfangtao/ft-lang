@@ -224,6 +224,9 @@ static Value bif_Od(Value *a, int32_t n);
 static Value bif_Ch(Value *a, int32_t n);
 static Value bif_Srt(Value *a, int32_t n);
 static Value bif_Uniq(Value *a, int32_t n);
+/* materialize list→copy, str→chars, map→[[k,v],…] (matches ft/builtins._seq) */
+static Value seq_copy(Value x, const char *what);
+static int cmp_deep(Value a, Value b, int *ok);
 static Value bif_Flatten(Value *a, int32_t n);
 static Value bif_Enum(Value *a, int32_t n);
 static Value bif_Zip(Value *a, int32_t n);
@@ -485,6 +488,12 @@ static void sb_append_cstr(char **buf, int64_t *n, int64_t *cap, const char *s) 
 
 static void sb_append_flt(char **buf, int64_t *n, int64_t *cap, double d) {
     char tmp[64];
+    /* match Python str(): nan / inf / -inf (never reach the int cast below) */
+    if (isnan(d)) { sb_append_cstr(buf, n, cap, "nan"); return; }
+    if (isinf(d)) {
+        sb_append_cstr(buf, n, cap, d > 0 ? "inf" : "-inf");
+        return;
+    }
     if (d == (double)(int64_t)d && d >= -9007199254740992.0 && d <= 9007199254740992.0) {
         snprintf(tmp, sizeof(tmp), "%lld", (long long)(int64_t)d);
     } else {
@@ -1581,79 +1590,45 @@ static Value bif_Ch(Value *a, int32_t n) {
     return make_str(buf, len);
 }
 
-static int val_cmp_qsort(const void *pa, const void *pb) {
-    Value a = *(const Value *)pa, b = *(const Value *)pb;
-    int ok;
-    int c = cmp_values(a, b, &ok);
-    if (!ok) {
-        /* stable-ish: compare to_str */
-        char *sa = ft_to_str(a, NULL);
-        char *sb = ft_to_str(b, NULL);
-        c = strcmp(sa, sb);
-        free(sa); free(sb);
+/* stable merge sort (ascending via cmp_deep; Python sorted) */
+static void val_msort(Value *a, Value *tmp, int64_t n, const char *what) {
+    int64_t m, i, j, k;
+    if (n < 2) return;
+    m = n / 2;
+    val_msort(a, tmp, m, what);
+    val_msort(a + m, tmp + m, n - m, what);
+    i = 0; j = m; k = 0;
+    while (i < m && j < n) {
+        int ok = 1;
+        int c = cmp_deep(a[j], a[i], &ok);
+        if (!ok) ft_error("%s: elements not comparable", what);
+        if (c < 0) tmp[k++] = a[j++];
+        else tmp[k++] = a[i++];  /* stable: equal keeps left (earlier) first */
     }
-    return c;
+    while (i < m) tmp[k++] = a[i++];
+    while (j < n) tmp[k++] = a[j++];
+    memcpy(a, tmp, sizeof(Value) * (size_t)n);
 }
 
 static Value bif_Srt(Value *a, int32_t n) {
     (void)n;
-    Value seq;
-    if (a[0].t == VT_LST) {
-        seq = make_list(a[0].u.l->n);
-        for (int64_t i = 0; i < a[0].u.l->n; i++) list_push(seq.u.l, a[0].u.l->it[i]);
-    } else if (a[0].t == VT_MAP) {
-        seq = make_list(a[0].u.m->n);
-        for (int64_t i = 0; i < a[0].u.m->n; i++) list_push(seq.u.l, a[0].u.m->ks[i]);
-    } else if (a[0].t == VT_STR) {
-        seq = make_list(4);
-        for (int64_t p = 0; p < a[0].u.s->n; ) {
-            unsigned char c0 = (unsigned char)a[0].u.s->b[p];
-            int64_t adv = 1;
-            if (c0 < 0x80) adv = 1;
-            else if ((c0 & 0xE0) == 0xC0) adv = 2;
-            else if ((c0 & 0xF0) == 0xE0) adv = 3;
-            else if ((c0 & 0xF8) == 0xF0) adv = 4;
-            list_push(seq.u.l, make_str(a[0].u.s->b + p, adv));
-            p += adv;
-        }
-    } else {
-        ft_error("Srt: not a sequence");
-        return make_null();
-    }
-    qsort(seq.u.l->it, (size_t)seq.u.l->n, sizeof(Value), val_cmp_qsort);
+    Value seq = seq_copy(a[0], "Srt");
+    int64_t m = seq.u.l->n;
+    Value *tmp = (Value *)xmalloc(sizeof(Value) * (size_t)(m ? m : 1));
+    val_msort(seq.u.l->it, tmp, m, "Srt");
+    free(tmp);
     return seq;
 }
 
 static Value bif_Uniq(Value *a, int32_t n) {
     (void)n;
-    Value r = make_list(4);
-    Value seq = a[0];
-    int64_t cnt = 0;
-    Value *items = NULL;
-    if (seq.t == VT_LST) { items = seq.u.l->it; cnt = seq.u.l->n; }
-    else if (seq.t == VT_MAP) {
-        items = (Value *)xmalloc(sizeof(Value) * (size_t)(seq.u.m->n ? seq.u.m->n : 1));
-        for (int64_t i = 0; i < seq.u.m->n; i++) items[i] = seq.u.m->ks[i];
-        cnt = seq.u.m->n;
-    } else if (seq.t == VT_STR) {
-        items = (Value *)xmalloc(sizeof(Value) * (size_t)(utf8_len(seq.u.s->b, seq.u.s->n) + 1));
-        cnt = 0;
-        for (int64_t p = 0; p < seq.u.s->n; ) {
-            unsigned char c0 = (unsigned char)seq.u.s->b[p];
-            int64_t adv = 1;
-            if (c0 < 0x80) adv = 1;
-            else if ((c0 & 0xE0) == 0xC0) adv = 2;
-            else if ((c0 & 0xF0) == 0xE0) adv = 3;
-            else if ((c0 & 0xF8) == 0xF0) adv = 4;
-            items[cnt++] = make_str(seq.u.s->b + p, adv);
-            p += adv;
-        }
-    } else ft_error("Uniq: not a sequence");
-    for (int64_t i = 0; i < cnt; i++) {
+    Value seq = seq_copy(a[0], "Uniq");
+    Value r = make_list(seq.u.l->n);
+    for (int64_t i = 0; i < seq.u.l->n; i++) {
         int seen = 0;
         for (int64_t j = 0; j < r.u.l->n; j++)
-            if (ft_eq(items[i], r.u.l->it[j])) { seen = 1; break; }
-        if (!seen) list_push(r.u.l, items[i]);
+            if (ft_eq(seq.u.l->it[i], r.u.l->it[j])) { seen = 1; break; }
+        if (!seen) list_push(r.u.l, seq.u.l->it[i]);
     }
     return r;
 }
@@ -1717,13 +1692,14 @@ static Value bif_Enum(Value *a, int32_t n) {
 
 static Value bif_Zip(Value *a, int32_t n) {
     (void)n;
-    if (a[0].t != VT_LST || a[1].t != VT_LST) ft_error("Zip: not a list");
-    int64_t m = a[0].u.l->n < a[1].u.l->n ? a[0].u.l->n : a[1].u.l->n;
+    Value xs = seq_copy(a[0], "Zip");
+    Value ys = seq_copy(a[1], "Zip");
+    int64_t m = xs.u.l->n < ys.u.l->n ? xs.u.l->n : ys.u.l->n;
     Value r = make_list(m);
     for (int64_t i = 0; i < m; i++) {
         Value pair = make_list(2);
-        list_push(pair.u.l, a[0].u.l->it[i]);
-        list_push(pair.u.l, a[1].u.l->it[i]);
+        list_push(pair.u.l, xs.u.l->it[i]);
+        list_push(pair.u.l, ys.u.l->it[i]);
         list_push(r.u.l, pair);
     }
     return r;
@@ -2067,10 +2043,10 @@ static Value bif_Unwrap(Value *a, int32_t n) {
 
 static Value bif_Flt(Value *a, int32_t n) {
     (void)n;
+    Value seq = seq_copy(a[0], "Flt");
     Value r = make_list(4);
-    if (a[0].t != VT_LST) ft_error("Flt: not a list");
-    for (int64_t i = 0; i < a[0].u.l->n; i++) {
-        Value arg = a[0].u.l->it[i];
+    for (int64_t i = 0; i < seq.u.l->n; i++) {
+        Value arg = seq.u.l->it[i];
         Value keep = call_value(a[1], &arg, 1);
         if (ft_truthy(keep)) list_push(r.u.l, arg);
     }
@@ -2079,10 +2055,10 @@ static Value bif_Flt(Value *a, int32_t n) {
 
 static Value bif_Mp(Value *a, int32_t n) {
     (void)n;
+    Value seq = seq_copy(a[0], "Mp");
     Value r = make_list(4);
-    if (a[0].t != VT_LST) ft_error("Mp: not a list");
-    for (int64_t i = 0; i < a[0].u.l->n; i++) {
-        Value arg = a[0].u.l->it[i];
+    for (int64_t i = 0; i < seq.u.l->n; i++) {
+        Value arg = seq.u.l->it[i];
         list_push(r.u.l, call_value(a[1], &arg, 1));
     }
     return r;
@@ -2092,40 +2068,28 @@ static Value bif_Chunk(Value *a, int32_t n) {
     (void)n;
     int64_t k = as_int(a[1]);
     if (k <= 0) ft_error("Chunk: size must be > 0");
-    Value r = make_list(4);
-    if (a[0].t == VT_LST) {
-        for (int64_t i = 0; i < a[0].u.l->n; i += k) {
-            int64_t m = a[0].u.l->n - i;
-            if (m > k) m = k;
-            Value part = make_list(m);
-            for (int64_t j = 0; j < m; j++) list_push(part.u.l, a[0].u.l->it[i + j]);
-            list_push(r.u.l, part);
-        }
-    } else if (a[0].t == VT_STR) {
-        /* chunk chars back into strings */
-        int64_t nch = utf8_len(a[0].u.s->b, a[0].u.s->n);
-        int64_t ci = 0, bstart = 0, c0count = 0;
-        char *buf = NULL; int64_t ln = 0, cap = 0;
-        for (int64_t p = 0; p < a[0].u.s->n; ) {
-            unsigned char c0 = (unsigned char)a[0].u.s->b[p];
-            int64_t adv = 1;
-            if (c0 < 0x80) adv = 1;
-            else if ((c0 & 0xE0) == 0xC0) adv = 2;
-            else if ((c0 & 0xF0) == 0xE0) adv = 3;
-            else if ((c0 & 0xF8) == 0xF0) adv = 4;
-            sb_append(&buf, &ln, &cap, a[0].u.s->b + p, adv);
-            p += adv;
-            c0count++;
-            if (c0count == k || p >= a[0].u.s->n) {
-                list_push(r.u.l, make_str(buf, ln));
-                ln = 0; if (buf) buf[0] = 0;
-                c0count = 0;
+    int is_str = (a[0].t == VT_STR);
+    Value items = seq_copy(a[0], "Chunk");
+    int64_t m = items.u.l->n;
+    Value r = make_list(m / k + 1);
+    for (int64_t i = 0; i < m; i += k) {
+        int64_t j, en = i + k < m ? i + k : m;
+        if (is_str) {
+            /* chunk chars back into strings (matches ft/builtins._chunk) */
+            char *buf = NULL;
+            int64_t ln = 0, cap = 0;
+            for (j = i; j < en; j++) {
+                FtStr *s = items.u.l->it[j].u.s;
+                sb_append(&buf, &ln, &cap, s->b, s->n);
             }
-            ci++;
+            list_push(r.u.l, make_str(buf ? buf : "", ln));
+            free(buf);
+        } else {
+            Value piece = make_list(en - i);
+            for (j = i; j < en; j++) list_push(piece.u.l, items.u.l->it[j]);
+            list_push(r.u.l, piece);
         }
-        free(buf);
-        (void)nch; (void)bstart;
-    } else ft_error("Chunk: not a sequence");
+    }
     return r;
 }
 
@@ -2613,6 +2577,12 @@ static Value jp_val(JPar *p) {
         }
     }
     if (c == '"') return jp_str(p);
+    /* Python json.loads extensions: NaN / Infinity / -Infinity (exact case).
+       -Infinity must be checked before the leading-'-' number path. */
+    if (p->i + 9 <= p->n && memcmp(p->s + p->i, "-Infinity", 9) == 0) {
+        p->i += 9;
+        return make_flt(-INFINITY);
+    }
     if (c == '-' || (c >= '0' && c <= '9')) return jp_num(p);
     if (p->i + 4 <= p->n && memcmp(p->s + p->i, "true", 4) == 0) {
         p->i += 4;
@@ -2625,6 +2595,14 @@ static Value jp_val(JPar *p) {
     if (p->i + 4 <= p->n && memcmp(p->s + p->i, "null", 4) == 0) {
         p->i += 4;
         return make_null();
+    }
+    if (p->i + 3 <= p->n && memcmp(p->s + p->i, "NaN", 3) == 0) {
+        p->i += 3;
+        return make_flt(NAN);
+    }
+    if (p->i + 8 <= p->n && memcmp(p->s + p->i, "Infinity", 8) == 0) {
+        p->i += 8;
+        return make_flt(INFINITY);
     }
     jp_err();
     return make_null();
