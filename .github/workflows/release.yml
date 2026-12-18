@@ -88,3 +88,17 @@ jobs:
             dist_out/ftvm-fib-demo.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Releases created with the default GITHUB_TOKEN never fire the
+  # `release: published` webhook (GitHub recursive-workflow prevention), so
+  # bump-taps.yml would stay silent. Call it directly here instead so every
+  # tag release bumps the Scoop/Homebrew taps. Cross-repo pushes use TAP_TOKEN
+  # (inherited via secrets: inherit).
+  bump-taps:
+    needs: release
+    uses: ./.github/workflows/bump-taps.yml
+    with:
+      # Pass the tag (e.g. v1.4.2); empty on workflow_dispatch from a branch,
+      # in which case bump-taps falls back to the latest release.
+      version: ${{ startsWith(github.ref_name, 'v') && github.ref_name || '' }}
+    secrets: inherit

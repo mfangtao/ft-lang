@@ -19,10 +19,24 @@ name: Bump taps
 # tap updates (it will not fail). To bump taps manually instead, run locally:
 #     python scripts/bump_taps.py v1.4.1 && git -C ../ft-scoop push && git -C ../homebrew-ft push
 # ─────────────────────────────────────────────────────────────────────────────
+#
+# NOTE ON `release: published`: releases created by the default GITHUB_TOKEN
+# (e.g. softprops/action-gh-release in release.yml) do NOT trigger other
+# workflows — GitHub suppresses events caused by the Actions token to prevent
+# recursive workflow runs. So `on: release` here only fires for releases
+# created by a human or a PAT. Every tag release therefore also calls this
+# workflow directly from release.yml via `workflow_call` (job `bump-taps`),
+# which does not depend on the release webhook at all.
 
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to bump taps to (e.g. v1.4.2 or 1.4.2). Defaults to the release tag / latest release."
+        required: false
+        type: string
   workflow_dispatch:
     inputs:
       version:
@@ -49,12 +63,11 @@ jobs:
       - name: Determine version
         id: ver
         env:
-          EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_VERSION" ]; then
+          if [ -n "$INPUT_VERSION" ]; then
             V="$INPUT_VERSION"
           elif [ -n "$RELEASE_TAG" ]; then
             V="$RELEASE_TAG"
