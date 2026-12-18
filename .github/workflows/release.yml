@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build zipapp + portable zip
+        run: |
+          python ft_bench/build_dist.py
+          python ft_bench/build_portable.py
+          mkdir -p dist_out
+          cp ft/dist/ft.pyz dist_out/
+          cp dist/ft-portable.zip dist_out/ || cp -r dist/ft-portable.zip dist_out/ || true
+          ls -la dist_out
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist_out/ft.pyz
+            dist_out/ft-portable.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

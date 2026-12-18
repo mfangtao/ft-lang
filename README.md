@@ -1,5 +1,10 @@
 # FT 语言
 
+[![CI](https://github.com/mfangtao/ft-lang/actions/workflows/ci.yml/badge.svg)](https://github.com/mfangtao/ft-lang/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](CHANGELOG.md)
+[![Docs](https://img.shields.io/badge/docs-github%20pages-blueviolet)](https://mfangtao.github.io/ft-lang/)
+
 **FT**（Fluent Tokens）是一门**为 AI 读写优化**、并已达到**可正式用于开发工作**的编程语言：脚本、工具程序、中等规模业务逻辑。
 
 - 抽象符号表面（`F R V T ~ ? :`），面向 Token 经济
