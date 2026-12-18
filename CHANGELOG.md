@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.1 — 2026-12-18 (release automation + adoption)
+
+- Release workflow auto-bumps Scoop (`ft-scoop`) and Homebrew (`homebrew-ft`) via `TAP_TOKEN`
+- `scripts/bump_taps.py` offline/idempotent tap bump
+- English README + Scoop/Homebrew install (bucket/tap)
+- 8-lesson tutorial + `examples/wordtool` CLI
+- GitHub Pages + CI badges; MIT LICENSE
+
 ## 1.4.0 — 2026-12-18 (ecosystem release)
 
 Ecosystem-grade gates (E1–E10) closed: package manager, LSP/REPL, real `.wasm`
