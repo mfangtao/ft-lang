@@ -1,0 +1,19 @@
+// cookbook-level: matrix add (adapted from 13_matrix_add)
+F addM(a,b){
+  r=[]
+  i=0
+  ~i<Z(a){
+    row=[]
+    j=0
+    ~j<Z(G(a,i)){ P(row,G(G(a,i),j)+G(G(b,i),j)) j=j+1 }
+    P(r,row)
+    i=i+1
+  }
+  r
+}
+F main(){
+  O(addM([[1,2],[3,4]],[[5,6],[7,8]]))
+  O(addM([[0,0]],[[1,2]]))
+}
+// expect: [[6,8],[10,12]]
+// expect: [[1,2]]

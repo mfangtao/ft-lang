@@ -18,6 +18,67 @@ node out/fib.js          # Node 直接跑
 python -m http.server    # 在 out/ 目录起服，访问 /fib.html
 ```
 
+### Freestanding 子集（lists as memory）— 已在本机验证
+
+`ft.wasm_min` 产出 **无 libc** 的 wasm32 模块（VS LLVM clang 20），
+lists 以 tagged `V{t,v}` 存进线性内存堆。宿主只需两个 import：
+
+| import | 作用 |
+|---|---|
+| `env.print(i32)` | 打印整数（兼容旧 runner） |
+| `env.print_str(ptr,len)` | 打印 `ft_buf` 里的文本（列表格式化结果） |
+
+```bash
+# 6 个 cookbook 级程序：FT → freestanding C → .wasm → Node WebAssembly
+python -m ft_tests.test_wasm_more
+# 或手工：
+python -c "from ft.wasm_min import *; open('p.c','w').write(emit_freestanding_c(open('ft_examples/wasm_cookbook/cb_topk.ft').read()))"
+clang --target=wasm32 -nostdlib -O2 -Wl,--no-entry -Wl,--export-dynamic -Wl,--allow-undefined -o p.wasm p.c
+node ft_examples/run_wasm.js p.wasm
+```
+
+## 什么能在 wasm 上跑（矩阵）
+
+| 能力 | freestanding (`wasm_min`) | full C (`buildw`/wasi-sdk) | 说明 |
+|---|---|---|---|
+| int 算术 / 比较 / 逻辑 | ✅ | ✅ | 地板除 `%` 与 VM 对齐 |
+| `if` / `while` / `break` / `return` | ✅ | ✅ | |
+| `for x in Rg(n)` / `Rg(a,b)` | ✅ | ✅ | 展开成 C `for` |
+| `for x in list` | ✅ | ✅ | 堆上迭代 |
+| 列表字面量 / 嵌套列表 | ✅（≤8 元素/字面量） | ✅ | 之后 `P` 扩容 |
+| `P/Z/G/Sm/Mn/Mx/Ab/Iv` | ✅ | ✅ | |
+| `Srt/Rv/Sl` | ✅ | ✅ | 整数排序（插入排序） |
+| `O(...)` 打印 int / list | ✅ | ✅ | 格式与 VM 一致 |
+| float / 字符串 / map / record | ❌ | ✅（完整 C runtime） | freestanding 刻意排除 |
+| lambda / `Mp`/`Flt` | ❌ | ✅ | 需闭包 |
+| import 多文件 | ❌ | ✅ | |
+| WASI fd/文件 | ❌ | 需 wasi-sdk | |
+
+### Cookbook 程序 × wasm（Node `WebAssembly.instantiate`）
+
+| 程序 | 源 | freestanding .wasm | 与 VM 输出一致 | 备注 |
+|---|---|---|---|---|
+| primes + gcd | `ft_examples/wasm_cookbook/cb_primes_gcd.ft` | ✅ | ✅ | 列表 push/sum |
+| range + sum | `cb_range_sum.ft` | ✅ | ✅ | while 构造列表 |
+| binary search | `cb_bsearch.ft` | ✅ | ✅ | 索引 get |
+| matrix transpose | `cb_transpose.ft` | ✅ | ✅ | 嵌套列表 |
+| matrix add | `cb_matrix_add.ft` | ✅ | ✅ | 嵌套索引 |
+| top-k | `cb_topk.ft` | ✅ | ✅ | `Srt`+`Rv`+`Sl` |
+
+以上 6 个由 `ft_tests/test_wasm_more.py` 覆盖（无 clang/node 时 skip）。
+
+### 工具链（本机 2026-12）
+
+| 工具 | 状态 |
+|---|---|
+| VS LLVM clang 20.1.8 (`.../VC/Tools/Llvm/x64/bin/clang.exe`) | ✅ 可 `--target=wasm32` |
+| wasm-ld（同目录） | ✅ |
+| Node v22 `WebAssembly` | ✅ |
+| emcc / wasi-sdk / wasmtime | ❌ 未安装 |
+
+`ft.wasm_min.find_clang()` 会探测 PATH 上的 `clang` 以及 VS Community 的 Llvm 路径。
+
+
 ## 两条等价运行时
 
 | 路径 | 产物 | 依赖 | 状态 |

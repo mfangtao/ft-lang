@@ -1,12 +1,20 @@
-"""Freestanding wasm32 backend: FT (compute-only) -> C (no libc) -> .wasm.
+"""Freestanding wasm32 backend: FT (compute + lists) -> C (no libc) -> .wasm.
 
-Supports a practical subset: int arith, vars, if/ternary, while/for, calls,
-lists as int arrays optional (not in v1). Used to produce REAL .wasm without
-emscripten/wasi-sdk when VS LLVM clang is present.
+Supports a practical subset used by cookbook-style programs:
+  int arith, vars, if/ternary, while/for, calls, break/return,
+  lists as tagged values in linear memory (nested lists ok),
+  builtins: O Z G P Sm Mn Mx Ab Iv Lo Rg.
+
+Produced .wasm is imported into Node (env.print / env.print_str) or
+any host that provides those two imports.  Used to produce REAL .wasm
+without emscripten/wasi-sdk when VS LLVM clang is present.
 """
 from __future__ import annotations
 
-from typing import Any, List, Optional
+import os
+import shutil
+import subprocess
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from . import ast as A
 from .parser import parse
@@ -16,16 +24,318 @@ class WasmMinError(Exception):
     pass
 
 
+# Value tags (kept in the emitted C preamble).
+T_NUL = 0
+T_BOO = 1
+T_INT = 2
+T_LST = 3
+
+# Minimal C runtime.  All FT values are `V {tag, val}`; lists live in a
+# static heap of i32 cells so the module is freestanding (no libc).
+_C_RT = r"""
+/* FT freestanding wasm32 runtime */
+typedef struct { int t; int v; } V;
+
+__attribute__((import_module("env"), import_name("print")))
+void ft_print(int x);
+__attribute__((import_module("env"), import_name("print_str")))
+void ft_print_str(const char* p, int n);
+
+#define T_NUL 0
+#define T_BOO 1
+#define T_INT 2
+#define T_LST 3
+
+#define FT_HEAP 65536
+static int ft_heap[FT_HEAP];
+static int ft_hp = 1;          /* 0 reserved = null handle */
+
+static V ft_vn(void) { V r; r.t = T_NUL; r.v = 0; return r; }
+static V ft_vi(int x) { V r; r.t = T_INT; r.v = x; return r; }
+static V ft_vb(int b) { V r; r.t = T_BOO; r.v = b ? 1 : 0; return r; }
+static V ft_vl(int p) { V r; r.t = T_LST; r.v = p; return r; }
+
+static int ft_as_int(V x) {
+  if (x.t == T_INT) return x.v;
+  if (x.t == T_BOO) return x.v;
+  return x.v;
+}
+
+static int ft_alloc(int n) {
+  int p = ft_hp;
+  ft_hp += n;
+  if (ft_hp >= FT_HEAP) {
+    ft_print(-99999); /* heap exhausted */
+  }
+  return p;
+}
+
+/* list handle: heap[p]=len, heap[p+1]=cap, heap[p+2]=data
+   element i = two cells at data+2*i : (tag, val) */
+static int ft_list_new(int cap) {
+  if (cap < 4) cap = 4;
+  int p = ft_alloc(3);
+  int d = ft_alloc(cap * 2);
+  ft_heap[p] = 0;
+  ft_heap[p + 1] = cap;
+  ft_heap[p + 2] = d;
+  return p;
+}
+
+static int ft_list_len(int p) { return ft_heap[p]; }
+
+static V ft_list_get(int p, int i) {
+  V r;
+  int d = ft_heap[p + 2];
+  r.t = ft_heap[d + 2 * i];
+  r.v = ft_heap[d + 2 * i + 1];
+  return r;
+}
+
+static void ft_list_set(int p, int i, V v) {
+  int d = ft_heap[p + 2];
+  ft_heap[d + 2 * i] = v.t;
+  ft_heap[d + 2 * i + 1] = v.v;
+}
+
+static int ft_list_push(int p, V v) {
+  int len = ft_heap[p];
+  int cap = ft_heap[p + 1];
+  int d = ft_heap[p + 2];
+  if (len >= cap) {
+    int ncap = cap * 2;
+    int nd = ft_alloc(ncap * 2);
+    for (int i = 0; i < len * 2; i++) ft_heap[nd + i] = ft_heap[d + i];
+    ft_heap[p + 2] = nd;
+    ft_heap[p + 1] = ncap;
+    d = nd;
+  }
+  ft_heap[d + 2 * len] = v.t;
+  ft_heap[d + 2 * len + 1] = v.v;
+  ft_heap[p] = len + 1;
+  return p;
+}
+
+/* ---- printing ---- */
+static char ft_buf[2048];
+static int ft_bn;
+
+static void ft_puts(const char* s, int n) {
+  for (int i = 0; i < n; i++) {
+    if (ft_bn < (int)sizeof(ft_buf) - 1) ft_buf[ft_bn++] = s[i];
+  }
+}
+
+static void ft_putint(int x) {
+  if (x == 0) { ft_puts("0", 1); return; }
+  if (x < 0) { ft_puts("-", 1); }
+  unsigned u = (unsigned)x;
+  if (x < 0) u = (unsigned)(-(x + 1)) + 1u;
+  char tmp[16];
+  int n = 0;
+  while (u) { tmp[n++] = (char)('0' + (u % 10u)); u /= 10u; }
+  while (n--) ft_puts(&tmp[n], 1);
+}
+
+static void ft_fmt(V x, int depth) {
+  if (x.t == T_INT) { ft_putint(x.v); return; }
+  if (x.t == T_BOO) {
+    if (x.v) ft_puts("true", 4); else ft_puts("false", 5);
+    return;
+  }
+  if (x.t == T_NUL) { ft_puts("null", 4); return; }
+  /* list */
+  if (depth > 6) { ft_puts("[...]", 5); return; }
+  int p = x.v;
+  int n = ft_heap[p];
+  int d = ft_heap[p + 2];
+  ft_puts("[", 1);
+  for (int i = 0; i < n; i++) {
+    if (i) ft_puts(",", 1);
+    V e;
+    e.t = ft_heap[d + 2 * i];
+    e.v = ft_heap[d + 2 * i + 1];
+    ft_fmt(e, depth + 1);
+  }
+  ft_puts("]", 1);
+}
+
+static void ft_show(V x) {
+  ft_bn = 0;
+  ft_fmt(x, 0);
+  ft_print_str(ft_buf, ft_bn);
+}
+
+/* ---- numeric helpers ---- */
+static V ft_add(V a, V b) {
+  if (a.t == T_LST || b.t == T_LST) {
+    /* list concat */
+    if (a.t != T_LST || b.t != T_LST) return ft_vn();
+    int la = ft_list_len(a.v), lb = ft_list_len(b.v);
+    int out = ft_list_new(la + lb + 1);
+    for (int i = 0; i < la; i++) ft_list_push(out, ft_list_get(a.v, i));
+    for (int i = 0; i < lb; i++) ft_list_push(out, ft_list_get(b.v, i));
+    return ft_vl(out);
+  }
+  return ft_vi(ft_as_int(a) + ft_as_int(b));
+}
+static V ft_sub(V a, V b) { return ft_vi(ft_as_int(a) - ft_as_int(b)); }
+static V ft_mul(V a, V b) { return ft_vi(ft_as_int(a) * ft_as_int(b)); }
+static V ft_div(V a, V b) {
+  int x = ft_as_int(a), y = ft_as_int(b);
+  if (y == 0) return ft_vi(0);
+  /* floor div (Python-style) */
+  int q = x / y;
+  if ((x % y != 0) && ((x < 0) != (y < 0))) q--;
+  return ft_vi(q);
+}
+static V ft_mod(V a, V b) {
+  int x = ft_as_int(a), y = ft_as_int(b);
+  if (y == 0) return ft_vi(0);
+  int r = x % y;
+  if (r != 0 && ((r < 0) != (y < 0))) r += y;
+  return ft_vi(r);
+}
+static V ft_neg(V a) { return ft_vi(-ft_as_int(a)); }
+static V ft_not(V a) {
+  int t = 0;
+  if (a.t == T_BOO) t = a.v;
+  else if (a.t == T_INT) t = a.v != 0;
+  else if (a.t == T_LST) t = ft_list_len(a.v) != 0;
+  else t = 0;
+  return ft_vb(!t);
+}
+
+static int ft_truthy(V a) {
+  if (a.t == T_BOO) return a.v;
+  if (a.t == T_INT) return a.v != 0;
+  if (a.t == T_LST) return ft_list_len(a.v) != 0;
+  return 0;
+}
+
+static V ft_eq(V a, V b) {
+  if (a.t != b.t) return ft_vb(0);
+  if (a.t == T_LST) {
+    int la = ft_list_len(a.v), lb = ft_list_len(b.v);
+    if (la != lb) return ft_vb(0);
+    for (int i = 0; i < la; i++) {
+      V x = ft_list_get(a.v, i), y = ft_list_get(b.v, i);
+      if (!ft_truthy(ft_eq(x, y))) return ft_vb(0);
+    }
+    return ft_vb(1);
+  }
+  return ft_vb(a.v == b.v);
+}
+
+static V ft_lt(V a, V b) { return ft_vb(ft_as_int(a) < ft_as_int(b)); }
+static V ft_gt(V a, V b) { return ft_vb(ft_as_int(a) > ft_as_int(b)); }
+static V ft_le(V a, V b) { return ft_vb(ft_as_int(a) <= ft_as_int(b)); }
+static V ft_ge(V a, V b) { return ft_vb(ft_as_int(a) >= ft_as_int(b)); }
+
+static V ft_mklist(int n, V* items) {
+  int p = ft_list_new(n + 1);
+  for (int i = 0; i < n; i++) ft_list_push(p, items[i]);
+  return ft_vl(p);
+}
+"""
+
+_LIT_HELPERS = r"""
+static V ft_lit1(V a) { V xs[1]; xs[0]=a; return ft_mklist(1, xs); }
+static V ft_lit2(V a, V b) { V xs[2]; xs[0]=a; xs[1]=b; return ft_mklist(2, xs); }
+static V ft_lit3(V a, V b, V c) { V xs[3]; xs[0]=a; xs[1]=b; xs[2]=c; return ft_mklist(3, xs); }
+static V ft_lit4(V a, V b, V c, V d) { V xs[4]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; return ft_mklist(4, xs); }
+static V ft_lit5(V a, V b, V c, V d, V e) { V xs[5]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; return ft_mklist(5, xs); }
+static V ft_lit6(V a, V b, V c, V d, V e, V f) {
+  V xs[6]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; xs[5]=f; return ft_mklist(6, xs); }
+static V ft_lit7(V a, V b, V c, V d, V e, V f, V g) {
+  V xs[7]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; xs[5]=f; xs[6]=g; return ft_mklist(7, xs); }
+static V ft_lit8(V a, V b, V c, V d, V e, V f, V g, V h) {
+  V xs[8]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; xs[5]=f; xs[6]=g; xs[7]=h; return ft_mklist(8, xs); }
+
+static V ft_sum(int p) {
+  int s = 0, n = ft_list_len(p), d = ft_heap[p + 2];
+  for (int i = 0; i < n; i++) {
+    V e; e.t = ft_heap[d + 2 * i]; e.v = ft_heap[d + 2 * i + 1];
+    s += ft_as_int(e);
+  }
+  return ft_vi(s);
+}
+static V ft_min_list(int p) {
+  int n = ft_list_len(p);
+  if (n <= 0) return ft_vn();
+  V m = ft_list_get(p, 0);
+  for (int i = 1; i < n; i++) {
+    V e = ft_list_get(p, i);
+    if (ft_as_int(e) < ft_as_int(m)) m = e;
+  }
+  return m;
+}
+static V ft_max_list(int p) {
+  int n = ft_list_len(p);
+  if (n <= 0) return ft_vn();
+  V m = ft_list_get(p, 0);
+  for (int i = 1; i < n; i++) {
+    V e = ft_list_get(p, i);
+    if (ft_as_int(e) > ft_as_int(m)) m = e;
+  }
+  return m;
+}
+static V ft_abs(V a) {
+  int x = ft_as_int(a);
+  return ft_vi(x < 0 ? -x : x);
+}
+static V ft_srt(int p) {
+  int n = ft_list_len(p);
+  int out = ft_list_new(n + 1);
+  for (int i = 0; i < n; i++) ft_list_push(out, ft_list_get(p, i));
+  /* insertion sort on ints (stable) */
+  for (int i = 1; i < n; i++) {
+    V key = ft_list_get(out, i);
+    int j = i - 1;
+    while (j >= 0 && ft_as_int(ft_list_get(out, j)) > ft_as_int(key)) {
+      ft_list_set(out, j + 1, ft_list_get(out, j));
+      j--;
+    }
+    ft_list_set(out, j + 1, key);
+  }
+  return ft_vl(out);
+}
+static V ft_rv(int p) {
+  int n = ft_list_len(p);
+  int out = ft_list_new(n + 1);
+  for (int i = n - 1; i >= 0; i--) ft_list_push(out, ft_list_get(p, i));
+  return ft_vl(out);
+}
+static V ft_sl(int p, int a, int b) {
+  int n = ft_list_len(p);
+  if (a < 0) a = 0;
+  if (b > n) b = n;
+  int out = ft_list_new((b > a ? b - a : 0) + 1);
+  for (int i = a; i < b; i++) ft_list_push(out, ft_list_get(p, i));
+  return ft_vl(out);
+}
+"""
+
+
 class WasmMinGen:
     def __init__(self) -> None:
         self.lines: List[str] = []
         self.indent = 0
-        self.fns: dict[str, A.FnDef] = {}
+        self.fns: Dict[str, A.FnDef] = {}
         self.has_main = False
+        self.tmp = 0
+        self.locals: Set[str] = set()
+        self.param_names: Set[str] = set()
+        self.loop_depth = 0
 
     def w(self, s: str) -> None:
         self.lines.append("  " * self.indent + s)
 
+    def fresh(self, p: str = "t") -> str:
+        self.tmp += 1
+        return f"{p}{self.tmp}"
+
+    # ------------------------------------------------------------------
     def emit_c(self, src: str) -> str:
         prog = parse(src)
         for d in prog.decls:
@@ -33,66 +343,151 @@ class WasmMinGen:
                 self.fns[d.name] = d
                 if d.name == "main":
                     self.has_main = True
-        self.w("/* FT freestanding wasm32 */")
-        self.w("__attribute__((import_module(\"env\"), import_name(\"print\")))")
-        self.w("void ft_print(int x);")
+        out: List[str] = [_C_RT + _LIT_HELPERS]
+        body: List[str] = []
+        self.lines = body
         for d in prog.decls:
             if isinstance(d, A.FnDef):
                 self.emit_fn(d)
-        # entry for tests: ft_run_main
         if self.has_main:
-            self.w("__attribute__((export_name(\"ft_run_main\")))")
-            self.w("int ft_run_main(void) { return (int)f_main(); }")
-        return "\n".join(self.lines) + "\n"
+            body.append('__attribute__((export_name("ft_run_main")))')
+            body.append("int ft_run_main(void) { V r = f_main(); if (r.t != T_NUL) ft_show(r); return 0; }")
+        out.append("\n".join(body))
+        return "\n".join(out) + "\n"
 
     def emit_fn(self, d: A.FnDef) -> None:
-        params = ", ".join(f"int {p[0]}" for p in d.params) or "void"
-        self.w(f"__attribute__((export_name(\"f_{d.name}\")))")
-        self.w(f"int f_{d.name}({params}) {{")
+        self.locals = set()
+        self.param_names = {p[0] for p in d.params}
+        self.loop_depth = 0
+        params = ", ".join(f"V {p[0]}" for p in d.params) or "void"
+        self.w(f'__attribute__((export_name("f_{d.name}")))')
+        self.w(f"V f_{d.name}({params}) {{")
         self.indent += 1
         body = d.body
-        if len(body) == 1:
+        # hoist locals (assigned names not in params)
+        self._collect_locals(body, self.param_names)
+        for name in sorted(self.locals):
+            self.w(f"V {name} = ft_vn();")
+        if len(body) == 1 and not isinstance(body[0], (A.Assign, A.While, A.ForEach, A.IfStmt, A.Return, A.Break, A.Continue)):
             self.w(f"return {self.expr(body[0])};")
         else:
             for i, s in enumerate(body):
                 self.stmt(s, i == len(body) - 1)
+            # if we fell through without return
+            self.w("return ft_vn();")
         self.indent -= 1
         self.w("}")
         self.w("")
 
+    def _collect_locals(self, nodes: List[A.Node], bound: Set[str]) -> None:
+        for n in nodes:
+            if isinstance(n, A.Assign):
+                if n.name not in bound:
+                    self.locals.add(n.name)
+                if n.value is not None:
+                    self._collect_locals([n.value], bound)
+                for ix in n.indices or []:
+                    self._collect_locals([ix], bound)
+            elif isinstance(n, A.While):
+                self._collect_locals(n.body, bound)
+                self._collect_locals([n.cond], bound)
+            elif isinstance(n, A.ForEach):
+                # loop var is a local too
+                if n.var not in bound:
+                    self.locals.add(n.var)
+                self._collect_locals([n.iterable], bound)
+                self._collect_locals(n.body, bound)
+            elif isinstance(n, A.IfStmt):
+                self._collect_locals([n.cond], bound)
+                self._collect_locals(n.then, bound)
+                if n.other:
+                    self._collect_locals(n.other, bound)
+            elif isinstance(n, A.Return):
+                if n.value is not None:
+                    self._collect_locals([n.value], bound)
+            elif isinstance(n, A.Call):
+                self._collect_locals(list(n.args), bound)
+            elif isinstance(n, A.BinOp):
+                self._collect_locals([n.left, n.right], bound)
+            elif isinstance(n, A.UnOp):
+                self._collect_locals([n.expr], bound)
+            elif isinstance(n, A.IfExpr):
+                self._collect_locals([n.cond, n.then, n.other], bound)
+            elif isinstance(n, A.Index):
+                self._collect_locals([n.obj, n.index], bound)
+            elif isinstance(n, A.ListLit):
+                self._collect_locals(list(n.items), bound)
+
+    # ------------------------------------------------------------------
     def stmt(self, n: A.Node, last: bool) -> None:
         if isinstance(n, A.Assign):
-            if n.index is not None:
-                raise WasmMinError("indexed assign not in freestanding subset")
-            self.w(f"{n.name} = {self.expr(n.value)};")
-            if last:
-                self.w("return 0;")
+            val = self.expr(n.value)
+            if not n.indices:
+                self.w(f"{n.name} = {val};")
+                if last:
+                    self.w(f"return {n.name};")
+            else:
+                # x[i][j] = v  → walk to deepest container
+                idxs = [self.expr(ix) for ix in n.indices]
+                # evaluate container path
+                base = self.fresh("c")
+                self.w(f"V {base} = {n.name};")
+                for ix in idxs[:-1]:
+                    nx = self.fresh("c")
+                    self.w(f"V {nx} = ft_list_get({base}.v, ft_as_int({ix}));")
+                    base = nx
+                self.w(f"ft_list_set({base}.v, ft_as_int({idxs[-1]}), {val});")
+                if last:
+                    self.w(f"return {n.name};")
         elif isinstance(n, A.While):
-            self.w(f"while ({self.expr(n.cond)}) {{")
+            self.w(f"while (ft_truthy({self.expr(n.cond)})) {{")
             self.indent += 1
+            self.loop_depth += 1
             for s in n.body:
                 self.stmt(s, False)
+            self.loop_depth -= 1
             self.indent -= 1
             self.w("}")
+            if last:
+                self.w("return ft_vn();")
         elif isinstance(n, A.ForEach):
-            # only for x in Rg(n) or Rg(a,b)
             it = n.iterable
+            # for x in Rg(n) / Rg(a,b) → integer for
             if isinstance(it, A.Call) and isinstance(it.fn, A.Name) and it.fn.id in ("Rg", "range"):
                 args = it.args
                 if len(args) == 1:
-                    start, end = "0", self.expr(args[0])
+                    start, end = "0", f"ft_as_int({self.expr(args[0])})"
                 else:
-                    start, end = self.expr(args[0]), self.expr(args[1])
+                    start = f"ft_as_int({self.expr(args[0])})"
+                    end = f"ft_as_int({self.expr(args[1])})"
                 self.w(f"for (int {n.var} = {start}; {n.var} < {end}; {n.var}++) {{")
                 self.indent += 1
+                self.loop_depth += 1
                 for s in n.body:
                     self.stmt(s, False)
+                self.loop_depth -= 1
                 self.indent -= 1
                 self.w("}")
             else:
-                raise WasmMinError("for-each only supports Rg(range) in freestanding subset")
+                # for x in <list>
+                seq = self.fresh("s")
+                ni = self.fresh("i")
+                nn = self.fresh("n")
+                self.w(f"V {seq} = {self.expr(it)};")
+                self.w(f"int {nn} = ft_list_len({seq}.v);")
+                self.w(f"for (int {ni} = 0; {ni} < {nn}; {ni}++) {{")
+                self.indent += 1
+                self.w(f"V {n.var} = ft_list_get({seq}.v, {ni});")
+                self.loop_depth += 1
+                for s in n.body:
+                    self.stmt(s, False)
+                self.loop_depth -= 1
+                self.indent -= 1
+                self.w("}")
+            if last:
+                self.w("return ft_vn();")
         elif isinstance(n, A.IfStmt):
-            self.w(f"if ({self.expr(n.cond)}) {{")
+            self.w(f"if (ft_truthy({self.expr(n.cond)})) {{")
             self.indent += 1
             for s in n.then:
                 self.stmt(s, last and not n.other)
@@ -104,8 +499,21 @@ class WasmMinGen:
                     self.stmt(s, last)
                 self.indent -= 1
             self.w("}")
+            if last and n.other is None:
+                self.w("return ft_vn();")
         elif isinstance(n, A.Return):
-            self.w(f"return {self.expr(n.value) if n.value is not None else '0'};")
+            if n.value is not None:
+                self.w(f"return {self.expr(n.value)};")
+            else:
+                self.w("return ft_vn();")
+        elif isinstance(n, A.Break):
+            self.w("break;")
+            if last:
+                self.w("return ft_vn();")
+        elif isinstance(n, A.Continue):
+            self.w("continue;")
+            if last:
+                self.w("return ft_vn();")
         else:
             e = self.expr(n)
             if last:
@@ -113,42 +521,181 @@ class WasmMinGen:
             else:
                 self.w(f"(void)({e});")
 
+    # ------------------------------------------------------------------
     def expr(self, n: A.Node) -> str:
         if isinstance(n, A.Num):
             if n.is_int:
-                return str(int(n.value))
+                return f"ft_vi({int(n.value)})"
             raise WasmMinError("floats not in freestanding subset")
         if isinstance(n, A.Str):
             raise WasmMinError("strings not in freestanding subset")
         if isinstance(n, A.Bool):
-            return "1" if n.value else "0"
+            return f"ft_vb({1 if n.value else 0})"
         if isinstance(n, A.Null):
-            return "0"
+            return "ft_vn()"
         if isinstance(n, A.Name):
             return n.id
+        if isinstance(n, A.ListLit):
+            if not n.items:
+                return "ft_vl(ft_list_new(4))"
+            items = ", ".join(self.expr(it) for it in n.items)
+            nitems = len(n.items)
+            # stack temp array
+            arr = self.fresh("la")
+            # We need a statement context — use comma/stmt expression via helper.
+            # Emit as: ft_mklist_lit via nested calls is easier with a GNU statement expr,
+            # but MSVC-clang allows it. Prefer portable: use a small helper pattern.
+            return self._list_lit(n)
+        if isinstance(n, A.Index):
+            obj = self.expr(n.obj)
+            ix = self.expr(n.index)
+            t = self.fresh("ix")
+            # need statements; use a helper that is an expression via comma is hard.
+            # Use ft_list_get(ft_as_int path). Nested index is Index(Index(..)).
+            return f"ft_list_get(({obj}).v, ft_as_int({ix}))"
         if isinstance(n, A.BinOp):
             op = n.op
-            if op in ("&&", "||"):
-                return f"({self.expr(n.left)} {op} {self.expr(n.right)})"
+            l, r = self.expr(n.left), self.expr(n.right)
+            if op == "+":
+                return f"ft_add({l}, {r})"
+            if op == "-":
+                return f"ft_sub({l}, {r})"
+            if op == "*":
+                return f"ft_mul({l}, {r})"
             if op == "/":
-                return f"({self.expr(n.left)} / {self.expr(n.right)})"
-            return f"({self.expr(n.left)} {op} {self.expr(n.right)})"
+                return f"ft_div({l}, {r})"
+            if op == "%":
+                return f"ft_mod({l}, {r})"
+            if op == "==":
+                return f"ft_eq({l}, {r})"
+            if op == "!=":
+                return f"ft_not(ft_eq({l}, {r}))"
+            if op == "<":
+                return f"ft_lt({l}, {r})"
+            if op == ">":
+                return f"ft_gt({l}, {r})"
+            if op == "<=":
+                return f"ft_le({l}, {r})"
+            if op == ">=":
+                return f"ft_ge({l}, {r})"
+            if op == "&&":
+                return f"(ft_truthy({l}) ? ({r}) : ft_vb(0))"
+            if op == "||":
+                return f"(ft_truthy({l}) ? ft_vb(1) : ({r}))"
+            raise WasmMinError(f"op {op} not in freestanding subset")
         if isinstance(n, A.UnOp):
-            return f"({n.op}{self.expr(n.expr)})"
+            if n.op == "-":
+                return f"ft_neg({self.expr(n.expr)})"
+            if n.op == "!":
+                return f"ft_not({self.expr(n.expr)})"
+            raise WasmMinError(f"unop {n.op} not in subset")
         if isinstance(n, A.Call):
-            if isinstance(n.fn, A.Name):
-                if n.fn.id in ("O", "print"):
-                    if len(n.args) != 1:
-                        raise WasmMinError("O() one arg in subset")
-                    return f"(ft_print({self.expr(n.args[0])}), 0)"
-                if n.fn.id in self.fns:
-                    args = ", ".join(self.expr(a) for a in n.args)
-                    return f"f_{n.fn.id}({args})"
-                raise WasmMinError(f"unknown function {n.fn.id}")
-            raise WasmMinError("indirect call not in subset")
+            return self.call(n)
         if isinstance(n, A.IfExpr):
-            return f"({self.expr(n.cond)} ? {self.expr(n.then)} : {self.expr(n.other)})"
+            return (
+                f"(ft_truthy({self.expr(n.cond)}) ? ({self.expr(n.then)}) "
+                f": ({self.expr(n.other)}))"
+            )
+        if isinstance(n, A.Index):
+            return f"ft_list_get(({self.expr(n.obj)}).v, ft_as_int({self.expr(n.index)}))"
         raise WasmMinError(f"expr not in freestanding subset: {type(n).__name__}")
+
+    def _list_lit(self, n: A.ListLit) -> str:
+        """Emit a list literal as an expression using a helper call with args.
+
+        ft_litN(a,b,c) is defined per-arity in the preamble?  Simpler: use
+        ft_mklist_var via nested push from empty.  We generate a single
+        expression with statement expressions only if needed; instead we
+        use a trick: fold with ft_list_push on a fresh list through a
+        helper function generated per call site is too heavy.
+
+        Use C compound-literal + helper:  we emit calls to
+        `ft_lit_helper(n, ...)` with V args — need variadic.  Use fixed
+        arities 0..8 via macros in the runtime.
+        """
+        items = [self.expr(it) for it in n.items]
+        k = len(items)
+        if k == 0:
+            return "ft_vl(ft_list_new(4))"
+        if k <= 8:
+            args = ", ".join(items)
+            return f"ft_lit{k}({args})"
+        # fallback: nested push chain as statement-free via gcc comma — not portable.
+        raise WasmMinError("list literal with >8 items not in freestanding subset")
+
+    def call(self, n: A.Call) -> str:
+        if not isinstance(n.fn, A.Name):
+            raise WasmMinError("indirect call not in subset")
+        name = n.fn.id
+        args = n.args
+
+        # ---- builtins ----
+        if name in ("O", "print"):
+            if len(args) != 1:
+                raise WasmMinError("O() one arg in subset")
+            return f"(ft_show({self.expr(args[0])}), ft_vn())"
+        if name == "Z":  # len
+            return f"ft_vi(ft_list_len(({self.expr(args[0])}).v))"
+        if name == "G":  # get
+            return f"ft_list_get(({self.expr(args[0])}).v, ft_as_int({self.expr(args[1])}))"
+        if name == "P":  # push (mutates, returns list)
+            return (
+                f"ft_vl(ft_list_push(({self.expr(args[0])}).v, "
+                f"{self.expr(args[1])}))"
+            )
+        if name == "Sm":  # sum
+            return self._sum_expr(args[0])
+        if name == "Mn":
+            return self._minmax_expr(args, is_min=True)
+        if name == "Mx":
+            return self._minmax_expr(args, is_min=False)
+        if name == "Ab":
+            t = self.fresh("ab")
+            # avoid multi-eval: use nested ternary on a single call is hard in
+            # pure expr; fall back to runtime helper
+            return f"ft_abs({self.expr(args[0])})"
+        if name == "Iv":
+            return f"ft_vi(ft_as_int({self.expr(args[0])}))"
+        if name == "Srt":
+            return f"ft_srt(({self.expr(args[0])}).v)"
+        if name == "Rv":
+            return f"ft_rv(({self.expr(args[0])}).v)"
+        if name == "Sl":
+            if len(args) == 3:
+                return (
+                    f"ft_sl(({self.expr(args[0])}).v, "
+                    f"ft_as_int({self.expr(args[1])}), ft_as_int({self.expr(args[2])}))"
+                )
+            return (
+                f"ft_sl(({self.expr(args[0])}).v, "
+                f"ft_as_int({self.expr(args[1])}), ft_list_len(({self.expr(args[0])}).v))"
+            )
+        if name == "Lo":  # list-of-one / list
+            if len(args) == 1:
+                return f"ft_lit1({self.expr(args[0])})"
+            return self._list_lit(A.ListLit(items=list(args)))
+        if name in ("O",):
+            return f"(ft_show({self.expr(args[0])}), ft_vn())"
+
+        # user fn
+        if name in self.fns:
+            fa = ", ".join(self.expr(a) for a in args)
+            return f"f_{name}({fa})"
+        raise WasmMinError(f"unknown function {name}")
+
+    def _sum_expr(self, arg: A.Node) -> str:
+        # Sm(list) — use a runtime helper
+        return f"ft_sum(({self.expr(arg)}).v)"
+
+    def _minmax_expr(self, args: List[A.Node], is_min: bool) -> str:
+        fn = "ft_min" if is_min else "ft_max"
+        if len(args) == 1:
+            return f"{fn}_list(({self.expr(args[0])}).v)"
+        # Mn(3,1,2) variadic scalars
+        cur = self.expr(args[0])
+        for a in args[1:]:
+            cur = f"ft_vi((ft_as_int({cur}) {'<' if is_min else '>'} ft_as_int({self.expr(a)})) ? ft_as_int({cur}) : ft_as_int({self.expr(a)}))"
+        return cur
 
 
 def emit_freestanding_c(src: str) -> str:
@@ -156,8 +703,6 @@ def emit_freestanding_c(src: str) -> str:
 
 
 def find_clang() -> Optional[str]:
-    import os
-    import shutil
     p = shutil.which("clang")
     if p:
         return p
@@ -175,8 +720,7 @@ def find_clang() -> Optional[str]:
     return None
 
 
-def compile_wasm(c_path: str, wasm_path: str, clang: str) -> tuple[bool, str]:
-    import subprocess
+def compile_wasm(c_path: str, wasm_path: str, clang: str) -> Tuple[bool, str]:
     cmd = [
         clang,
         "--target=wasm32",

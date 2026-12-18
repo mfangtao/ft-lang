@@ -1,0 +1,24 @@
+// cookbook-level: binary search (adapted from 38_bsearch)
+F bsearch(xs,target){
+  lo=0
+  hi=Z(xs)-1
+  T hi<0{ return 0-1 }
+  ~lo<=hi{
+    mid=Iv((lo+hi)/2)
+    v=G(xs,mid)
+    T v==target{ return mid }
+    T v<target{ lo=mid+1 }
+    T v>target{ hi=mid-1 }
+  }
+  return 0-1
+}
+
+F main(){
+  xs=[1,3,5,7,9,11]
+  O(bsearch(xs,7))
+  O(bsearch(xs,2))
+  O(bsearch(xs,1))
+}
+// expect: 3
+// expect: -1
+// expect: 0

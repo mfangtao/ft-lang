@@ -3,23 +3,26 @@ const path = require("path");
 
 const wasmPath = process.argv[2] || "ft_examples/wasm_fib.wasm";
 const bytes = fs.readFileSync(wasmPath);
-let prints = [];
+
 const imports = {
   env: {
     print: (x) => {
-      prints.push(x);
       console.log(x);
+    },
+    print_str: (ptr, len) => {
+      const mem = new Uint8Array(instance.exports.memory.buffer);
+      const s = new TextDecoder().decode(mem.subarray(ptr, ptr + len));
+      console.log(s);
     },
   },
 };
+
+let instance = null;
 WebAssembly.instantiate(bytes, imports).then((r) => {
+  instance = r.instance;
   const e = r.instance.exports;
   if (e.ft_run_main) {
-    const v = e.ft_run_main();
-    console.log("main_ret", v);
-  }
-  if (e.f_fib) {
-    console.log("fib20", e.f_fib(20));
+    e.ft_run_main();
   }
 }).catch((e) => {
   console.error("wasm fail", e);

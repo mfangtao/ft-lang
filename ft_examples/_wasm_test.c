@@ -1,16 +1,295 @@
-/* FT freestanding wasm32 */
+
+/* FT freestanding wasm32 runtime */
+typedef struct { int t; int v; } V;
+
 __attribute__((import_module("env"), import_name("print")))
 void ft_print(int x);
+__attribute__((import_module("env"), import_name("print_str")))
+void ft_print_str(const char* p, int n);
+
+#define T_NUL 0
+#define T_BOO 1
+#define T_INT 2
+#define T_LST 3
+
+#define FT_HEAP 65536
+static int ft_heap[FT_HEAP];
+static int ft_hp = 1;          /* 0 reserved = null handle */
+
+static V ft_vn(void) { V r; r.t = T_NUL; r.v = 0; return r; }
+static V ft_vi(int x) { V r; r.t = T_INT; r.v = x; return r; }
+static V ft_vb(int b) { V r; r.t = T_BOO; r.v = b ? 1 : 0; return r; }
+static V ft_vl(int p) { V r; r.t = T_LST; r.v = p; return r; }
+
+static int ft_as_int(V x) {
+  if (x.t == T_INT) return x.v;
+  if (x.t == T_BOO) return x.v;
+  return x.v;
+}
+
+static int ft_alloc(int n) {
+  int p = ft_hp;
+  ft_hp += n;
+  if (ft_hp >= FT_HEAP) {
+    ft_print(-99999); /* heap exhausted */
+  }
+  return p;
+}
+
+/* list handle: heap[p]=len, heap[p+1]=cap, heap[p+2]=data
+   element i = two cells at data+2*i : (tag, val) */
+static int ft_list_new(int cap) {
+  if (cap < 4) cap = 4;
+  int p = ft_alloc(3);
+  int d = ft_alloc(cap * 2);
+  ft_heap[p] = 0;
+  ft_heap[p + 1] = cap;
+  ft_heap[p + 2] = d;
+  return p;
+}
+
+static int ft_list_len(int p) { return ft_heap[p]; }
+
+static V ft_list_get(int p, int i) {
+  V r;
+  int d = ft_heap[p + 2];
+  r.t = ft_heap[d + 2 * i];
+  r.v = ft_heap[d + 2 * i + 1];
+  return r;
+}
+
+static void ft_list_set(int p, int i, V v) {
+  int d = ft_heap[p + 2];
+  ft_heap[d + 2 * i] = v.t;
+  ft_heap[d + 2 * i + 1] = v.v;
+}
+
+static int ft_list_push(int p, V v) {
+  int len = ft_heap[p];
+  int cap = ft_heap[p + 1];
+  int d = ft_heap[p + 2];
+  if (len >= cap) {
+    int ncap = cap * 2;
+    int nd = ft_alloc(ncap * 2);
+    for (int i = 0; i < len * 2; i++) ft_heap[nd + i] = ft_heap[d + i];
+    ft_heap[p + 2] = nd;
+    ft_heap[p + 1] = ncap;
+    d = nd;
+  }
+  ft_heap[d + 2 * len] = v.t;
+  ft_heap[d + 2 * len + 1] = v.v;
+  ft_heap[p] = len + 1;
+  return p;
+}
+
+/* ---- printing ---- */
+static char ft_buf[2048];
+static int ft_bn;
+
+static void ft_puts(const char* s, int n) {
+  for (int i = 0; i < n; i++) {
+    if (ft_bn < (int)sizeof(ft_buf) - 1) ft_buf[ft_bn++] = s[i];
+  }
+}
+
+static void ft_putint(int x) {
+  if (x == 0) { ft_puts("0", 1); return; }
+  if (x < 0) { ft_puts("-", 1); }
+  unsigned u = (unsigned)x;
+  if (x < 0) u = (unsigned)(-(x + 1)) + 1u;
+  char tmp[16];
+  int n = 0;
+  while (u) { tmp[n++] = (char)('0' + (u % 10u)); u /= 10u; }
+  while (n--) ft_puts(&tmp[n], 1);
+}
+
+static void ft_fmt(V x, int depth) {
+  if (x.t == T_INT) { ft_putint(x.v); return; }
+  if (x.t == T_BOO) {
+    if (x.v) ft_puts("true", 4); else ft_puts("false", 5);
+    return;
+  }
+  if (x.t == T_NUL) { ft_puts("null", 4); return; }
+  /* list */
+  if (depth > 6) { ft_puts("[...]", 5); return; }
+  int p = x.v;
+  int n = ft_heap[p];
+  int d = ft_heap[p + 2];
+  ft_puts("[", 1);
+  for (int i = 0; i < n; i++) {
+    if (i) ft_puts(",", 1);
+    V e;
+    e.t = ft_heap[d + 2 * i];
+    e.v = ft_heap[d + 2 * i + 1];
+    ft_fmt(e, depth + 1);
+  }
+  ft_puts("]", 1);
+}
+
+static void ft_show(V x) {
+  ft_bn = 0;
+  ft_fmt(x, 0);
+  ft_print_str(ft_buf, ft_bn);
+}
+
+/* ---- numeric helpers ---- */
+static V ft_add(V a, V b) {
+  if (a.t == T_LST || b.t == T_LST) {
+    /* list concat */
+    if (a.t != T_LST || b.t != T_LST) return ft_vn();
+    int la = ft_list_len(a.v), lb = ft_list_len(b.v);
+    int out = ft_list_new(la + lb + 1);
+    for (int i = 0; i < la; i++) ft_list_push(out, ft_list_get(a.v, i));
+    for (int i = 0; i < lb; i++) ft_list_push(out, ft_list_get(b.v, i));
+    return ft_vl(out);
+  }
+  return ft_vi(ft_as_int(a) + ft_as_int(b));
+}
+static V ft_sub(V a, V b) { return ft_vi(ft_as_int(a) - ft_as_int(b)); }
+static V ft_mul(V a, V b) { return ft_vi(ft_as_int(a) * ft_as_int(b)); }
+static V ft_div(V a, V b) {
+  int x = ft_as_int(a), y = ft_as_int(b);
+  if (y == 0) return ft_vi(0);
+  /* floor div (Python-style) */
+  int q = x / y;
+  if ((x % y != 0) && ((x < 0) != (y < 0))) q--;
+  return ft_vi(q);
+}
+static V ft_mod(V a, V b) {
+  int x = ft_as_int(a), y = ft_as_int(b);
+  if (y == 0) return ft_vi(0);
+  int r = x % y;
+  if (r != 0 && ((r < 0) != (y < 0))) r += y;
+  return ft_vi(r);
+}
+static V ft_neg(V a) { return ft_vi(-ft_as_int(a)); }
+static V ft_not(V a) {
+  int t = 0;
+  if (a.t == T_BOO) t = a.v;
+  else if (a.t == T_INT) t = a.v != 0;
+  else if (a.t == T_LST) t = ft_list_len(a.v) != 0;
+  else t = 0;
+  return ft_vb(!t);
+}
+
+static int ft_truthy(V a) {
+  if (a.t == T_BOO) return a.v;
+  if (a.t == T_INT) return a.v != 0;
+  if (a.t == T_LST) return ft_list_len(a.v) != 0;
+  return 0;
+}
+
+static V ft_eq(V a, V b) {
+  if (a.t != b.t) return ft_vb(0);
+  if (a.t == T_LST) {
+    int la = ft_list_len(a.v), lb = ft_list_len(b.v);
+    if (la != lb) return ft_vb(0);
+    for (int i = 0; i < la; i++) {
+      V x = ft_list_get(a.v, i), y = ft_list_get(b.v, i);
+      if (!ft_truthy(ft_eq(x, y))) return ft_vb(0);
+    }
+    return ft_vb(1);
+  }
+  return ft_vb(a.v == b.v);
+}
+
+static V ft_lt(V a, V b) { return ft_vb(ft_as_int(a) < ft_as_int(b)); }
+static V ft_gt(V a, V b) { return ft_vb(ft_as_int(a) > ft_as_int(b)); }
+static V ft_le(V a, V b) { return ft_vb(ft_as_int(a) <= ft_as_int(b)); }
+static V ft_ge(V a, V b) { return ft_vb(ft_as_int(a) >= ft_as_int(b)); }
+
+static V ft_mklist(int n, V* items) {
+  int p = ft_list_new(n + 1);
+  for (int i = 0; i < n; i++) ft_list_push(p, items[i]);
+  return ft_vl(p);
+}
+
+static V ft_lit1(V a) { V xs[1]; xs[0]=a; return ft_mklist(1, xs); }
+static V ft_lit2(V a, V b) { V xs[2]; xs[0]=a; xs[1]=b; return ft_mklist(2, xs); }
+static V ft_lit3(V a, V b, V c) { V xs[3]; xs[0]=a; xs[1]=b; xs[2]=c; return ft_mklist(3, xs); }
+static V ft_lit4(V a, V b, V c, V d) { V xs[4]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; return ft_mklist(4, xs); }
+static V ft_lit5(V a, V b, V c, V d, V e) { V xs[5]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; return ft_mklist(5, xs); }
+static V ft_lit6(V a, V b, V c, V d, V e, V f) {
+  V xs[6]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; xs[5]=f; return ft_mklist(6, xs); }
+static V ft_lit7(V a, V b, V c, V d, V e, V f, V g) {
+  V xs[7]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; xs[5]=f; xs[6]=g; return ft_mklist(7, xs); }
+static V ft_lit8(V a, V b, V c, V d, V e, V f, V g, V h) {
+  V xs[8]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; xs[5]=f; xs[6]=g; xs[7]=h; return ft_mklist(8, xs); }
+
+static V ft_sum(int p) {
+  int s = 0, n = ft_list_len(p), d = ft_heap[p + 2];
+  for (int i = 0; i < n; i++) {
+    V e; e.t = ft_heap[d + 2 * i]; e.v = ft_heap[d + 2 * i + 1];
+    s += ft_as_int(e);
+  }
+  return ft_vi(s);
+}
+static V ft_min_list(int p) {
+  int n = ft_list_len(p);
+  if (n <= 0) return ft_vn();
+  V m = ft_list_get(p, 0);
+  for (int i = 1; i < n; i++) {
+    V e = ft_list_get(p, i);
+    if (ft_as_int(e) < ft_as_int(m)) m = e;
+  }
+  return m;
+}
+static V ft_max_list(int p) {
+  int n = ft_list_len(p);
+  if (n <= 0) return ft_vn();
+  V m = ft_list_get(p, 0);
+  for (int i = 1; i < n; i++) {
+    V e = ft_list_get(p, i);
+    if (ft_as_int(e) > ft_as_int(m)) m = e;
+  }
+  return m;
+}
+static V ft_abs(V a) {
+  int x = ft_as_int(a);
+  return ft_vi(x < 0 ? -x : x);
+}
+static V ft_srt(int p) {
+  int n = ft_list_len(p);
+  int out = ft_list_new(n + 1);
+  for (int i = 0; i < n; i++) ft_list_push(out, ft_list_get(p, i));
+  /* insertion sort on ints (stable) */
+  for (int i = 1; i < n; i++) {
+    V key = ft_list_get(out, i);
+    int j = i - 1;
+    while (j >= 0 && ft_as_int(ft_list_get(out, j)) > ft_as_int(key)) {
+      ft_list_set(out, j + 1, ft_list_get(out, j));
+      j--;
+    }
+    ft_list_set(out, j + 1, key);
+  }
+  return ft_vl(out);
+}
+static V ft_rv(int p) {
+  int n = ft_list_len(p);
+  int out = ft_list_new(n + 1);
+  for (int i = n - 1; i >= 0; i--) ft_list_push(out, ft_list_get(p, i));
+  return ft_vl(out);
+}
+static V ft_sl(int p, int a, int b) {
+  int n = ft_list_len(p);
+  if (a < 0) a = 0;
+  if (b > n) b = n;
+  int out = ft_list_new((b > a ? b - a : 0) + 1);
+  for (int i = a; i < b; i++) ft_list_push(out, ft_list_get(p, i));
+  return ft_vl(out);
+}
+
 __attribute__((export_name("f_fib")))
-int f_fib(int n) {
-  return ((n < 2) ? n : (f_fib((n - 1)) + f_fib((n - 2))));
+V f_fib(V n) {
+  return (ft_truthy(ft_lt(n, ft_vi(2))) ? (n) : (ft_add(f_fib(ft_sub(n, ft_vi(1))), f_fib(ft_sub(n, ft_vi(2))))));
 }
 
 __attribute__((export_name("f_main")))
-int f_main(void) {
-  (void)((ft_print(f_fib(10)), 0));
-  return f_fib(20);
+V f_main(void) {
+  (void)((ft_show(f_fib(ft_vi(10))), ft_vn()));
+  return f_fib(ft_vi(20));
+  return ft_vn();
 }
 
 __attribute__((export_name("ft_run_main")))
-int ft_run_main(void) { return (int)f_main(); }
+int ft_run_main(void) { V r = f_main(); if (r.t != T_NUL) ft_show(r); return 0; }

@@ -1,0 +1,23 @@
+// cookbook-level: matrix transpose (adapted from 37_transpose)
+F transpose(m){
+  rows=Z(m)
+  cols=Z(G(m,0))
+  out=[]
+  j=0
+  ~j<cols{
+    row=[]
+    i=0
+    ~i<rows{ P(row,G(G(m,i),j)) i=i+1 }
+    P(out,row)
+    j=j+1
+  }
+  return out
+}
+
+F main(){
+  m=[[1,2,3],[4,5,6]]
+  O(transpose(m))
+  O(transpose([[1,2],[3,4],[5,6]]))
+}
+// expect: [[1,4],[2,5],[3,6]]
+// expect: [[1,3,5],[2,4,6]]

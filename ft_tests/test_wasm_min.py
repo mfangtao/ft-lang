@@ -14,7 +14,7 @@ FIB = "F fib(n)=n<2?n:fib(n-1)+fib(n-2)\nF main(){O(fib(10)) fib(20)}\n"
 
 def test_freestanding_emits_c():
     c = emit_freestanding_c(FIB)
-    assert "int f_fib(int n)" in c
+    assert "f_fib" in c
     assert "ft_print" in c
 
 
