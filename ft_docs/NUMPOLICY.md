@@ -26,6 +26,7 @@
 | `JsonP("2.0")==2` | `true`（值等价于 int 2） |
 
 JSON 数字 `2.5` 往返无损；**仅整值 float 文本形式不保**（类型标仍是 `f`）。跨语言对齐请对整值 float 做 `int` 归一后再比文本（见 `ft_bench/med5_report.md` 的 `jconv`）。
+**native ftvm 与 VM 一致**（`Y`=`f`、打印 `2`、`==2` 均相同；见 `ft_docs/NATIVE_VM.md`）。
 
 ## 2. Map 键
 

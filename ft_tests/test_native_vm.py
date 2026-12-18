@@ -44,6 +44,34 @@ def _native_output(src: str, workdir: Path) -> str:
     return r.stdout
 
 
+def _native_run(src: str, workdir: Path, tag: str = "prog"):
+    """Build + run, returning (returncode, stdout, stderr). Does not raise on
+    non-zero exit (needed for uncaught-error cases)."""
+    ft = workdir / f"{tag}.ft"
+    ft.write_text(src, encoding="utf-8")
+    exe = workdir / f"{tag}.exe"
+    code, exe_s = buildx(str(ft), str(exe))
+    if code != 0:
+        raise RuntimeError(f"buildx failed for:\n{src}")
+    r = subprocess.run([exe_s], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=60)
+    return r.returncode, r.stdout, r.stderr
+
+
+def _vm_err(src: str) -> str:
+    """Return `ft error: ...` for an uncaught Python-VM error (mirrors ft.cli)."""
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            run(src)
+    except Exception as e:  # noqa: BLE001 - any FTError
+        from ft.errors import FTError
+        if isinstance(e, FTError):
+            return "ft error: " + e.format(None)
+        return f"ft error: {e}"
+    raise AssertionError(f"expected a runtime error for:\n{src}")
+
+
 def _assert_parity(src: str, workdir: Path) -> None:
     vm = _vm_output(src)
     nat = _native_output(src, workdir)
@@ -75,6 +103,7 @@ CASES = [
     ("map_keys", 'F main(){d={"a":1,"b":2} O(K(d)) O(G(d,"a")) O(H(d,"b"))}'),
     ("in_op", 'F main(){O(2 in [1,2,3]) O(9 in [1,2]) O("b" in "abc")}'),
     ("float_add", "F main(){O(1.5+2.5) O(1/2) O(3.0)}"),
+    ("float_repr", "F main(){O(0.1) O(0.3) O(0.1+0.2) O(1.0/3) O(2.5) O(100000000000000000000.0)}"),
     ("list_ops", "F main(){O(P([1,2],3)) O(C([1],[2])) O(Sm([1,2,3])) O(Mx([1,9,3])) O(Mn([4,2])) O(Ab(-5))}"),
     ("str_ops", 'F main(){O(Upr("ab")) O(Lwr("AB")) O(Trim("  x  ")) O(Rep("aaa","a","b"))}'),
     ("srt_uniq", "F main(){O(Srt([3,1,2])) O(Uniq([1,1,2,2,3]))}"),
@@ -242,6 +271,67 @@ def test_fib22_under_20ms() -> None:
         assert best < 20.0, f"fib(22) too slow: {best:.2f} ms"
 
 
+def test_uncaught_error_format() -> None:
+    """Uncaught runtime errors print `ft error: line:col: msg`, matching the VM."""
+    if not find_c_compiler():
+        _skip("no C compiler")
+        return
+    cases = [
+        ("div0", "F main(){O(1/0)}"),
+        ("index_oob", "F main(){O([1,2][9])}"),
+        ("undefined", "F main(){O(nope)}"),
+        ("assert", "F main(){Assert(false)}"),
+        ("recursion", "F f(n)=f(n+1)\nF main(){f(0)}"),
+    ]
+    with tempfile.TemporaryDirectory(prefix="ft_native_err_") as td:
+        workdir = Path(td)
+        for name, src in cases:
+            expect = _vm_err(src)
+            code, _out, err = _native_run(src, workdir, tag=name)
+            got = (err or "").strip()
+            assert code != 0, f"{name}: native should exit non-zero"
+            assert got.startswith("ft error: "), f"{name}: bad prefix: {got!r}"
+            assert got == expect, (
+                f"{name}: error mismatch\n--- source ---\n{src}\n"
+                f"--- vm ---\n{expect!r}\n--- native ---\n{got!r}"
+            )
+            print("OK err", name, "->", got)
+
+
+def test_int64_overflow_wrap() -> None:
+    """int64 overflow WRAPS (two's complement) in native ftvm.
+
+    This is a deliberate divergence from the Python VM (arbitrary precision).
+    Policy is documented in ft_docs/NATIVE_VM.md; this pins the wrap semantics.
+    """
+    if not find_c_compiler():
+        _skip("no C compiler")
+        return
+    with tempfile.TemporaryDirectory(prefix="ft_native_ovf_") as td:
+        workdir = Path(td)
+        # INT64_MAX + 1 -> INT64_MIN
+        code, out, err = _native_run(
+            "F main(){O(9223372036854775807+1)}", workdir, tag="ovf_add")
+        assert code == 0, f"ovf_add failed: {err}"
+        assert out.strip() == "-9223372036854775808", f"ovf_add wrap: {out!r}"
+        # INT64_MAX * 2 -> -2
+        code, out, err = _native_run(
+            "F main(){O(9223372036854775807*2)}", workdir, tag="ovf_mul")
+        assert code == 0, f"ovf_mul failed: {err}"
+        assert out.strip() == "-2", f"ovf_mul wrap: {out!r}"
+        # a+a (both INT64_MAX) -> -2
+        code, out, err = _native_run(
+            "F main(){a=9223372036854775807 O(a+a)}", workdir, tag="ovf_sum")
+        assert code == 0, f"ovf_sum failed: {err}"
+        assert out.strip() == "-2", f"ovf_sum wrap: {out!r}"
+        # in-range stays exact
+        code, out, err = _native_run(
+            "F main(){O(1000000000000000000+7)}", workdir, tag="ovf_ok")
+        assert code == 0, f"ovf_ok failed: {err}"
+        assert out.strip() == "1000000000000000007", f"ovf_ok: {out!r}"
+        print("OK int64 overflow wraps")
+
+
 def main() -> int:
     tests = [
         test_native_vm_parity,
@@ -249,6 +339,8 @@ def main() -> int:
         test_native_refuses_concurrency,
         test_examples_parity,
         test_fib22_under_20ms,
+        test_uncaught_error_format,
+        test_int64_overflow_wrap,
     ]
     failed = 0
     for t in tests:

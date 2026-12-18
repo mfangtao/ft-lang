@@ -40,6 +40,57 @@ python -m ft_tests.test_native_vm                 # VM vs native differential
 v1 int-first; floats are tagged (`VT_FLT`) and supported for arith/print.
 String `Z`/indexing count UTF-8 code points.
 
+## Uncaught error format
+
+A runtime error that is not caught by `Guard` prints one line to stderr and
+exits non-zero:
+
+```
+ft error: line:col: msg
+```
+
+This matches the Python VM CLI boundary (`ft error: ` + `FTError.format()`
+= `line:col: message`). Source positions come from per-instruction `lines`/`cols`
+embedded by `codegen_native`, synced exactly like `ft/vm.py` (pure stack loads
+`LOAD_CONST/LOAD_NAME/POP/DUP` do not advance the reported position). Covered
+by `test_native_vm.test_uncaught_error_format` (div0, index OOB, undefined name,
+assert, recursion limit).
+
+## int overflow: WRAP (not arbitrary-precision)
+
+Native `VT_INT` is 64-bit and **wraps on overflow** (two's complement). This is
+a deliberate divergence from the Python VM (arbitrary-precision ints):
+
+| expr | Python VM | native ftvm |
+|------|-----------|-------------|
+| `9223372036854775807 + 1` | `9223372036854775808` | `-9223372036854775808` |
+| `9223372036854775807 * 2` | `18446744073709551614` | `-2` |
+
+In-range arithmetic is exact and matches the VM. Policy pinned by
+`test_native_vm.test_int64_overflow_wrap`. (Do not rely on overflow for
+cross-backend parity; keep values within ±2^63.)
+
+## Float representation
+
+`to_str`/print matches Python `str()`:
+
+- `nan` / `inf` / `-inf`
+- integral float prints as an int (`2.0`→`2`, `1e20`→`100000000000000000000`)
+- other floats use the **shortest round-trip** form (Python `repr`): `0.1`→`0.1`,
+  `0.1+0.2`→`0.30000000000000004`
+
+Locked by the `float_repr` parity case. Remaining known residual: the error
+message text for `Z`/`len` on a non-sequence still differs (`object of type
+'float' has no len()` in the VM vs `len: not a sequence` in native) — format and
+`line:col` match; only the wording differs.
+
+## JsonP("2.0") residual
+
+`JsonP("2.0")` → float (`Y`=`f`) but the integral-float print rule drops the
+trailing `.0` (`JsonS`/print → `2`). Type is preserved (`f`); `== 2` is true.
+Native ftvm agrees with the VM here. Full table in `ft_docs/NUMPOLICY.md` §1
+("JsonP(\"2.0\") residual").
+
 ## v1 builtins
 
 `O Z P G S C Rg Sp J K Vls H D Y Iv Fv Sv Bv Sm Mn Mx Ab Rv Cn Fd Sl Od Ch`

@@ -175,6 +175,24 @@ def emit_module_c(mod: Module, src_name: str = "ft") -> str:
             proto_parts.append("static const Ins %s[] = {\n%s\n};\n" % (lines_ins, ins_body))
         else:
             proto_parts.append("static const Ins %s[1] = {{0,0,0,0,0}};\n" % lines_ins)
+        # per-instruction source positions (1-based), len == ncode
+        ncode = len(rows)
+        pos_lines = list(p.lines[:ncode]) + [0] * max(0, ncode - len(p.lines))
+        pos_cols = list(p.cols[:ncode]) + [0] * max(0, ncode - len(p.cols))
+        lines_loc = f"P{pi}_lines"
+        cols_loc = f"P{pi}_cols"
+        if ncode:
+            proto_parts.append(
+                "static const int32_t %s[] = {%s};\n"
+                % (lines_loc, ", ".join(str(x) for x in pos_lines))
+            )
+            proto_parts.append(
+                "static const int32_t %s[] = {%s};\n"
+                % (cols_loc, ", ".join(str(x) for x in pos_cols))
+            )
+        else:
+            proto_parts.append("static const int32_t %s[1] = {0};\n" % lines_loc)
+            proto_parts.append("static const int32_t %s[1] = {0};\n" % cols_loc)
         if p.consts:
             cst_body = ",\n".join("  " + _const_c(c) for c in p.consts)
             proto_parts.append("static const Const %s[] = {\n%s\n};\n" % (lines_cst, cst_body))
@@ -182,7 +200,7 @@ def emit_module_c(mod: Module, src_name: str = "ft") -> str:
             proto_parts.append("static const Const %s[1] = {{C_NUL,0,0,0}};\n" % lines_cst)
 
         proto_rows.append(
-            "  {%s, %d, %s, %d, %s, %d, %s, %d, %s}" % (
+            "  {%s, %d, %s, %d, %s, %d, %s, %d, %s, %s, %s}" % (
                 c_str(p.name),
                 len(p.params),
                 lines_par,
@@ -192,6 +210,8 @@ def emit_module_c(mod: Module, src_name: str = "ft") -> str:
                 lines_cst,
                 len(p.names),
                 lines_name,
+                lines_loc,
+                cols_loc,
             )
         )
 

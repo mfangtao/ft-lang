@@ -43,7 +43,8 @@ typedef struct {
 
 static GuardCtx *g_guard;
 static char g_errmsg[512];
-static int  g_err_line, g_err_col;
+static int  g_err_line, g_err_col;      /* last synced source pos (innermost op) */
+static int  g_cur_ins_line, g_cur_ins_col; /* currently executing instruction's own pos */
 
 /* ---- forward ---- */
 static Value exec_proto(const Proto *p, Frame *frame);
@@ -390,7 +391,15 @@ static void ft_error(const char *fmt, ...) {
     if (g_guard && g_guard->active) {
         longjmp(g_guard->env, 1);
     }
-    fprintf(stderr, "ft error: %s\n", g_errmsg);
+    /* Match the Python VM CLI form `ft error: line:col: msg`.
+       Innermost synced position wins; fall back to the current instruction's
+       own position (mirrors FTError.locate(cur_line or lines[pc-1], ...)). */
+    int line = g_err_line ? g_err_line : g_cur_ins_line;
+    int col  = g_err_col  ? g_err_col  : g_cur_ins_col;
+    if (line)
+        fprintf(stderr, "ft error: %d:%d: %s\n", line, col, g_errmsg);
+    else
+        fprintf(stderr, "ft error: %s\n", g_errmsg);
     exit(1);
 }
 
@@ -494,16 +503,17 @@ static void sb_append_flt(char **buf, int64_t *n, int64_t *cap, double d) {
         sb_append_cstr(buf, n, cap, d > 0 ? "inf" : "-inf");
         return;
     }
-    if (d == (double)(int64_t)d && d >= -9007199254740992.0 && d <= 9007199254740992.0) {
-        snprintf(tmp, sizeof(tmp), "%lld", (long long)(int64_t)d);
+    if (d == floor(d)) {
+        /* integral float prints like str(int(v)) in Python */
+        if (d >= -9007199254740992.0 && d <= 9007199254740992.0)
+            snprintf(tmp, sizeof(tmp), "%lld", (long long)(int64_t)d);
+        else
+            snprintf(tmp, sizeof(tmp), "%.0f", d);
     } else {
-        /* Python-like shortest reasonable representation */
-        snprintf(tmp, sizeof(tmp), "%.17g", d);
-        /* trim trailing zeros from decimal form when possible */
-        if (strchr(tmp, '.') && !strchr(tmp, 'e') && !strchr(tmp, 'E')) {
-            char *e = tmp + strlen(tmp) - 1;
-            while (e > tmp && *e == '0') *e-- = 0;
-            if (e > tmp && *e == '.') *e = 0;
+        /* shortest representation that round-trips (Python repr) */
+        for (int prec = 15; prec <= 17; prec++) {
+            snprintf(tmp, sizeof(tmp), "%.*g", prec, d);
+            if (strtod(tmp, NULL) == d) break;
         }
     }
     sb_append_cstr(buf, n, cap, tmp);
@@ -945,6 +955,21 @@ static Value exec_proto(const Proto *p, Frame *frame) {
 
     while (pc < ncode) {
         const Ins *ins = &code[pc++];
+        /* Track source positions for error reporting. Pure stack loads
+           (LOAD_CONST/LOAD_NAME/POP/DUP) do not advance the synced position,
+           mirroring ft/vm.py so line:col matches the Python VM exactly. */
+        {
+            int32_t ix = pc - 1;
+            int ln = (p->lines && ix < ncode) ? p->lines[ix] : 0;
+            int cl = (p->cols  && ix < ncode) ? p->cols[ix]  : 0;
+            g_cur_ins_line = ln;
+            g_cur_ins_col  = cl;
+            if (ins->op != OP_LOAD_CONST && ins->op != OP_LOAD_NAME
+                && ins->op != OP_POP && ins->op != OP_DUP) {
+                g_err_line = ln;
+                g_err_col  = cl;
+            }
+        }
         switch (ins->op) {
         case OP_LOAD_CONST: {
             const Const *c = &p->consts[ins->a0];
@@ -969,7 +994,7 @@ static Value exec_proto(const Proto *p, Frame *frame) {
                 push(v);
             } else {
                 /* named protos pre-bound in globals */
-                ft_error("undefined name %s", nm);
+                ft_error("undefined name '%s'", nm);
             }
             break;
         }
@@ -992,7 +1017,7 @@ static Value exec_proto(const Proto *p, Frame *frame) {
             const char *nm = p->names[ins->a0];
             Value obj;
             if (!frame_get(frame, nm, &obj))
-                ft_error("undefined name %s", nm);
+                ft_error("undefined name '%s'", nm);
             for (int32_t i = 0; i < cnt - 1; i++)
                 obj = index_get(obj, idxs[i]);
             index_set(obj, idxs[cnt - 1], val);

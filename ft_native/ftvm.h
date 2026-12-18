@@ -139,6 +139,9 @@ typedef struct Proto {
     const Const *consts;
     int32_t      nnames;
     const char **names;
+    /* per-instruction 1-based source positions (len == ncode; may be NULL) */
+    const int32_t *lines;
+    const int32_t *cols;
 } Proto;
 
 typedef struct RecDef {
