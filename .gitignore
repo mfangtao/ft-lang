@@ -49,3 +49,6 @@ ft_examples/wasm_fib2.wasm
 ft_examples/wasm_add.wasm
 
 .tools/
+
+# keep the logtool demo input (glob above ignores *.log)
+!examples/logtool/sample.log

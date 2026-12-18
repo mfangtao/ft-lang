@@ -1,0 +1,14 @@
+2026-12-18 10:00:01 INFO  server started on port 8080
+2026-12-18 10:00:02 INFO  GET /api/users 200 12ms
+2026-12-18 10:00:05 WARN  slow query took 320ms on users
+2026-12-18 10:00:07 INFO  GET /api/orders 200 8ms
+2026-12-18 10:00:09 ERROR db connection timed out after 30s
+2026-12-18 10:00:10 INFO  retrying db connection 1/3
+2026-12-18 10:00:12 ERROR db connection timed out after 45s
+2026-12-18 10:00:13 WARN  slow query took 410ms on orders
+2026-12-18 10:00:15 INFO  GET /api/users 200 15ms
+2026-12-18 10:00:18 ERROR db connection timed out after 30s
+2026-12-18 10:00:20 INFO  db connection restored
+2026-12-18 10:00:22 DEBUG cache hit ratio 0.87
+2026-12-18 10:00:25 INFO  POST /api/orders 201 22ms
+2026-12-18 10:00:30 INFO  server shutdown complete
