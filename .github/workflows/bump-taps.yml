@@ -101,6 +101,9 @@ jobs:
 
       - name: Bump and push taps
         if: steps.tap.outputs.has == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TAP_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python scripts/bump_taps.py "v${{ steps.ver.outputs.version }}" \
             --scoop-dir ../ft-scoop --brew-dir ../homebrew-ft
