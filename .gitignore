@@ -47,3 +47,5 @@ ft_examples/wasm_fib.c
 ft_examples/wasm_fib.wasm
 ft_examples/wasm_fib2.wasm
 ft_examples/wasm_add.wasm
+
+.tools/
