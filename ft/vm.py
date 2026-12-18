@@ -14,6 +14,9 @@ __all__ = ["FTError", "Function", "Record", "RecordType", "Frame", "VM", "Builti
 
 _CUR_VM: Optional["VM"] = None
 
+# sentinel for single-lookup dict gets (a stored value is never this object)
+_MISSING = object()
+
 # FT call-depth cap (readable error instead of a raw Python RecursionError).
 MAX_CALL_DEPTH = 256
 
@@ -47,17 +50,19 @@ class Frame:
     def get(self, name: str) -> Any:
         f: Optional[Frame] = self
         while f is not None:
-            if name in f.locals:
-                return f.locals[name]
+            v = f.locals.get(name, _MISSING)
+            if v is not _MISSING:
+                return v
             f = f.parent
-        if name in BUILTINS:
-            return BUILTINS[name]
+        v = BUILTINS.get(name, _MISSING)
+        if v is not _MISSING:
+            return v
         raise FTError(f"undefined name {name!r}")
 
     def set(self, name: str, val: Any) -> None:
         f: Optional[Frame] = self
         while f is not None:
-            if name in f.locals:
+            if f.locals.get(name, _MISSING) is not _MISSING:
                 f.locals[name] = val
                 return
             f = f.parent
@@ -150,105 +155,229 @@ class VM:
     def exec_proto(self, proto: Proto, frame: Frame) -> Any:
         stack: List[Any] = []
         code = proto.code
-        pc = 0
+        consts = proto.consts
+        names = proto.names
+        lines = proto.lines
+        cols = proto.cols
+        ncode = len(code)
+        nlines = len(lines)
+        ncols = len(cols)
+        frame_locals = frame.locals
+        frame_get = frame.get
+        binop = self.binop
+        unop = self.unop
+        index_get = self.index_get
+        index_set = self.index_set
+        field_get = self.field_get
+        call = self.call
         iters: List[Any] = []
         iter_vals: List[Any] = []
         iter_idx: List[int] = []
+        cur_line = self.cur_line
+        cur_col = self.cur_col
+        pc = 0
+        LOAD_CONST = op.LOAD_CONST
+        LOAD_NAME = op.LOAD_NAME
+        STORE_NAME = op.STORE_NAME
+        LOAD_INDEX = op.LOAD_INDEX
+        STORE_INDEX = op.STORE_INDEX
+        LOAD_FIELD = op.LOAD_FIELD
+        BINOP = op.BINOP
+        UNOP = op.UNOP
+        CALL = op.CALL
+        MAKE_LIST = op.MAKE_LIST
+        MAKE_MAP = op.MAKE_MAP
+        MAKE_REC = op.MAKE_REC
+        MAKE_LAMBDA = op.MAKE_LAMBDA
+        BUILD_FN = op.BUILD_FN
+        JUMP = op.JUMP
+        JUMP_IF_FALSE = op.JUMP_IF_FALSE
+        JUMP_IF_TRUE = op.JUMP_IF_TRUE
+        RETURN = op.RETURN
+        POP = op.POP
+        DUP = op.DUP
+        ITER_NEW = op.ITER_NEW
+        ITER_NEXT = op.ITER_NEXT
+        ITER_POP = op.ITER_POP
 
-        def push(v: Any) -> None:
-            stack.append(v)
-
-        def pop() -> Any:
-            return stack.pop()
-
-        while pc < len(code):
-            self.cur_line = proto.lines[pc] if pc < len(proto.lines) else 0
-            self.cur_col = proto.cols[pc] if pc < len(proto.cols) else 0
+        while pc < ncode:
             o, arg = code[pc]
+            # Keep error positions accurate; skip sync on pure stack loads.
+            if o != LOAD_CONST and o != LOAD_NAME and o != POP and o != DUP:
+                ln = lines[pc] if pc < nlines else 0
+                if ln != cur_line:
+                    cur_line = ln
+                    self.cur_line = ln
+                cn = cols[pc] if pc < ncols else 0
+                if cn != cur_col:
+                    cur_col = cn
+                    self.cur_col = cn
             pc += 1
-            if o == op.LOAD_CONST:
-                push(proto.consts[arg])
-            elif o == op.LOAD_NAME:
-                push(frame.get(proto.names[arg]))
-            elif o == op.STORE_NAME:
-                v = pop()
-                frame.define(proto.names[arg], v)
-            elif o == op.LOAD_INDEX:
-                ix = pop()
-                obj = pop()
-                push(self.index_get(obj, ix))
-            elif o == op.STORE_INDEX:
+            if o == LOAD_NAME:
+                nm = names[arg]
+                v = frame_locals.get(nm, _MISSING)
+                if v is _MISSING:
+                    try:
+                        v = frame_get(nm)
+                    except FTError as e:
+                        raise e.locate(cur_line or (lines[pc - 1] if pc - 1 < nlines else 0),
+                                       cur_col or (cols[pc - 1] if pc - 1 < ncols else 0))
+                stack.append(v)
+            elif o == BINOP:
+                b = stack.pop()
+                a = stack.pop()
+                if type(a) is int and type(b) is int:
+                    s = arg
+                    if s == "+":
+                        stack.append(a + b)
+                    elif s == "<":
+                        stack.append(a < b)
+                    elif s == "-":
+                        stack.append(a - b)
+                    elif s == "*":
+                        stack.append(a * b)
+                    elif s == ">":
+                        stack.append(a > b)
+                    elif s == "<=":
+                        stack.append(a <= b)
+                    elif s == ">=":
+                        stack.append(a >= b)
+                    elif s == "==":
+                        stack.append(a == b)
+                    elif s == "!=":
+                        stack.append(a != b)
+                    elif s == "/":
+                        if b == 0:
+                            raise FTError("div0")
+                        stack.append(a // b)
+                    elif s == "%":
+                        if b == 0:
+                            raise FTError("mod0")
+                        stack.append(a % b)
+                    else:
+                        stack.append(binop(arg, a, b))
+                else:
+                    stack.append(binop(arg, a, b))
+            elif o == LOAD_CONST:
+                stack.append(consts[arg])
+            elif o == STORE_NAME:
+                frame_locals[names[arg]] = stack.pop()
+            elif o == CALL:
+                argc = arg
+                if argc:
+                    k = len(stack) - argc
+                    args = stack[k:]
+                    del stack[k:]
+                else:
+                    args = []
+                fn = stack.pop()
+                # Fast path: FT function calls (skip call() bookkeeping layers)
+                if fn.__class__ is Function:
+                    d = getattr(self._depth_tls, "d", 0) + 1
+                    self._depth_tls.d = d
+                    if d > MAX_CALL_DEPTH:
+                        self._depth_tls.d = d - 1
+                        raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
+                    fproto = self.mod.protos[fn.proto_idx]
+                    if len(args) != len(fproto.params):
+                        raise FTError(f"{fn.name} expects {len(fproto.params)} args, got {len(args)}")
+                    nframe = Frame(parent=fn.closure or self.globals)
+                    nf_locals = nframe.locals
+                    for pname, val in zip(fproto.params, args):
+                        nf_locals[pname] = val
+                    try:
+                        stack.append(self.exec_proto(fproto, nframe))
+                    except RecursionError:
+                        raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
+                    finally:
+                        self._depth_tls.d = d - 1
+                else:
+                    stack.append(call(fn, args))
+            elif o == JUMP:
+                pc = arg
+            elif o == JUMP_IF_FALSE:
+                if not stack.pop():
+                    pc = arg
+            elif o == RETURN:
+                return stack.pop() if stack else None
+            elif o == LOAD_INDEX:
+                ix = stack.pop()
+                obj = stack.pop()
+                stack.append(index_get(obj, ix))
+            elif o == JUMP_IF_TRUE:
+                if stack.pop():
+                    pc = arg
+            elif o == STORE_INDEX:
                 # stack: value, idx1..idxn   arg = (name_idx, n); x[i][j]=v walks to deepest
                 name_idx, cnt = arg
-                idxs = [pop() for _ in range(cnt)][::-1]
-                val = pop()
-                obj = frame.get(proto.names[name_idx])
+                if cnt:
+                    k = len(stack) - cnt
+                    idxs = stack[k:]
+                    del stack[k:]
+                else:
+                    idxs = []
+                val = stack.pop()
+                nm = names[name_idx]
+                obj = frame_locals.get(nm, _MISSING)
+                if obj is _MISSING:
+                    obj = frame_get(nm)
                 for ix in idxs[:-1]:
-                    obj = self.index_get(obj, ix)
-                self.index_set(obj, idxs[-1], val)
-            elif o == op.LOAD_FIELD:
-                obj = pop()
-                push(self.field_get(obj, proto.names[arg]))
-            elif o == op.BINOP:
-                b = pop()
-                a = pop()
-                push(self.binop(arg, a, b))
-            elif o == op.UNOP:
-                a = pop()
-                push(self.unop(arg, a))
-            elif o == op.CALL:
-                argc = arg
-                args = [pop() for _ in range(argc)][::-1]
-                fn = pop()
-                push(self.call(fn, args))
-            elif o == op.MAKE_LIST:
+                    obj = index_get(obj, ix)
+                index_set(obj, idxs[-1], val)
+            elif o == UNOP:
+                a = stack.pop()
+                stack.append(unop(arg, a))
+            elif o == POP:
+                stack.pop()
+            elif o == DUP:
+                stack.append(stack[-1])
+            elif o == LOAD_FIELD:
+                obj = stack.pop()
+                stack.append(field_get(obj, names[arg]))
+            elif o == MAKE_LIST:
                 n = arg
-                items = [pop() for _ in range(n)][::-1]
-                push(items)
-            elif o == op.MAKE_MAP:
+                if n:
+                    k = len(stack) - n
+                    items = stack[k:]
+                    del stack[k:]
+                else:
+                    items = []
+                stack.append(items)
+            elif o == MAKE_MAP:
                 n = arg
                 d = {}
                 pairs = []
                 for _ in range(n):
-                    v = pop()
-                    k = pop()
+                    v = stack.pop()
+                    k = stack.pop()
                     pairs.append((k, v))
                 for k, v in reversed(pairs):
                     d[k] = v
-                push(d)
-            elif o == op.MAKE_REC:
+                stack.append(d)
+            elif o == MAKE_REC:
                 name_idx, n, keys = arg
-                vals = [pop() for _ in range(n)][::-1]
+                if n:
+                    k = len(stack) - n
+                    vals = stack[k:]
+                    del stack[k:]
+                else:
+                    vals = []
                 fields = {k: v for k, v in zip(keys, vals)}
-                push(Record(type_name=proto.names[name_idx], fields=fields))
-            elif o == op.MAKE_LAMBDA:
+                stack.append(Record(type_name=names[name_idx], fields=fields))
+            elif o == MAKE_LAMBDA:
                 lp = self.mod.protos[arg]
-                push(Function(proto_idx=arg, name="<lambda>", params=lp.params, closure=frame))
-            elif o == op.BUILD_FN:
+                stack.append(Function(proto_idx=arg, name="<lambda>", params=lp.params, closure=frame))
+            elif o == BUILD_FN:
                 fp = self.mod.protos[arg]
-                push(Function(proto_idx=arg, name=fp.name, params=fp.params, closure=frame))
-            elif o == op.JUMP:
-                pc = arg
-            elif o == op.JUMP_IF_FALSE:
-                if not self.truthy(pop()):
-                    pc = arg
-            elif o == op.JUMP_IF_TRUE:
-                if self.truthy(pop()):
-                    pc = arg
-            elif o == op.RETURN:
-                return pop() if stack else None
-            elif o == op.POP:
-                pop()
-            elif o == op.DUP:
-                push(stack[-1])
-            elif o == op.ITER_NEW:
-                it = pop()
+                stack.append(Function(proto_idx=arg, name=fp.name, params=fp.params, closure=frame))
+            elif o == ITER_NEW:
+                it = stack.pop()
                 # maps yield [k,v] lists (parity with JS and C v_iter_list)
                 seq = [[k, v] for k, v in it.items()] if isinstance(it, dict) else list(it)
                 iters.append(seq)
                 iter_vals.append(seq)
                 iter_idx.append(0)
-            elif o == op.ITER_NEXT:
+            elif o == ITER_NEXT:
                 ii = len(iter_idx) - 1
                 if iter_idx[ii] >= len(iters[ii]):
                     iters.pop()
@@ -256,16 +385,16 @@ class VM:
                     iter_idx.pop()
                     pc = arg  # done
                 else:
-                    push(iters[ii][iter_idx[ii]])
+                    stack.append(iters[ii][iter_idx[ii]])
                     iter_idx[ii] += 1
-            elif o == op.ITER_POP:
+            elif o == ITER_POP:
                 # break out of for-each: drop the innermost iterator
                 iters.pop()
                 iter_vals.pop()
                 iter_idx.pop()
             else:
                 raise FTError(f"bad opcode {o}")
-        return pop() if stack else None
+        return stack.pop() if stack else None
 
     # ---- helpers ----
     def truthy(self, v: Any) -> bool:
