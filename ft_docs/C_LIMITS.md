@@ -4,9 +4,9 @@
 
 对比 `ft/builtins.py` 的 `BUILTINS` 与 `ft/codegen_c.py` 的 dispatch 表：
 
-- VM（Python）内置名：**114** 个（含英文别名）
-- C 后端已登记：**102** 个
-- 共有：102；C 后端没有额外独占内置
+- VM（Python）内置名：**137** 个（含英文别名与并发 `Go/Wait/Sleep/Chan/Put/Take/Par`）
+- C 后端已登记：**125** 个
+- 共有：125；C 后端没有额外独占内置
 
 **VM 有、C 后端缺（12 个，std v3 文件/JSON/时间/文本组）：**
 
@@ -35,9 +35,11 @@ ft error: C backend does not implement builtin(s): Now (ft buildc refuses to emi
 
 用户自行绑定同名（参数/赋值/嵌套 `F Now(){…}`）时不会误报。写可移植代码时避免在
 C/native 路径使用这 12 个内置，或把它们隔离在 VM/JS 后端。
-其余 102 个（`O Z P G S C Rg Sp J K Vls H D Y Iv Fv Sv Bv Sm Mn Mx Ab Rv Cn Fd
+其余 125 个（`O Z P G S C Rg Sp J K Vls H D Y Iv Fv Sv Bv Sm Mn Mx Ab Rv Cn Fd
 Sl Od Ch Srt SrtK Flt Mp Enum Zip Chunk Uniq Flatten Starts Ends Trim Upr Lwr Rep
-Env Exit Assert Floor Ceil Round Pow Sqrt Clamp Fmt Guard` 及英文别名）已支持。
+Env Exit Assert Floor Ceil Round Pow Sqrt Clamp Fmt Guard
+Go Wait Sleep Chan Put Take Par` 及英文别名）已支持。并发在 `buildc` 走真实
+OS 线程（Win32 / pthreads；wasm 下顺序回退），见 `ft_docs/CONCURRENCY.md`。
 
 ## 2. map 键类型端到端（157）
 

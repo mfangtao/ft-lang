@@ -24,7 +24,7 @@
 | **Python VM** (`ft run`) | **真线程**（`threading`）。`Go` 即开线程；`Wait` join；`Sleep` 真睡眠。 |
 | **native ftvm** (`ft buildx` / `ft nativevm`) | **真线程**（Win32 / pthreads）。解释器栈 thread-local；`Chan` 无界队列；退出前 join-all。`ccall` 仍编译期拒绝。 |
 | **JS** (`ft build` → node) | **顺序执行**：`Go(fn)` 立即调用并缓存结果，`Wait` 取结果。无并行加速。`Sleep` 为空操作。 |
-| **C99 独立后端** (`ft buildc`) | **未实现**。使用 `Go/Wait/Sleep/Chan/Put/Take/Par` 时 `buildc` 编译期拒绝（同文件/JSON/时间组策略）。 |
+| **C99 独立后端** (`ft buildc`) | **真线程**（Win32 / pthreads），与 ftvm 同设计：Task/Chan 值类型、无界 MPMC、退出前 join-all。`Y(task)="t"` / `Y(chan)="c"`。wasm/`FT_NO_THREADS` 下 `Go` 顺序执行（同 JS）。 |
 
 ## 示例（可运行）
 

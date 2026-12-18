@@ -192,6 +192,117 @@ def test_buildc_cli_unknown_builtin(tmp_path=None):
         assert "Now" in (r.stderr + r.stdout)
 
 
+# ---- concurrency (Go/Wait/Sleep/Chan/Put/Take/Par) ------------------------
+
+CONC_CASES = [
+    ("go_wait", "F add(a,b){return a+b}\nF main(){t=Go(add,1,2) O(Wait(t))}"),
+    ("go_wait_list",
+     "F id(x){return x}\nF main(){ts=[Go(id,1),Go(id,2),Go(id,3)] O(Wait(ts))}"),
+    ("go_lambda", "F main(){t=Go(()=>7*6) O(Wait(t))}"),
+    ("go_side_effect",
+     "F bump(xs){P(xs,99) return 0}\nF main(){xs=[] t=Go(bump,xs) Wait(t) O(xs)}"),
+    ("chan_put_take",
+     "F produce(ch){Put(ch,10) Put(ch,20) return 0}\n"
+     "F main(){ch=Chan() t=Go(produce,ch) O(Take(ch)) O(Take(ch)) Wait(t)}"),
+    ("chan_values",
+     'F produce(ch){Put(ch,"a") Put(ch,"b") return 0}\n'
+     "F main(){ch=Chan() t=Go(produce,ch) acc=[] "
+     "acc=P(acc,Take(ch)) acc=P(acc,Take(ch)) Wait(t) O(acc)}"),
+    ("par_map",
+     "F sq(x){return x*x}\nF main(){O(Par([1,2,3,4],sq)) O(Par([],sq)) "
+     "O(Par([2,4],(x)=>x+1))}"),
+    ("task_type", "F main(){t=Go(()=>1) O(Y(t)) O(Y(Chan()))}"),
+    ("sleep_seq", 'F main(){Sleep(1) O("slept")}'),
+    ("go_aliases", "F main(){t=go(()=>7*6) O(wait(t)) sleep(1)}"),
+    ("fire_and_forget",
+     "F mark(xs){P(xs,1) return 0}\nF main(){xs=[] t=Go(mark,xs) Sleep(50) O(xs)}"),
+    ("wait_err_guard",
+     "F boom(){return 1/0}\n"
+     'F main(){t=Go(boom) O(Guard(()=>Wait(t),"caught"))}'),
+]
+
+
+def test_buildc_concurrency_emits():
+    c = emit_c("F main(){t=Go(()=>1) O(Wait(t)) O(Chan()) O(Par([1],(x)=>x))}")
+    for name in ("bi_Go", "bi_Wait", "bi_Sleep", "bi_Chan", "bi_Put", "bi_Take",
+                 "bi_Par", "join_pending_tasks"):
+        assert name in c, name
+
+
+def test_buildc_concurrency_no_longer_unsupported():
+    from ft.codegen_c import find_unsupported_builtins
+    from ft.parser import parse
+    src = ("F main(){t=Go(()=>1) Wait(t) Sleep(1) ch=Chan() Put(ch,1) "
+           "Take(ch) Par([1],(x)=>x)}")
+    assert find_unsupported_builtins(parse(src)) == []
+
+
+def test_buildc_go_wait_differential():
+    """VM vs buildc+C compile parity for concurrency when a C compiler exists."""
+    import io
+    import contextlib
+    import tempfile
+    from ft.api import run
+    comp = find_c_compiler()
+    if not comp:
+        print("skip: no C compiler")
+        return
+    for name, src in CONC_CASES:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            run(src)
+        vm_out = buf.getvalue()
+        with tempfile.TemporaryDirectory() as d:
+            nat = _compile_and_run(emit_c(src), Path(d))
+        assert nat == vm_out, (name, src, vm_out, nat)
+
+
+def test_buildc_sleep_overlap_parallel():
+    """Two 30ms naps should finish far under a serial budget."""
+    import time
+    import tempfile
+    comp = find_c_compiler()
+    if not comp:
+        print("skip: no C compiler")
+        return
+    src = (
+        "F nap(){Sleep(30) return 1}\n"
+        "F main(){\n"
+        "  a=Go(nap) b=Go(nap)\n"
+        "  O(Wait([a,b]))\n"
+        "}\n"
+    )
+    t0 = time.perf_counter()
+    with tempfile.TemporaryDirectory() as d:
+        out = _compile_and_run(emit_c(src), Path(d))
+    elapsed = time.perf_counter() - t0
+    assert "[1,1]" in out
+    assert elapsed < 2.0
+
+
+def test_buildc_guard_lambda_parity():
+    """Guard(()=>..., fb) must call the thunk (not return the lambda)."""
+    import io
+    import contextlib
+    import tempfile
+    from ft.api import run
+    comp = find_c_compiler()
+    if not comp:
+        print("skip: no C compiler")
+        return
+    for src in (
+        "F main(){O(Guard(()=>1/0,-1)) O(Guard(()=>7,0))}",
+        "F main(){O(Guard(1/0,-1))}",
+    ):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            run(src)
+        vm_out = buf.getvalue()
+        with tempfile.TemporaryDirectory() as d:
+            nat = _compile_and_run(emit_c(src), Path(d))
+        assert nat == vm_out, (src, vm_out, nat)
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_") and callable(fn):

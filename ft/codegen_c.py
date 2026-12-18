@@ -22,6 +22,89 @@ _RT_CORE = r"""
 #include <stdint.h>
 #include <math.h>
 #include <setjmp.h>
+#include <time.h>
+
+/* ---- OS threads (Win32 / pthreads) for Go/Wait/Sleep/Chan/Put/Take/Par ----
+   Real threads match ftvm (ft_native/ftvm.c). wasm / FT_NO_THREADS fall back
+   to sequential Go (JS-backend style). Shared heap values are not locked. */
+#if defined(__wasm__)
+#define FT_NO_THREADS 1
+#endif
+
+#if defined(FT_NO_THREADS)
+typedef int FtMutex;
+typedef int FtCond;
+typedef int FtThread;
+#define FT_TLS
+static void ft_mutex_init(FtMutex *m) { (void)m; }
+static void ft_mutex_lock(FtMutex *m) { (void)m; }
+static void ft_mutex_unlock(FtMutex *m) { (void)m; }
+static void ft_cond_init(FtCond *c) { (void)c; }
+static void ft_cond_wait(FtCond *c, FtMutex *m) { (void)c; (void)m; }
+static void ft_cond_signal(FtCond *c) { (void)c; }
+static void ft_cond_broadcast(FtCond *c) { (void)c; }
+static void ft_sleep_ms(int64_t ms) { (void)ms; }
+#elif defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+typedef CRITICAL_SECTION FtMutex;
+typedef CONDITION_VARIABLE FtCond;
+typedef HANDLE FtThread;
+#if defined(_MSC_VER)
+#define FT_TLS __declspec(thread)
+#else
+#define FT_TLS __thread
+#endif
+static void ft_mutex_init(FtMutex *m) { InitializeCriticalSection(m); }
+static void ft_mutex_lock(FtMutex *m) { EnterCriticalSection(m); }
+static void ft_mutex_unlock(FtMutex *m) { LeaveCriticalSection(m); }
+static void ft_cond_init(FtCond *c) { InitializeConditionVariable(c); }
+static void ft_cond_wait(FtCond *c, FtMutex *m) { SleepConditionVariableCS(c, m, INFINITE); }
+static void ft_cond_signal(FtCond *c) { WakeConditionVariable(c); }
+static void ft_cond_broadcast(FtCond *c) { WakeAllConditionVariable(c); }
+static void ft_sleep_ms(int64_t ms) {
+    if (ms <= 0) return;
+    if (ms > 0x7fffffff) ms = 0x7fffffff;
+    Sleep((DWORD)ms);
+}
+#else
+#include <pthread.h>
+typedef pthread_mutex_t FtMutex;
+typedef pthread_cond_t  FtCond;
+typedef pthread_t       FtThread;
+#if defined(_MSC_VER)
+#define FT_TLS __declspec(thread)
+#else
+#define FT_TLS __thread
+#endif
+static void ft_mutex_init(FtMutex *m) { pthread_mutex_init(m, NULL); }
+static void ft_mutex_lock(FtMutex *m) { pthread_mutex_lock(m); }
+static void ft_mutex_unlock(FtMutex *m) { pthread_mutex_unlock(m); }
+static void ft_cond_init(FtCond *c) { pthread_cond_init(c, NULL); }
+static void ft_cond_wait(FtCond *c, FtMutex *m) { pthread_cond_wait(c, m); }
+static void ft_cond_signal(FtCond *c) { pthread_cond_signal(c); }
+static void ft_cond_broadcast(FtCond *c) { pthread_cond_broadcast(c); }
+static void ft_sleep_ms(int64_t ms) {
+    if (ms <= 0) return;
+    {
+        struct timespec ts;
+        ts.tv_sec = (time_t)(ms / 1000);
+        ts.tv_nsec = (long)((ms % 1000) * 1000000L);
+        nanosleep(&ts, NULL);
+    }
+}
+#endif
+
+/* line-atomic O() across Go threads; mutexes inited in main */
+static FtMutex g_print_mu;
+static FtMutex g_tasks_mu;
+static void ft_print_lock(void) { ft_mutex_lock(&g_print_mu); }
+static void ft_print_unlock(void) { ft_mutex_unlock(&g_print_mu); }
 
 typedef struct Env Env;
 typedef struct Value Value;
@@ -46,17 +129,21 @@ struct Env { Env* parent; int64_t n, cap; const char** nm; Value* vl; };
 #define T_REC 7
 #define T_FUN 8
 #define T_TUP 9
+#define T_TASK 10
+#define T_CHAN 11
 
 #define FT_GUARD_MAX 32
-static jmp_buf FT_GUARDS[FT_GUARD_MAX];
-static int FT_GUARD_N = 0;
+static FT_TLS jmp_buf FT_GUARDS[FT_GUARD_MAX];
+static FT_TLS int FT_GUARD_N = 0;
+static FT_TLS char FT_LAST_ERR[512];
 
 static void ft_die(const char* msg) {
+    snprintf(FT_LAST_ERR, sizeof FT_LAST_ERR, "%s", msg ? msg : "error");
     if (FT_GUARD_N > 0) {
         FT_GUARD_N--;
         longjmp(FT_GUARDS[FT_GUARD_N], 1);
     }
-    fprintf(stderr, "ft error: %s\n", msg);
+    fprintf(stderr, "ft error: %s\n", FT_LAST_ERR);
     exit(1);
 }
 static void ft_die1(const char* what, const char* name) {
@@ -305,6 +392,8 @@ static int v_eq(Value a, Value b) {
         return 1;
     }
     if (a.tag == T_FUN && b.tag == T_FUN) return a.p == b.p;
+    if (a.tag == T_TASK && b.tag == T_TASK) return a.p == b.p;
+    if (a.tag == T_CHAN && b.tag == T_CHAN) return a.p == b.p;
     return 0;
 }
 
@@ -344,6 +433,8 @@ static int v_truthy(Value v) {
     case T_STR: return ((Str*)v.p)->n != 0;
     case T_LST: case T_TUP: return ((List*)v.p)->n != 0;
     case T_MAP: return ((Map*)v.p)->n != 0;
+    case T_TASK: case T_FUN: return 1;
+    case T_CHAN: return 1;
     default: return 1;
     }
 }
@@ -486,6 +577,8 @@ static void fmt_str(Buf* bf, Value v) {
         buf_ch(bf, '>');
         break;
     }
+    case T_TASK: buf_puts(bf, "<task>"); break;
+    case T_CHAN: buf_puts(bf, "<chan>"); break;
     }
 }
 
@@ -507,6 +600,7 @@ static void fmt_repr(Buf* bf, Value v) {
     case T_MAP: fmt_map_repr(bf, (Map*)v.p); break;
     case T_REC: fmt_rec(bf, (Rec*)v.p, 1); break;
     case T_FUN: fmt_str(bf, v); break;
+    case T_TASK: case T_CHAN: fmt_str(bf, v); break;
     }
 }
 
@@ -760,8 +854,11 @@ static Value bi_O(Value* a, int64_t n, Env* e) {
     x = opt(a, n, 0, v_nul());
     {
         Value s = v_to_str(x);
+        ft_print_lock();
         fwrite(((Str*)s.p)->b, 1, (size_t)((Str*)s.p)->n, stdout);
         fputc('\n', stdout);
+        fflush(stdout);
+        ft_print_unlock();
     }
     return v_nul();
 }
@@ -986,6 +1083,8 @@ static Value bi_Y(Value* a, int64_t n, Env* e) {
     case T_MAP: return v_str("m");
     case T_REC: return v_str(((Rec*)x.p)->t);
     case T_FUN: return v_str("F");
+    case T_TASK: return v_str("t");
+    case T_CHAN: return v_str("c");
     default: return v_str("u");
     }
 }
@@ -1741,6 +1840,289 @@ static Value bi_Unwrap(Value* a, int64_t n, Env* e) {
     return v_nul();
 }
 
+/* ---- concurrency: Go / Wait / Sleep / Chan / Put / Take / Par ----
+   Real OS threads (Win32 / pthreads), matching ft_native/ftvm.c.
+   Sequential fallback under FT_NO_THREADS / wasm (JS-backend style). */
+
+struct FtTask {
+    FtMutex  mu;
+    FtCond   cv;
+    int      done;
+    Value    result;
+    int      has_err;
+    char     errmsg[512];
+    FtThread th;
+    int      joined;
+    int      spawned;
+    Value    fn;
+    Value   *args;
+    int64_t  argc;
+};
+
+typedef struct FtChanNode {
+    Value v;
+    struct FtChanNode *next;
+} FtChanNode;
+
+struct FtChan {
+    FtMutex mu;
+    FtCond  cv;
+    FtChanNode *head, *tail;
+};
+
+/* registry of every Go() task — joined at process end (join-all on exit) */
+static struct FtTask **g_tasks;
+static int g_ntasks, g_task_cap;
+
+static void task_register(struct FtTask *t) {
+    ft_mutex_lock(&g_tasks_mu);
+    if (g_ntasks >= g_task_cap) {
+        g_task_cap = g_task_cap ? g_task_cap * 2 : 8;
+        g_tasks = (struct FtTask **)realloc(g_tasks, sizeof(struct FtTask *) * (size_t)g_task_cap);
+        if (!g_tasks) { ft_mutex_unlock(&g_tasks_mu); ft_die("oom"); }
+    }
+    g_tasks[g_ntasks++] = t;
+    ft_mutex_unlock(&g_tasks_mu);
+}
+
+static void task_wait_done(struct FtTask *t) {
+    ft_mutex_lock(&t->mu);
+    while (!t->done) ft_cond_wait(&t->cv, &t->mu);
+    ft_mutex_unlock(&t->mu);
+    if (t->spawned && !t->joined) {
+#if defined(FT_NO_THREADS)
+        t->joined = 1;
+#elif defined(_WIN32)
+        WaitForSingleObject(t->th, INFINITE);
+        CloseHandle(t->th);
+        t->joined = 1;
+#else
+        pthread_join(t->th, NULL);
+        t->joined = 1;
+#endif
+    }
+}
+
+static void join_pending_tasks(void) {
+    int i, n;
+    struct FtTask **ts;
+    ft_mutex_lock(&g_tasks_mu);
+    n = g_ntasks;
+    ts = g_tasks;
+    ft_mutex_unlock(&g_tasks_mu);
+    for (i = 0; i < n; i++) {
+        if (ts[i]) task_wait_done(ts[i]);
+    }
+}
+
+static void ft_task_main(void *arg) {
+    struct FtTask *t = (struct FtTask *)arg;
+    /* capture uncaught ft_die on this thread and surface on Wait */
+    if (FT_GUARD_MAX < 1) ft_die("Guard: too deep");
+    if (setjmp(FT_GUARDS[FT_GUARD_N]) == 0) {
+        FT_GUARD_N++;
+        t->result = v_call(t->fn, t->args, t->argc);
+        FT_GUARD_N--;
+        t->has_err = 0;
+    } else {
+        t->has_err = 1;
+        memcpy(t->errmsg, FT_LAST_ERR, sizeof t->errmsg);
+        t->errmsg[sizeof t->errmsg - 1] = 0;
+    }
+    ft_mutex_lock(&t->mu);
+    t->done = 1;
+    ft_cond_broadcast(&t->cv);
+    ft_mutex_unlock(&t->mu);
+}
+
+#if defined(FT_NO_THREADS)
+static int ft_thread_spawn(FtThread *th, void *arg) {
+    (void)th;
+    ft_task_main(arg);
+    return 0; /* already ran; no OS thread to join */
+}
+#elif defined(_WIN32)
+static DWORD WINAPI ft_thread_trampoline(LPVOID p) {
+    ft_task_main(p);
+    return 0;
+}
+static int ft_thread_spawn(FtThread *th, void *arg) {
+    HANDLE h = CreateThread(NULL, 0, ft_thread_trampoline, arg, 0, NULL);
+    if (!h) return 0;
+    *th = h;
+    return 1;
+}
+#else
+static int ft_thread_spawn(FtThread *th, void *arg) {
+    return pthread_create(th, NULL, (void *(*)(void *))ft_task_main, arg) == 0;
+}
+#endif
+
+static int is_callable(Value v) {
+    return v.tag == T_FUN;
+}
+
+static Value make_task(Value fn, Value *args, int64_t argc) {
+    struct FtTask *t = (struct FtTask *)calloc(1, sizeof(struct FtTask));
+    int64_t i;
+    if (!t) ft_die("oom");
+    ft_mutex_init(&t->mu);
+    ft_cond_init(&t->cv);
+    t->fn = fn;
+    t->argc = argc;
+    t->args = NULL;
+    if (argc > 0) {
+        t->args = (Value *)malloc(sizeof(Value) * (size_t)argc);
+        if (!t->args) ft_die("oom");
+        for (i = 0; i < argc; i++) t->args[i] = args[i];
+    }
+    task_register(t);
+    if (!ft_thread_spawn(&t->th, t)) {
+#if !defined(FT_NO_THREADS)
+        /* spawn failed: run inline so Wait still yields a value */
+        ft_task_main(t);
+#endif
+        t->spawned = 0;
+        t->joined = 1;
+    } else {
+        t->spawned = 1;
+    }
+    {
+        Value v;
+        v.tag = T_TASK; v.i = 0; v.f = 0; v.p = t;
+        return v;
+    }
+}
+
+static Value wait_one(Value x) {
+    struct FtTask *t;
+    if (x.tag != T_TASK)
+        ft_die("Wait: expected a Task from Go(...)");
+    t = (struct FtTask *)x.p;
+    task_wait_done(t);
+    if (t->has_err) {
+        char tmsg[560];
+        snprintf(tmsg, sizeof tmsg, "%s", t->errmsg);
+        ft_die(tmsg);
+    }
+    return t->result;
+}
+
+static Value bi_Go(Value* a, int64_t n, Env* e) {
+    (void)e;
+    if (n < 1) ft_die("Go: first argument must be a function");
+    if (!is_callable(a[0]))
+        ft_die("Go: first argument must be a function");
+    return make_task(a[0], n > 1 ? a + 1 : NULL, n - 1);
+}
+
+static Value bi_Wait(Value* a, int64_t n, Env* e) {
+    Value x = need(a, n, 0, "Wait");
+    (void)e;
+    if (x.tag == T_LST || x.tag == T_TUP) {
+        List* l = (List*)x.p;
+        List* r = list_new(l->n);
+        int64_t i;
+        for (i = 0; i < l->n; i++) list_push(r, wait_one(l->it[i]));
+        return v_lst(r);
+    }
+    return wait_one(x);
+}
+
+static Value bi_Sleep(Value* a, int64_t n, Env* e) {
+    int64_t ms;
+    (void)e;
+    if (!try_int(need(a, n, 0, "Sleep"), &ms)) arg_err("Sleep");
+    ft_sleep_ms(ms);
+    return v_nul();
+}
+
+static Value bi_Chan(Value* a, int64_t n, Env* e) {
+    struct FtChan *c;
+    Value v;
+    (void)a; (void)n; (void)e;
+    c = (struct FtChan *)calloc(1, sizeof(struct FtChan));
+    if (!c) ft_die("oom");
+    ft_mutex_init(&c->mu);
+    ft_cond_init(&c->cv);
+    v.tag = T_CHAN; v.i = 0; v.f = 0; v.p = c;
+    return v;
+}
+
+static Value bi_Put(Value* a, int64_t n, Env* e) {
+    Value ch, val;
+    struct FtChan *c;
+    FtChanNode *node;
+    (void)e;
+    ch = need(a, n, 0, "Put");
+    val = need(a, n, 1, "Put");
+    if (ch.tag != T_CHAN)
+        ft_die("Put: first argument must be a Chan");
+    c = (struct FtChan *)ch.p;
+    node = (FtChanNode *)malloc(sizeof(FtChanNode));
+    if (!node) ft_die("oom");
+    node->v = val;
+    node->next = NULL;
+    ft_mutex_lock(&c->mu);
+    if (c->tail) c->tail->next = node;
+    else c->head = node;
+    c->tail = node;
+    ft_cond_signal(&c->cv);
+    ft_mutex_unlock(&c->mu);
+    return val;
+}
+
+static Value bi_Take(Value* a, int64_t n, Env* e) {
+    Value ch;
+    struct FtChan *c;
+    FtChanNode *node;
+    Value v;
+    (void)e;
+    ch = need(a, n, 0, "Take");
+    if (ch.tag != T_CHAN)
+        ft_die("Take: first argument must be a Chan");
+    c = (struct FtChan *)ch.p;
+    ft_mutex_lock(&c->mu);
+#if defined(FT_NO_THREADS)
+    if (!c->head) {
+        ft_mutex_unlock(&c->mu);
+        ft_die("Take: empty chan (sequential backend)");
+    }
+#else
+    while (!c->head) ft_cond_wait(&c->cv, &c->mu);
+#endif
+    node = c->head;
+    c->head = node->next;
+    if (!c->head) c->tail = NULL;
+    ft_mutex_unlock(&c->mu);
+    v = node->v;
+    free(node);
+    return v;
+}
+
+static Value bi_Par(Value* a, int64_t n, Env* e) {
+    Value xs, fn, seq;
+    List *sl, *tasks, *out;
+    int64_t i, k;
+    (void)e;
+    xs = need(a, n, 0, "Par");
+    fn = need(a, n, 1, "Par");
+    if (!is_callable(fn))
+        ft_die("Par: second argument must be a function");
+    seq = v_iter_list(xs);
+    sl = (List*)seq.p;
+    k = sl->n;
+    tasks = list_new(k);
+    for (i = 0; i < k; i++) {
+        Value arg = sl->it[i];
+        list_push(tasks, make_task(fn, &arg, 1));
+    }
+    out = list_new(k);
+    for (i = 0; i < k; i++)
+        list_push(out, wait_one(tasks->it[i]));
+    return v_lst(out);
+}
+
 /* ---- host FFI (ccall) ------------------------------------------------ */
 typedef Value (*FtHostFn)(Value* a, int64_t n);
 #define FT_HOST_MAX 64
@@ -1846,6 +2228,13 @@ static const BDef BI_TABLE[] = {
     {"Err", bi_Err},
     {"Unwrap", bi_Unwrap},
     {"IsErr", bi_IsErr},
+    {"Go", bi_Go}, {"go", bi_Go},
+    {"Wait", bi_Wait}, {"wait", bi_Wait},
+    {"Sleep", bi_Sleep}, {"sleep", bi_Sleep},
+    {"Chan", bi_Chan},
+    {"Put", bi_Put},
+    {"Take", bi_Take},
+    {"Par", bi_Par},
     {NULL, NULL}
 };
 static FnCode bi_find(const char* name) {
@@ -2016,10 +2405,15 @@ class CGen:
         if isinstance(n, A.Call):
             if (isinstance(n.fn, A.Name) and n.fn.id == "Guard" and len(n.args) == 2
                     and self.guard_ok and n.fn.id not in self.fn_ids):
-                # Guard(e, f) special form: first arg becomes a thunk
-                thunk = A.Lambda(params=[], body=n.args[0],
-                                 line=getattr(n, "line", 0), col=getattr(n, "col", 0))
-                args = [thunk, n.args[1]]
+                # Guard(e, f) special form: first arg becomes a zero-arg thunk.
+                # If the user already wrote a zero-arg lambda, use it as the thunk
+                # (parity with the VM, which passes the lambda itself through).
+                if isinstance(n.args[0], A.Lambda) and not n.args[0].params:
+                    args = [n.args[0], n.args[1]]
+                else:
+                    thunk = A.Lambda(params=[], body=n.args[0],
+                                     line=getattr(n, "line", 0), col=getattr(n, "col", 0))
+                    args = [thunk, n.args[1]]
             else:
                 args = list(n.args)
             f = self.gen_expr(n.fn)
@@ -2238,6 +2632,8 @@ class CGen:
         out.append("")
         out.append("int main(int argc, char** argv) {")
         out.append("    ft_argc = argc; ft_argv = argv;")
+        out.append("    ft_mutex_init(&g_print_mu);")
+        out.append("    ft_mutex_init(&g_tasks_mu);")
         out.append("    Env* G = env_new(NULL);")
         for cname, name, arity in self.top_binds:
             out.append("    env_define(G, %s, v_fn(%s, G, %s, %d));"
@@ -2249,6 +2645,7 @@ class CGen:
             out.append("    }")
         else:
             out.append("    ft_die(\"no main()\");")
+        out.append("    join_pending_tasks();")
         out.append("    return 0;")
         out.append("}")
         return "\n".join(out) + "\n"
@@ -2449,7 +2846,9 @@ def compile_c_to_exe(c_path: str, exe_path: str, compiler: Optional[dict] = None
         else:
             cmd = 'cmd /c "cl /nologo /O2 /utf-8 /std:c11 \"%s\" /Fe:\"%s""' % (esc(c_abs), esc(exe_abs))
     else:
-        cmd = '"%s" -O2 -std=c99 -o "%s" "%s" -lm' % (compiler["cc"], exe_abs, c_abs)
+        # -pthread: Go/Wait/Chan use pthreads on Unix; harmless on MinGW.
+        cmd = '"%s" -O2 -std=c99 -pthread -o "%s" "%s" -lm' % (
+            compiler["cc"], exe_abs, c_abs)
     try:
         r = subprocess.run(cmd, shell=True, cwd=out_dir, capture_output=True, text=True, encoding="utf-8", errors="replace")
     except Exception as e:

@@ -138,15 +138,21 @@ class Compiler:
             if (isinstance(n.fn, A.Name) and n.fn.id == "Guard" and len(n.args) == 2
                     and self.guard_ok):
                 # Guard(e, f) special form: wrap e in a thunk so the builtin
-                # can catch its runtime errors and return f instead.
-                lp = Proto(name="<guard>", params=[])
-                self.mod.protos.append(lp)
-                self.compile_expr(lp, n.args[0])
-                lp.code.append((op.RETURN, None))
-                lp.lines.append(getattr(n, "line", 0))
-                lp.cols.append(getattr(n, "col", 0))
-                self.emit(p, op.LOAD_NAME, p.name_idx("Guard"))
-                self.emit(p, op.MAKE_LAMBDA, len(self.mod.protos) - 1)
+                # can catch its runtime errors and return f instead. If the
+                # user already wrote a zero-arg lambda, use it as the thunk.
+                if isinstance(n.args[0], A.Lambda) and not n.args[0].params:
+                    self.compile_expr(p, n.fn)
+                    self.compile_expr(p, n.args[0])
+                else:
+                    lp = Proto(name="<guard>", params=[])
+                    self.mod.protos.append(lp)
+                    guard_idx = len(self.mod.protos) - 1
+                    self.compile_expr(lp, n.args[0])
+                    lp.code.append((op.RETURN, None))
+                    lp.lines.append(getattr(n, "line", 0))
+                    lp.cols.append(getattr(n, "col", 0))
+                    self.emit(p, op.LOAD_NAME, p.name_idx("Guard"))
+                    self.emit(p, op.MAKE_LAMBDA, guard_idx)
                 self.compile_expr(p, n.args[1])
                 self.emit(p, op.CALL, 2)
             else:

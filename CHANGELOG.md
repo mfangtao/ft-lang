@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.4 — 2026-12-18 (buildc concurrency)
+
+- **`ft buildc` C99 concurrency**: `Go/Wait/Sleep` + `Chan/Put/Take` + `Par` run
+  on real OS threads (Win32 / pthreads), matching ftvm. Task/Chan are first-class
+  values (`Y(task)="t"` / `Y(chan)="c"`); unbounded MPMC `Chan`; join-all on exit;
+  `Wait` re-raises task errors. wasm / `FT_NO_THREADS` falls back to sequential
+  `Go` (JS-backend style).
+- Fixed `Guard(()=>…, fb)` on the C backend (and made the compiler’s thunk
+  wrapping explicit): a zero-arg lambda is used as the thunk instead of being
+  double-wrapped and returned unevaluated.
+- Differential tests: `ft_tests/test_c_codegen.py` Go/Wait/Chan/Par vs VM when
+  a C compiler is present. Docs: `CONCURRENCY.md`, `C_LIMITS.md`,
+  `ACCEPTANCE_ECOSYSTEM.md`.
+
 ## 1.4.3 — 2026-12-18 (native concurrency)
 
 - **Native ftvm concurrency**: `Go/Wait/Sleep` + `Chan/Put/Take` + `Par` run on
