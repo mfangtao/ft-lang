@@ -4,14 +4,48 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](CHANGELOG.md)
 [![Docs](https://img.shields.io/badge/docs-github%20pages-blueviolet)](https://mfangtao.github.io/ft-lang/)
+[![English](https://img.shields.io/badge/README-English-blue)](README.en.md)
 
 **FT**（Fluent Tokens）是一门**为 AI 读写优化**、并已达到**可正式用于开发工作**的编程语言：脚本、工具程序、中等规模业务逻辑。
 
 - 抽象符号表面（`F R V T ~ ? :`），面向 Token 经济
 - 自研栈式 VM + **独立 JS** + **原生 C99/MSVC** 三后端
 - 标准库（排序/过滤/字符串/数学/CLI）、`ft check`、`ft fmt`、`line:col` 诊断
-- AI 符号文 Sigla、生成 Prompt 卡、22+8 题实测
-- 验收：**硬门槛 10/10**（见 [ft_docs/ACCEPTANCE.md](ft_docs/ACCEPTANCE.md)）
+- LSP / REPL / 包管理 / 并发 / Result API
+- 生态门禁 E1–E10 全绿（[ft_docs/ACCEPTANCE_ECOSYSTEM.md](ft_docs/ACCEPTANCE_ECOSYSTEM.md)）
+
+## 安装
+
+### Windows（Scoop）
+
+```powershell
+# 从 Release 下载便携包，或：
+scoop install https://github.com/mfangtao/ft-lang/releases/download/v1.4.0/ft-portable.zip
+# 最小依赖（仅需 Python 3）：
+git clone https://github.com/mfangtao/ft-lang.git
+cd ft-lang
+python -m ft --help
+python ft.pyz run ft_examples/hello.ft
+```
+
+### macOS（Homebrew）
+
+```bash
+brew install python
+curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/download/v1.4.0/ft.pyz
+python3 ft.pyz run ft_examples/hello.ft
+# 或 clone 后：
+python3 -m ft run ft_examples/hello.ft
+```
+
+### Linux
+
+```bash
+git clone https://github.com/mfangtao/ft-lang.git
+cd ft-lang
+python3 -m ft run ft_examples/hello.ft
+python3 -m ft buildw ft_examples/wasm_fib.ft -o out/fib.wasm
+```
 
 ## 5 分钟上手
 
