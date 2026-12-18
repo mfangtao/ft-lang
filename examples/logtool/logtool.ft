@@ -1,0 +1,138 @@
+// logtool — log line stats: level counts, error rate, top normalized messages.
+// Usage:
+//   python -m ft run examples/logtool/logtool.ft -f examples/logtool/sample.log
+//   python -m ft run examples/logtool/logtool.ft "2026-12-18 10:00:00 ERROR boom"
+//   python -m ft run examples/logtool/logtool.ft -n 3 -l ERROR -f examples/logtool/sample.log
+R Ln{ts,lv,msg}
+F isLevel(w){
+  Cn(["TRACE","DEBUG","INFO","WARN","WARNING","ERROR","FATAL","CRIT","CRITICAL"],Upr(w))
+}
+F canon(lv){
+  u=Upr(lv)
+  T u=="WARNING" { "WARN" } : {
+    T u=="FATAL" { "ERROR" } : {
+      T u=="CRITICAL" { "ERROR" } : {
+        T u=="CRIT" { "ERROR" } : { u }
+      }
+    }
+  }
+}
+F norm(s){
+  out="" i=0 cs=Sp(s,"")
+  ~ i<Z(cs){
+    c=cs[i] n=Od(c)
+    T n>=48 & n<=57 {
+      T Z(out)==0 { out=out+"#" } : {
+        T out[Z(out)-1]!="#" { out=out+"#" }
+      }
+      ~ i<Z(cs) & Od(cs[i])>=48 & Od(cs[i])<=57 { i=i+1 }
+    } : {
+      out=out+c
+      i=i+1
+    }
+  }
+  Trim(Rep(out,"  "," "))
+}
+F parseLine(s){
+  t=Trim(s)
+  T Z(t)==0 { return null }
+  toks=Sp(t," ")
+  i=0 lv=null idx=0-1
+  ~ i<Z(toks){
+    T lv==null { T isLevel(toks[i]) { lv=canon(toks[i]) idx=i } }
+    i=i+1
+  }
+  T lv==null { return null }
+  ts=J(Sl(toks,0,idx)," ")
+  msg=J(Sl(toks,idx+1)," ")
+  Ln{ts:ts,lv:lv,msg:msg}
+}
+F parseLog(text){
+  out=[]
+  V s Lines(text){
+    r=parseLine(s)
+    T r!=null { P(out,r) }
+  }
+  out
+}
+F levelCounts(es){
+  d={}
+  V e es { d[e.lv]=G(d,e.lv,0)+1 }
+  d
+}
+F topMsgs(es,n,filt){
+  d={}
+  V e es {
+    match=true
+    T filt!=null { match=e.lv==filt }
+    T match {
+      k=e.lv+" "+norm(e.msg)
+      d[k]=G(d,k,0)+1
+    }
+  }
+  ks=Srt(K(d))
+  ks=SrtK(ks,(k)=>0-G(d,k))
+  out=[]
+  V k ks { T Z(out)<n { P(out,[G(d,k),k]) } }
+  out
+}
+F parseArgs(args){
+  n=5 file=null filt=null rest=[]
+  i=0
+  ~ i<Z(args){
+    a=args[i]
+    T a=="-n" {
+      T i+1<Z(args) { i=i+1 n=Guard(Iv(args[i]),5) }
+    } : {
+      T a=="-f" {
+        T i+1<Z(args) { i=i+1 file=args[i] }
+      } : {
+        T a=="-l" {
+          T i+1<Z(args) { i=i+1 filt=canon(args[i]) }
+        } : {
+          P(rest,a)
+        }
+      }
+    }
+    i=i+1
+  }
+  [n,file,filt,J(rest,"\n")]
+}
+F main(){
+  n,file,filt,text=parseArgs(Argv())
+  T file!=null {
+    s=Read(file)
+    T s==null { O("logtool: cannot read "+file) Exit(1) }
+    text=s
+  }
+  T Z(Trim(text))==0 {
+    O("usage: logtool [-n N] [-l LEVEL] [-f FILE] [line ...]")
+    Exit(1)
+  }
+  es=parseLog(text)
+  T Z(es)==0 {
+    O("logtool: no parseable lines (need a LEVEL token: ERROR/WARN/INFO/...)")
+    Exit(1)
+  }
+  dc=levelCounts(es)
+  nl=0
+  V s Lines(text){ T Z(Trim(s))>0 { nl=nl+1 } }
+  O("lines:   "+Sv(nl)+"  parsed: "+Sv(Z(es)))
+  V name ["TRACE","DEBUG","INFO","WARN","ERROR"] {
+    c=G(dc,name,0)
+    T c>0 { O("  "+Pad(Sv(c),4)+" "+name) }
+  }
+  err=G(dc,"ERROR",0)
+  O("errors:  "+Sv(err)+" ("+Sv(err*100/Z(es))+"%)")
+  first=es[0] last=es[Z(es)-1]
+  T Z(first.ts)>0 & Z(last.ts)>0 {
+    O("span:    "+first.ts+" .. "+last.ts)
+  }
+  O("")
+  label="top messages"
+  T filt!=null { label="top "+filt+" messages" }
+  O(label+" (-n "+Sv(n)+"):")
+  V pair topMsgs(es,n,filt) {
+    O("  "+Pad(Sv(pair[0]),4)+" "+pair[1])
+  }
+}

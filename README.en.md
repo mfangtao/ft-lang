@@ -82,7 +82,9 @@ python -m ft doctor
 ```
 
 Examples: [ft_docs/cookbook/](ft_docs/cookbook/) (40).
-Tutorial: [docs/tutorial/](docs/tutorial/) (8 lessons + the [examples/wordtool/](examples/wordtool/) sample app).
+Tutorial: [docs/tutorial/](docs/tutorial/) (8 lessons + the [examples/wordtool/](examples/wordtool/) and [examples/logtool/](examples/logtool/) sample apps).
+Adoption use cases: [docs/ADOPTION.md](docs/ADOPTION.md).
+Blog: [FT 1.4 — a language shaped for AI](docs/blog/2026-12-ft-1.4.md).
 Give [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) to an LLM to generate FT.
 
 ## 30-second syntax
