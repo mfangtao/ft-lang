@@ -1,0 +1,122 @@
+name: Bump taps
+
+# Auto-update the Scoop bucket (ft-scoop) and Homebrew tap (homebrew-ft)
+# whenever a new ft-lang release is published.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# REQUIRED SECRET: TAP_TOKEN
+# ─────────────────────────────────────────────────────────────────────────────
+# The default GITHUB_TOKEN is scoped to THIS repository only and CANNOT push
+# to mfangtao/ft-scoop or mfangtao/homebrew-ft. Cross-repo pushes need a PAT.
+#
+#   1. Create a fine-grained PAT (or classic PAT with `repo` scope) that has
+#      Contents: Read and write on mfangtao/ft-scoop and mfangtao/homebrew-ft.
+#   2. Repo Settings → Secrets and variables → Actions → New repository secret
+#      Name:  TAP_TOKEN
+#      Value: <the PAT>
+#
+# Without TAP_TOKEN this workflow still runs, prints a warning, and skips the
+# tap updates (it will not fail). To bump taps manually instead, run locally:
+#     python scripts/bump_taps.py v1.4.1 && git -C ../ft-scoop push && git -C ../homebrew-ft push
+# ─────────────────────────────────────────────────────────────────────────────
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to bump taps to (e.g. v1.4.1 or 1.4.1). Defaults to the release tag."
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-taps-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Determine version
+        id: ver
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_VERSION" ]; then
+            V="$INPUT_VERSION"
+          elif [ -n "$RELEASE_TAG" ]; then
+            V="$RELEASE_TAG"
+          else
+            echo "::error::No version available (no release tag and no workflow_dispatch input)."
+            exit 1
+          fi
+          V="${V#v}"
+          if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Not a version: $V"
+            exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Bumping taps to ft-lang $V"
+
+      - name: Check TAP_TOKEN
+        id: tap
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          if [ -n "$TAP_TOKEN" ]; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+            echo "TAP_TOKEN is set; will update and push the tap repos."
+          else
+            echo "has=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=TAP_TOKEN missing::secrets.TAP_TOKEN is not set, so tap updates are being SKIPPED. The default GITHUB_TOKEN cannot push to mfangtao/ft-scoop or mfangtao/homebrew-ft. Add a repo-scoped PAT with contents:write on both tap repos as the TAP_TOKEN secret (Settings → Secrets and variables → Actions), then re-run this workflow. Meanwhile you can bump taps locally: python scripts/bump_taps.py v${{ steps.ver.outputs.version }}"
+          fi
+
+      - name: Clone tap repos
+        if: steps.tap.outputs.has == 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          # Rewrite GitHub HTTPS URLs to carry the PAT so plain git clone/push work.
+          git config --global url."https://x-access-token:${TAP_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git clone https://github.com/mfangtao/ft-scoop.git ../ft-scoop
+          git clone https://github.com/mfangtao/homebrew-ft.git ../homebrew-ft
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Bump and push taps
+        if: steps.tap.outputs.has == 'true'
+        run: |
+          python scripts/bump_taps.py "v${{ steps.ver.outputs.version }}" \
+            --scoop-dir ../ft-scoop --brew-dir ../homebrew-ft
+          status=0
+          for d in ../ft-scoop ../homebrew-ft; do
+            if [ -n "$(git -C "$d" status --porcelain)" ]; then
+              echo "::error::uncommitted changes left in $d"
+              git -C "$d" status --porcelain
+              status=1
+            fi
+          done
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          # The script commits when files changed; push only those repos.
+          pushed=0
+          for d in ../ft-scoop ../homebrew-ft; do
+            if [ "$(git -C "$d" rev-list --count origin/main..HEAD)" != "0" ]; then
+              echo "Pushing $(basename "$d") ..."
+              git -C "$d" push origin HEAD:main
+              pushed=1
+            fi
+          done
+          if [ "$pushed" = "0" ]; then
+            echo "Taps already up to date; nothing to push."
+          fi

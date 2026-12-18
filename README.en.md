@@ -56,6 +56,19 @@ python3 -m ft run ft_examples/hello.ft
 python3 -m ft buildw ft_examples/wasm_fib.ft -o out/fib.wasm
 ```
 
+### Release automation (Scoop / Homebrew taps)
+
+When a new GitHub Release (tag `v*`) is published, [`.github/workflows/bump-taps.yml`](.github/workflows/bump-taps.yml) runs [`scripts/bump_taps.py`](scripts/bump_taps.py) to update the version, download URL and sha256 in [ft-scoop](https://github.com/mfangtao/ft-scoop) and [homebrew-ft](https://github.com/mfangtao/homebrew-ft), then commits and pushes both taps.
+
+> **Secret `TAP_TOKEN` is required**: the default `GITHUB_TOKEN` can only touch this repo and cannot push to the tap repos. Add a PAT with `contents: write` on both taps as the `TAP_TOKEN` secret (Settings → Secrets and variables → Actions). Without it the workflow warns and skips instead of failing.
+
+Manual update (no Actions needed):
+
+```bash
+python scripts/bump_taps.py v1.4.1   # updates local ../ft-scoop and ../homebrew-ft and commits
+git -C ../ft-scoop push && git -C ../homebrew-ft push
+```
+
 ## Quick start (5 minutes)
 
 ```bash

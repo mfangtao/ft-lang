@@ -50,6 +50,19 @@ python3 -m ft run ft_examples/hello.ft
 python3 -m ft buildw ft_examples/wasm_fib.ft -o out/fib.wasm
 ```
 
+### 发布自动化（Scoop / Homebrew tap）
+
+发布新的 GitHub Release（tag `v*`）后，[`.github/workflows/bump-taps.yml`](.github/workflows/bump-taps.yml) 会运行 [`scripts/bump_taps.py`](scripts/bump_taps.py)，自动更新 [ft-scoop](https://github.com/mfangtao/ft-scoop) 与 [homebrew-ft](https://github.com/mfangtao/homebrew-ft) 中的版本、下载地址与 sha256，并提交推送。
+
+> **需要配置 secret `TAP_TOKEN`**：默认的 `GITHUB_TOKEN` 只能操作本仓库，无法推送到 tap 仓库。请在 Settings → Secrets and variables → Actions 添加一个对两个 tap 仓库有 `contents: write` 权限的 PAT，命名为 `TAP_TOKEN`；未配置时工作流只警告并跳过，不会报错。
+
+手动更新（不依赖 Actions）：
+
+```bash
+python scripts/bump_taps.py v1.4.1   # 更新本地 ../ft-scoop 与 ../homebrew-ft 并提交
+git -C ../ft-scoop push && git -C ../homebrew-ft push
+```
+
 ## 5 分钟上手
 
 无需安装任何依赖（有 Python 3 即可）：
