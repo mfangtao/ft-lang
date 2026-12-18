@@ -82,6 +82,12 @@ CASES = [
     ("rec_eq", "R P{x,y}\nF main(){O(P{x:1,y:2}==P{x:1,y:2}) O(P{x:1,y:2}==P{x:1,y:3})}"),
     ("fact", "F fact(n)=n<=1?1:n*fact(n-1)\nF main(){O(fact(10))}"),
     ("closure", "F main(){x=1 f=()=>x O(f())}"),
+    ("srtk", 'F main(){O(SrtK([3,1,2],(x)=>x)) O(SrtK(["bb","a","ccc"],(x)=>Z(x))) O(SrtK([1,2,3,4],(x)=>0))}'),
+    ("match", 'F main(){O(Match("hello","h*o")) O(Match("hello","h?llo")) O(Match("abc","a?c")) O(Match("abc","b*")) O(Match("","*")) O(Match("","?"))}'),
+    ("jsons", r'F main(){O(JsonS(1)) O(JsonS(1.5)) O(JsonS(3.0)) O(JsonS(true)) O(JsonS(null)) O(JsonS("a\"b")) O(JsonS([1,2,[3]])) O(JsonS({"b":1,"a":2}))}'),
+    ("jsonp", r'F main(){O(Y(JsonP("1"))) O(Y(JsonP("1.5"))) O(JsonS(JsonP("{\"b\":1,\"a\":[1,2]}"))) O(JsonS(JsonP("[true,false,null,3.5]")))}'),
+    ("fmttime", "F main(){O(FmtTime(0)) O(FmtTime(1700000000))}"),
+    ("now_since", "F main(){t=Now() O(t>1700000000) O(Since(t)<10.0) O(Since(t)>=0.0)}"),
 ]
 
 
@@ -94,6 +100,74 @@ def test_native_vm_parity() -> None:
         for name, src in CASES:
             _assert_parity(src, workdir)
             print("OK", name)
+
+
+def _assert_parity_paths(tmpl: str, workdir: Path, npaths: int) -> None:
+    """Parity with per-backend temp paths ({P0}.. tokens), so file state is isolated."""
+    outs = {}
+    for kind in ("vm", "nat"):
+        sub = workdir / kind
+        sub.mkdir(parents=True, exist_ok=True)
+        src = tmpl
+        for i in range(npaths):
+            p = str(sub / f"f{i}.txt").replace("\\", "/")
+            src = src.replace("{P%d}" % i, p)
+        outs[kind] = _vm_output(src) if kind == "vm" else _native_output(src, workdir)
+    assert outs["vm"] == outs["nat"], (
+        f"path parity fail\n--- source ---\n{tmpl}\n--- vm ---\n{outs['vm']!r}"
+        f"\n--- native ---\n{outs['nat']!r}"
+    )
+
+
+def test_file_json_time_paths() -> None:
+    if not find_c_compiler():
+        _skip("no C compiler")
+        return
+    with tempfile.TemporaryDirectory(prefix="ft_native_files_") as td:
+        workdir = Path(td)
+        # file IO
+        _assert_parity_paths(
+            'F main(){O(Exist("{P0}")) O(Write("{P0}","hello")) O(Exist("{P0}"))'
+            ' O(Read("{P0}")) O(App("{P0}"," world")) O(Read("{P0}"))'
+            ' O(Read("{P1}")) O(Write("{P1}","x")) O(Read("{P1}"))}',
+            workdir, 2)
+        print("OK file_io")
+        # json round-trip through a file
+        _assert_parity_paths(
+            r'F main(){v={"b":[1,2],"a":"x"} s=JsonS(v) O(Write("{P0}",s))'
+            r' d=JsonP(Read("{P0}")) O(G(d,"a")) O(JsonS(d))}',
+            workdir, 1)
+        print("OK json_file")
+        # time read back from a file
+        _assert_parity_paths(
+            'F main(){O(Write("{P0}","1700000000")) t=Fv(Read("{P0}"))'
+            ' O(FmtTime(t)) O(Since(t)>0.0)}',
+            workdir, 1)
+        print("OK time_file")
+
+
+def test_native_refuses_concurrency() -> None:
+    from ft.codegen_native import compile_to_c
+    from ft.errors import FTError
+    cases = [
+        ("Go", "F main(){Go(()=>1)}"),
+        ("Wait", "F main(){Wait(1)}"),
+        ("Sleep", "F main(){Sleep(1)}"),
+        ("Chan", "F main(){Chan()}"),
+        ("Put", "F main(){Put(Chan(),1)}"),
+        ("Take", "F main(){Take(Chan())}"),
+        ("Par", "F main(){Par([1],(x)=>x)}"),
+        ("ccall", 'F main(){ccall("x")}'),
+    ]
+    for name, src in cases:
+        try:
+            compile_to_c(src)
+        except FTError as e:
+            assert "not supported in native ftvm" in str(e), e
+            assert name in str(e), e
+        else:
+            raise AssertionError(f"expected refusal for {name}")
+    print("OK refuses concurrency/ccall")
 
 
 def test_examples_parity() -> None:
@@ -161,6 +235,8 @@ def test_fib22_under_20ms() -> None:
 def main() -> int:
     tests = [
         test_native_vm_parity,
+        test_file_json_time_paths,
+        test_native_refuses_concurrency,
         test_examples_parity,
         test_fib22_under_20ms,
     ]

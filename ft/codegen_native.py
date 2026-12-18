@@ -249,9 +249,45 @@ int main(int argc, char **argv) {
     return header + "".join(proto_parts) + rec_keys_decl + rec_defs + proto_table + rec_table + main_fn
 
 
+# Concurrency + ccall: the native ftvm has no threads/channels/FFI. Refuse at
+# compile time with a clear error instead of failing at runtime.
+_NATIVE_UNSUPPORTED = (
+    "Go", "Wait", "Sleep", "Chan", "Put", "Take", "Par", "ccall",
+    "go", "wait", "sleep",
+)
+
+
+def _refuse_unsupported(mod: Module) -> None:
+    """Raise FTError when the program references native-unsupported builtins.
+
+    Scans proto name tables; shadowed names (params / stores / user defs) pass.
+    """
+    from .errors import FTError
+
+    bound: set = set()
+    for p in mod.protos:
+        bound.update(p.params)
+        if p.name and not p.name.startswith("<"):
+            bound.add(p.name)
+    for p in mod.protos:
+        for o, arg in p.code:
+            if o == op.STORE_NAME:
+                bound.add(p.names[arg])
+    bad = set()
+    for p in mod.protos:
+        for o, arg in p.code:
+            if o == op.LOAD_NAME:
+                nm = p.names[arg]
+                if nm in _NATIVE_UNSUPPORTED and nm not in bound:
+                    bad.add(nm)
+    if bad:
+        raise FTError("not supported in native ftvm: " + ", ".join(sorted(bad)))
+
+
 def compile_to_c(src: str, base_dir: str = ".", root: Optional[str] = None,
                  src_name: str = "ft") -> str:
     mod = compile_source(src, base_dir, root=root)
+    _refuse_unsupported(mod)
     return emit_module_c(mod, src_name=src_name)
 
 
