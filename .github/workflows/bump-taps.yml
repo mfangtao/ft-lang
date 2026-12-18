@@ -58,8 +58,12 @@ jobs:
           elif [ -n "$RELEASE_TAG" ]; then
             V="$RELEASE_TAG"
           else
-            echo "::error::No version available (no release tag and no workflow_dispatch input)."
-            exit 1
+            V="$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name || true)"
+            if [ -z "$V" ]; then
+              echo "::error::No version available (no release tag and no workflow_dispatch input)."
+              exit 1
+            fi
+            echo "Using latest release tag: $V"
           fi
           V="${V#v}"
           if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -68,6 +72,8 @@ jobs:
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "Bumping taps to ft-lang $V"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check TAP_TOKEN
         id: tap
