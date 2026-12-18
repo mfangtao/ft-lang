@@ -19,36 +19,24 @@
 ### Windows (Scoop)
 
 ```powershell
-# Portable zip from Releases
-# https://github.com/mfangtao/ft-lang/releases
-scoop bucket add ft https://github.com/mfangtao/ft-lang
+scoop bucket add ft https://github.com/mfangtao/ft-scoop
 scoop install ft-lang
-# or one-shot without bucket:
-scoop install https://github.com/mfangtao/ft-lang/releases/download/v1.4.0/ft-portable.zip
-```
-
-Minimal path (Python 3 only):
-
-```powershell
-git clone https://github.com/mfangtao/ft-lang.git
-cd ft-lang
-python -m ft --help
-# or zipapp:
-python ft.pyz run ft_examples/hello.ft
+ft --help
 ```
 
 ### macOS (Homebrew)
 
 ```bash
-# Until a tap formula is published, use the zipapp (needs python3)
-brew install python
+brew tap mfangtao/ft
+brew install ft-lang
+ft --help
+```
+
+### Any platform (Python 3 zipapp)
+
+```bash
 curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/download/v1.4.0/ft.pyz
 python3 ft.pyz run ft_examples/hello.ft
-
-# Or clone
-git clone https://github.com/mfangtao/ft-lang.git
-cd ft-lang
-python3 -m ft run ft_examples/hello.ft
 ```
 
 Optional (native binary backend):

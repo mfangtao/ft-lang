@@ -19,23 +19,26 @@
 ### Windows（Scoop）
 
 ```powershell
-# 从 Release 下载便携包，或：
-scoop install https://github.com/mfangtao/ft-lang/releases/download/v1.4.0/ft-portable.zip
-# 最小依赖（仅需 Python 3）：
-git clone https://github.com/mfangtao/ft-lang.git
-cd ft-lang
-python -m ft --help
-python ft.pyz run ft_examples/hello.ft
+scoop bucket add ft https://github.com/mfangtao/ft-scoop
+scoop install ft-lang
+ft --help
+# 或直接：
+scoop install https://github.com/mfangtao/ft-scoop
 ```
 
 ### macOS（Homebrew）
 
 ```bash
-brew install python
+brew tap mfangtao/ft
+brew install ft-lang
+ft --help
+```
+
+备用（zipapp）：
+
+```bash
 curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/download/v1.4.0/ft.pyz
 python3 ft.pyz run ft_examples/hello.ft
-# 或 clone 后：
-python3 -m ft run ft_examples/hello.ft
 ```
 
 ### Linux
