@@ -57,3 +57,5 @@ ft_examples/wasm_add.wasm
 *.pdb
 *.ilk
 _mm*
+
+_perf2_*
