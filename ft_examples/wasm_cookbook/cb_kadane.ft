@@ -1,0 +1,22 @@
+// cookbook-level: maximum subarray sum (Kadane)
+F kadane(xs){
+  best=G(xs,0)
+  cur=G(xs,0)
+  i=1
+  ~i<Z(xs){
+    v=G(xs,i)
+    T cur+v>v{ cur=cur+v }:{ cur=v }
+    T cur>best{ best=cur }
+    i=i+1
+  }
+  return best
+}
+
+F main(){
+  O(kadane([-2,1,-3,4,-1,2,1]))
+  O(kadane([-1,-2,-3]))
+  O(kadane([5]))
+}
+// expect: 6
+// expect: -1
+// expect: 5

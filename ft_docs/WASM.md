@@ -29,7 +29,7 @@ lists 以 tagged `V{t,v}` 存进线性内存堆。宿主只需两个 import：
 | `env.print_str(ptr,len)` | 打印 `ft_buf` 里的文本（列表格式化结果） |
 
 ```bash
-# 6 个 cookbook 级程序：FT → freestanding C → .wasm → Node WebAssembly
+# 9 个 cookbook 级程序：FT → freestanding C → .wasm → Node WebAssembly
 python -m ft_tests.test_wasm_more
 # 或手工：
 python -c "from ft.wasm_min import *; open('p.c','w').write(emit_freestanding_c(open('ft_examples/wasm_cookbook/cb_topk.ft').read()))"
@@ -50,6 +50,7 @@ node ft_examples/run_wasm.js p.wasm
 | `Srt/Rv/Sl` | ✅ | ✅ | 整数排序（插入排序） |
 | `O(...)` 打印 int / list | ✅ | ✅ | 格式与 VM 一致 |
 | float / 字符串 / map / record | ❌ | ✅（完整 C runtime） | freestanding 刻意排除 |
+| 字符串内置 `Sp`/`J`/`Sv` | ❌ | ✅ | 依赖字符串，freestanding 无字符串故排除 |
 | lambda / `Mp`/`Flt` | ❌ | ✅ | 需闭包 |
 | import 多文件 | ❌ | ✅ | |
 | WASI fd/文件 | ❌ | 需 wasi-sdk | |
@@ -64,8 +65,14 @@ node ft_examples/run_wasm.js p.wasm
 | matrix transpose | `cb_transpose.ft` | ✅ | ✅ | 嵌套列表 |
 | matrix add | `cb_matrix_add.ft` | ✅ | ✅ | 嵌套索引 |
 | top-k | `cb_topk.ft` | ✅ | ✅ | `Srt`+`Rv`+`Sl` |
+| prime sieve | `cb_sieve.ft` | ✅ | ✅ | 列表当布尔标记 + 索引赋值 |
+| max subarray (Kadane) | `cb_kadane.ft` | ✅ | ✅ | while + 条件更新 |
+| two-sum | `cb_two_sum.ft` | ✅ | ✅ | 嵌套 while + 早退 return |
 
-以上 6 个由 `ft_tests/test_wasm_more.py` 覆盖（无 clang/node 时 skip）。
+以上 9 个由 `ft_tests/test_wasm_more.py` 覆盖（无 clang/node 时 skip）。
+Freestanding 子集只有 int/bool/null/list，故 cookbook 程序不使用字符串/浮点/map。
+字符串内置 `Sp`/`J`/`Sv` 与字符串字面量**不在** freestanding 子集内（见 `ft/wasm_min.py`
+docstring 与下表）；需要字符串时走完整 C 路径（`ft buildc`）或 JS 后端。
 
 ### 工具链（本机 2026-12）
 

@@ -3,7 +3,15 @@
 Supports a practical subset used by cookbook-style programs:
   int arith, vars, if/ternary, while/for, calls, break/return,
   lists as tagged values in linear memory (nested lists ok),
-  builtins: O Z G P Sm Mn Mx Ab Iv Lo Rg.
+  builtins: O Z G P Sm Mn Mx Ab Iv Srt Rv Sl Lo Rg.
+
+  Values are limited to null / bool / int / list (tags T_NUL/T_BOO/
+  T_INT/T_LST).  Freestanding deliberately EXCLUDES floats, strings,
+  maps and records so the module needs no libc and only two host
+  imports.  Consequently the string builtins Sp (split) / J (join) /
+  Sv (str) and every string-literal expression are NOT in this subset
+  (``WasmMinError: strings not in freestanding subset``); use the full
+  C path (``ft buildc``) or the JS backend when strings are required.
 
 Produced .wasm is imported into Node (env.print / env.print_str) or
 any host that provides those two imports.  Used to produce REAL .wasm

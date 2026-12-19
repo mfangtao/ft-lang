@@ -28,6 +28,9 @@ PROGRAMS = [
     "cb_transpose",
     "cb_matrix_add",
     "cb_topk",
+    "cb_sieve",
+    "cb_kadane",
+    "cb_two_sum",
 ]
 
 
@@ -77,7 +80,7 @@ def test_wasm_cookbook_programs():
         got = (r.stdout or "").strip()
         assert got == expect, f"{name}: wasm={got!r} vm={expect!r} err={r.stderr!r}"
         compiled += 1
-    assert compiled >= 5, f"expected >=5 cookbook wasm programs, got {compiled}"
+    assert compiled >= 8, f"expected >=8 cookbook wasm programs, got {compiled}"
 
 
 def test_freestanding_lists_runtime():
