@@ -19,8 +19,8 @@
 
 ## 可运行示例应用 / Runnable example apps
 
-三个完整 CLI，均含测试与 README（CN/EN），`ft test` 一键跑通：
-Three complete CLIs, each with tests and a CN/EN README, all green under `ft test`:
+四个完整 CLI，均含测试与 README（CN/EN），`ft test` 一键跑通：
+Four complete CLIs, each with tests and a CN/EN README, all green under `ft test`:
 
 ### [examples/csvq/](../examples/csvq/) — CSV 查询工具 / CSV query
 
@@ -57,6 +57,25 @@ Parses `timestamp LEVEL message` lines: level counts, error rate, time span, top
 
 ```bash
 python -m ft run examples/logtool/logtool.ft -f examples/logtool/sample.log
+```
+
+### [examples/mdstats/](../examples/mdstats/) — Markdown 文档统计 / Markdown stats
+
+行数/词数、h1–h3 标题、链接、图片、列表/任务项、代码围栏；`-o` 打印标题大纲。约 110 行 FT。
+Lines/words, h1–h3 headings, links, images, list/task items, code fences; `-o` prints the heading outline. ~110 lines of FT.
+
+```bash
+python -m ft run examples/mdstats/mdstats.ft -o -f examples/mdstats/sample.md
+python -m ft test examples/mdstats                     # → mdstats tests passed
+```
+
+```text
+lines:      26   blank 9
+headings     5   (h1 1 h2 4 h3 0)
+links:       4   images 1
+- Release Notes
+  - Highlights
+  ...
 ```
 
 更多：[ft_docs/cookbook/](../ft_docs/cookbook/)（40 个可运行片段）、[docs/tutorial/](tutorial/)（8 课教程）。

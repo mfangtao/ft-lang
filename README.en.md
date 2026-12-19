@@ -83,7 +83,7 @@ python -m ft doctor
 ```
 
 Examples: [ft_docs/cookbook/](ft_docs/cookbook/) (40).
-Tutorial: [docs/tutorial/](docs/tutorial/) (8 lessons + the [examples/wordtool/](examples/wordtool/), [examples/logtool/](examples/logtool/) and [examples/csvq/](examples/csvq/) sample apps).
+Tutorial: [docs/tutorial/](docs/tutorial/) (8 lessons + the [examples/wordtool/](examples/wordtool/), [examples/logtool/](examples/logtool/), [examples/csvq/](examples/csvq/) and [examples/mdstats/](examples/mdstats/) sample apps).
 Showcase: [docs/SHOWCASE.md](docs/SHOWCASE.md).
 Adoption use cases: [docs/ADOPTION.md](docs/ADOPTION.md).
 Blog: [FT 1.4 — a language shaped for AI](docs/blog/2026-12-ft-1.4.md),

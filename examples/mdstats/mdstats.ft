@@ -1,0 +1,112 @@
+// mdstats — markdown document statistics.
+// Usage:
+//   python -m ft run examples/mdstats/mdstats.ft -f sample.md
+//   python -m ft run examples/mdstats/mdstats.ft "# hi *bold* words"
+//   python -m ft run examples/mdstats/mdstats.ft -o -f sample.md
+F isWord(c){
+  n=Od(c)
+  T n>=97 & n<=122 { true } : { T n>=65 & n<=90 { true } : { T n>=48 & n<=57 { true } : { false } } }
+}
+F words(text){
+  out=[] cur=""
+  V c Sp(text,""){
+    T isWord(c) { cur=cur+c } : { T Z(cur)>0 { P(out,cur) cur="" } }
+  }
+  T Z(cur)>0 { P(out,cur) }
+  out
+}
+F headingLevel(line){
+  t=Trim(line)
+  T !Starts(t,"#") { 0 } : {
+    n=0
+    ~ n<Z(t) & t[n]=="#" { n=n+1 }
+    T n>6 { 0 } : { n }
+  }
+}
+F titleOf(line){
+  t=Trim(line)
+  h=headingLevel(t)
+  T h==0 { "" } : { Trim(Sl(t,h)) }
+}
+F countSub(s,sub){
+  n=0 i=0 w=Z(sub)
+  ~ i+w<=Z(s) { T Sl(s,i,i+w)==sub { n=n+1 i=i+w } : { i=i+1 } }
+  n
+}
+F isItem(t){
+  T Starts(t,"- ") | Starts(t,"* ") { true } : { false }
+}
+F analyze(text){
+  ls=Lines(text)
+  st={"lines":Z(ls),"blank":0,"words":Z(words(text)),"chars":Z(text),
+      "h1":0,"h2":0,"h3":0,"fences":0,"items":0,"tasks":0,"links":0,"images":0}
+  fence=false
+  V line ls {
+    t=Trim(line)
+    T Z(t)==0 { st["blank"]=st["blank"]+1 } : {
+      T Starts(t,"```") { st["fences"]=st["fences"]+1 fence=!fence } : {
+        T !fence {
+          h=headingLevel(t)
+          T h>0 & h<=3 { st["h"+Sv(h)]=G(st,"h"+Sv(h),0)+1 }
+          T isItem(t) { st["items"]=st["items"]+1 }
+          T Starts(t,"- [ ]") | Starts(t,"- [x]") { st["tasks"]=st["tasks"]+1 }
+          img=countSub(t,"![")
+          st["images"]=st["images"]+img
+          st["links"]=st["links"]+countSub(t,"](")-img
+        }
+      }
+    }
+  }
+  st
+}
+F report(st,name){
+  O("== "+name+" ==")
+  O("lines:   "+Pad(Sv(st["lines"]),5)+"   blank "+Sv(st["blank"]))
+  O("words:   "+Pad(Sv(st["words"]),5))
+  O("chars:   "+Pad(Sv(st["chars"]),5))
+  O("headings "+Pad(Sv(st["h1"]+st["h2"]+st["h3"]),5)+"   (h1 "+Sv(st["h1"])+" h2 "+Sv(st["h2"])+" h3 "+Sv(st["h3"])+")")
+  O("links:   "+Pad(Sv(st["links"]),5)+"   images "+Sv(st["images"]))
+  O("items:   "+Pad(Sv(st["items"]),5)+"   tasks "+Sv(st["tasks"])+"   fences "+Sv(st["fences"]))
+}
+F outline(text){
+  fence=false
+  V line Lines(text) {
+    t=Trim(line)
+    T Starts(t,"```") { fence=!fence } : {
+      T !fence {
+        h=headingLevel(t)
+        T h>0 & h<=3 {
+          ind=""
+          i=1
+          ~ i<h { ind=ind+"  " i=i+1 }
+          O(ind+"- "+titleOf(t))
+        }
+      }
+    }
+  }
+}
+F parseArgs(args){
+  file=null show=false rest=[]
+  i=0
+  ~ i<Z(args) {
+    a=args[i]
+    T a=="-f" { T i+1<Z(args) { i=i+1 file=args[i] } } : {
+      T a=="-o" { show=true } : { P(rest,a) }
+    }
+    i=i+1
+  }
+  [file,show,J(rest," ")]
+}
+F main(){
+  file,show,text=parseArgs(Argv())
+  T file!=null {
+    s=Read(file)
+    T s==null { O("mdstats: cannot read "+file) Exit(1) }
+    text=s
+  }
+  T Z(Trim(text))==0 { O("usage: mdstats [-o] [-f FILE | text ...]") Exit(1) }
+  name=file
+  T name==null { name="(text)" }
+  report(analyze(text),name)
+  T show { O("") outline(text) }
+}
