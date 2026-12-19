@@ -5,36 +5,39 @@
 对比 `ft/builtins.py` 的 `BUILTINS` 与 `ft/codegen_c.py` 的 dispatch 表：
 
 - VM（Python）内置名：**137** 个（含英文别名与并发 `Go/Wait/Sleep/Chan/Put/Take/Par`）
-- C 后端已登记：**125** 个
-- 共有：125；C 后端没有额外独占内置
+- C 后端已登记：**137** 个
+- 共有：137；C 后端没有额外独占内置
+- **仍缺：0**（`find_unsupported_builtins` 对 VM 内置恒为空）
 
-**VM 有、C 后端仍缺（6 个，文件/文本组）：**
+**已补（与 VM/ftvm 对齐）：** `JsonP` `JsonS` `Now` `FmtTime` `Since` `Match`
+`Read` `Write` `Exist` `App` `Lines` `Pad`。
 
-| 内置 | 作用 |
-|---|---|
-| `Read` | 读文本文件 |
-| `Write` | 写文本文件 |
-| `Exist` | 文件是否存在 |
-| `App` | 追加写 |
-| `Lines` | 按行切分 |
-| `Pad` | 左补空格 |
+文件/文本组语义（与 `ft/builtins.py` 一致，二进制安全）：
 
-**已补（与 VM/ftvm 对齐）：** `JsonP` `JsonS` `Now` `FmtTime` `Since` `Match`。
+| 内置 | 作用 | 语义要点 |
+|---|---|---|
+| `Read` | 读文本文件 | `"rb"` 整读；失败返回 `null`（不抛） |
+| `Write` | 写文本文件 | `"wb"` 覆盖写；成功 `true` / 失败 `false` |
+| `Exist` | 文件是否存在 | `stat` 成功为 `true`（文件与目录） |
+| `App` | 追加写 | `"ab"` 追加；成功 `true` / 失败 `false` |
+| `Lines` | 按行切分 | 按 `\n` 切；行尾一个 `\r` 剥掉；末尾空段丢弃 |
+| `Pad` | 左补空格 | 宽度按 Unicode 码点（`u8_count`） |
 
-限制声明：C 后端暂不支持以上 6 个文件/文本内置。**`ft buildc` / `ft native` 编译期报错**（1.3.0 起，
-不再静默发 `env_get`）：
+限制声明：当前 VM 内置在 C 后端**全部实现**，`ft buildc` / `ft native` 不再因
+缺失内置报错（1.3.0 起的编译期闸门保留：若未来 VM 新增内置而 C 未跟上，
+仍会**编译期报错**，不再静默发 `env_get`）：
 
 ```text
-$ python -m ft buildc uses_read.ft
-ft error: C backend does not implement builtin(s): Read (ft buildc refuses to emit silent env_get; see ft_docs/C_LIMITS.md)
+$ python -m ft buildc uses_future_builtin.ft
+ft error: C backend does not implement builtin(s): Future (ft buildc refuses to emit silent env_get; see ft_docs/C_LIMITS.md)
 ```
 
-用户自行绑定同名（参数/赋值/嵌套 `F Now(){…}`）时不会误报。写可移植代码时避免在
-C/native 路径使用这 12 个内置，或把它们隔离在 VM/JS 后端。
-其余 125 个（`O Z P G S C Rg Sp J K Vls H D Y Iv Fv Sv Bv Sm Mn Mx Ab Rv Cn Fd
+用户自行绑定同名（参数/赋值/嵌套 `F Read(){…}`）时不会误报。其余 137 个
+（`O Z P G S C Rg Sp J K Vls H D Y Iv Fv Sv Bv Sm Mn Mx Ab Rv Cn Fd
 Sl Od Ch Srt SrtK Flt Mp Enum Zip Chunk Uniq Flatten Starts Ends Trim Upr Lwr Rep
 Env Exit Assert Floor Ceil Round Pow Sqrt Clamp Fmt Guard
-Go Wait Sleep Chan Put Take Par` 及英文别名）已支持。并发在 `buildc` 走真实
+Go Wait Sleep Chan Put Take Par`、文件/文本组 `Read Write Exist App Lines Pad`
+及英文别名）已支持。并发在 `buildc` 走真实
 OS 线程（Win32 / pthreads；wasm 下顺序回退），见 `ft_docs/CONCURRENCY.md`。
 
 ## 2. map 键类型端到端（157）

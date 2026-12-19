@@ -159,19 +159,29 @@ add_fn("ft gen", _gen_cli_smoke)
 
 
 def _buildc_unknown_builtin() -> None:
-    """ft buildc must error on VM builtins the C backend lacks (never silent env_get)."""
+    """ft buildc gate: every VM builtin is in the C runtime — unsupported set
+    must be empty (gate itself stays armed for future builtins; see
+    ft_tests.test_c_codegen.test_gate_rejects_missing_name)."""
+    sys.path.insert(0, str(ROOT))
+    from ft.codegen_c import find_unsupported_builtins
+    from ft.parser import parse
+    src = (
+        'F main(){p="_acc_io.txt" Write(p,"x") O(Read(p)) O(Exist(p)) '
+        'App(p,"y") O(Lines("a")) O(Pad("b",2))}\n'
+    )
+    uns = find_unsupported_builtins(parse(src))
+    if uns:
+        raise RuntimeError(f"unsupported builtins should be empty: {uns}")
     import tempfile
     with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "read.ft"
-        f.write_text("F main(){O(Read(\"x\"))}\n", encoding="utf-8")
+        f = Path(d) / "io.ft"
+        f.write_text(src, encoding="utf-8")
         r = subprocess.run(
             [PY, "-m", "ft", "buildc", str(f)],
             cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
         )
-        if r.returncode == 0:
-            raise RuntimeError("buildc of Read() must fail")
-        if "Read" not in (r.stderr + r.stdout):
-            raise RuntimeError(f"buildc error should name Read: {r.stderr}")
+        if r.returncode != 0:
+            raise RuntimeError(f"buildc of file builtins must succeed: {r.stderr}")
 
 
 add_fn("buildc unknown builtin", _buildc_unknown_builtin)

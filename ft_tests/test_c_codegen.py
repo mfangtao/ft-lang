@@ -125,6 +125,11 @@ def test_native_matches_vm(tmp_path=None):
         ' O(Match("abc","b*")) O(Match("","*")) O(Match("","?"))}',
         "F main(){O(FmtTime(0)) O(FmtTime(1700000000))}",
         "F main(){t=Now() O(t>1700000000) O(Since(t)<10.0) O(Since(t)>=0.0)}",
+        # Lines / Pad parity with the VM
+        'F main(){O(Lines("")) O(Lines("a\\nb\\n")) O(Lines("a\\r\\nb"))'
+        ' O(Lines("x")) O(Lines("\\n")) O(Lines("a\\nb"))}',
+        'F main(){O(Pad("b",3)) O(Pad("abcd",2)) O(Pad("x",1)) O(Pad("",3))'
+        ' O(Pad("a","2")) O(Pad("ab",2.0))}',
     ]
     for src in cases:
         buf = io.StringIO()
@@ -134,6 +139,37 @@ def test_native_matches_vm(tmp_path=None):
         with tempfile.TemporaryDirectory() as d:
             nat = _compile_and_run(emit_c(src), Path(d))
         assert nat == vm_out, (src, vm_out, nat)
+
+
+def test_file_builtins_vm_parity(tmp_path=None):
+    """Read/Write/Exist/App: VM vs buildc+C compile parity (binary-safe)."""
+    import io
+    import contextlib
+    import tempfile
+    from ft.api import run
+    comp = find_c_compiler()
+    if not comp:
+        print("skip: no C compiler")
+        return
+    fname = "_t92_io_parity.txt"
+    src = (
+        'F main(){p="%s"\n'
+        'O(Write(p,"a\\r\\nb")) O(Exist(p))\n'
+        's=Read(p) O(s=="a\\r\\nb") O(Z(s))\n'
+        'O(App(p,"c")) O(Z(Read(p)))\n'
+        'O(Read("no_such_t92_file")) O(Exist("no_such_t92_file"))\n'
+        'O(Write(p,"")) O(Z(Read(p)))}\n'
+    ) % fname
+    try:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            run(src)
+        vm_out = buf.getvalue()
+        with tempfile.TemporaryDirectory() as d:
+            nat = _compile_and_run(emit_c(src), Path(d))
+        assert nat == vm_out, (src, vm_out, nat)
+    finally:
+        Path(fname).unlink(missing_ok=True)
 
 
 def test_native_fib_example_file():
@@ -149,30 +185,35 @@ def test_native_fib_example_file():
     assert "6765" in out
 
 
-# ---- unknown VM builtins must fail at compile time (not silent env_get) ----
+# ---- VM builtins missing from the C backend must fail at compile time ----
 
-def test_unsupported_builtin_read():
-    from ft.codegen_c import CBackendError, find_unsupported_builtins
+def test_file_builtins_no_longer_unsupported():
+    from ft.codegen_c import find_unsupported_builtins
     from ft.parser import parse
-    src = "F main(){O(Read(\"x\"))}"
-    assert find_unsupported_builtins(parse(src)) == ["Read"]
-    try:
-        emit_c(src)
-        raise AssertionError("emit_c should reject Read")
-    except CBackendError as e:
-        assert "Read" in str(e)
+    src = ('F main(){p="a" O(Write(p,"x")) O(Read(p)) O(Exist(p)) '
+           'App(p,"y") O(Lines("a\\nb")) O(Pad("c",2))}')
+    assert find_unsupported_builtins(parse(src)) == []
+    c = emit_c(src)
+    for name in ("bi_Read", "bi_Write", "bi_Exist", "bi_App", "bi_Lines", "bi_Pad"):
+        assert name in c, name
 
 
-def test_unsupported_builtin_read_write_exist():
-    from ft.codegen_c import CBackendError
-    src = 'F main(){Write("a","x") O(Read("a")) O(Exist("a"))}'
+def test_gate_rejects_missing_name():
+    """The unsupported-builtin gate still fires when a VM builtin is absent."""
+    import ft.codegen_c as cg
+    from ft.parser import parse
+    saved = cg.C_BUILTIN_NAMES
+    cg.C_BUILTIN_NAMES = frozenset(x for x in saved if x != "Read")
     try:
-        emit_c(src)
-        raise AssertionError("emit_c should reject Read/Write/Exist")
-    except CBackendError as e:
-        msg = str(e)
-        for name in ("Read", "Write", "Exist"):
-            assert name in msg
+        src = 'F main(){O(Read("x"))}'
+        assert cg.find_unsupported_builtins(parse(src)) == ["Read"]
+        try:
+            cg.emit_c(src)
+            raise AssertionError("emit_c should reject Read")
+        except cg.CBackendError as e:
+            assert "Read" in str(e)
+    finally:
+        cg.C_BUILTIN_NAMES = saved
 
 
 def test_supported_builtin_still_emits():
@@ -188,20 +229,21 @@ def test_shadowed_unsupported_builtin_ok():
     assert find_unsupported_builtins(parse(src)) == []
 
 
-def test_buildc_cli_unknown_builtin(tmp_path=None):
+def test_buildc_cli_file_builtins_ok(tmp_path=None):
     import subprocess
     import sys
     import tempfile
     with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "bad.ft"
-        f.write_text("F main(){O(Read(\"x\"))}\n", encoding="utf-8")
+        f = Path(d) / "io.ft"
+        f.write_text(
+            'F main(){p="a" Write(p,"x") O(Read(p)) O(Exist(p))}\n',
+            encoding="utf-8")
         r = subprocess.run(
             [sys.executable, "-m", "ft", "buildc", str(f)],
             capture_output=True, text=True, encoding="utf-8",
             cwd=str(ROOT),
         )
-        assert r.returncode == 1, r.stdout + r.stderr
-        assert "Read" in (r.stderr + r.stdout)
+        assert r.returncode == 0, r.stdout + r.stderr
 
 
 # ---- concurrency (Go/Wait/Sleep/Chan/Put/Take/Par) ------------------------

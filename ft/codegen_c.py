@@ -24,6 +24,7 @@ _RT_CORE = r"""
 #include <setjmp.h>
 #include <time.h>
 #include <errno.h>
+#include <sys/stat.h>
 
 /* ---- OS threads (Win32 / pthreads) for Go/Wait/Sleep/Chan/Put/Take/Par ----
    Real threads match ftvm (ft_native/ftvm.c). wasm / FT_NO_THREADS fall back
@@ -2619,6 +2620,145 @@ static Value bi_Match(Value* a, int64_t n, Env* e) {
     return v_boo(matched);
 }
 
+/* ---- file I/O (binary-safe; Read returns null on failure) ---- */
+static int64_t int_arg(Value v, const char* what) {
+    if (v.tag == T_BOO || v.tag == T_INT) return v.i;
+    if (v.tag == T_FLT) return (int64_t)v.f;
+    if (v.tag == T_STR) {
+        Str* s = (Str*)v.p;
+        int64_t i = 0, j = s->n;
+        char tmp[64];
+        char* end = 0;
+        long long r;
+        while (i < j && (s->b[i] == ' ' || s->b[i] == '\t' ||
+                         s->b[i] == '\n' || s->b[i] == '\r')) i++;
+        while (j > i && (s->b[j-1] == ' ' || s->b[j-1] == '\t' ||
+                         s->b[j-1] == '\n' || s->b[j-1] == '\r')) j--;
+        if (j - i <= 0 || j - i >= 60) arg_err(what);
+        memcpy(tmp, s->b + i, (size_t)(j - i));
+        tmp[j - i] = 0;
+        r = strtoll(tmp, &end, 10);
+        if (end && *end == 0 && end != tmp) return (int64_t)r;
+        if (tmp[0] == '0' && (tmp[1] == 'x' || tmp[1] == 'X')) {
+            end = 0;
+            r = strtoll(tmp, &end, 16);
+            if (end && *end == 0 && end != tmp) return (int64_t)r;
+        }
+        end = 0;
+        {
+            double d = strtod(tmp, &end);
+            if (end && *end == 0 && end != tmp && d == d &&
+                d > -9.22e18 && d < 9.22e18)
+                return (int64_t)d;
+        }
+    }
+    arg_err(what);
+    return 0;
+}
+static Value bi_Read(Value* a, int64_t n, Env* e) {
+    Value pv;
+    FILE* f;
+    Buf bf;
+    (void)e;
+    if (n < 1) arg_err("Read");
+    pv = v_to_str(need(a, n, 0, "Read"));
+    f = fopen(((Str*)pv.p)->b, "rb");
+    if (!f) return v_nul();
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    for (;;) {
+        char chunk[4096];
+        size_t got = fread(chunk, 1, sizeof chunk, f);
+        if (got == 0) break;
+        buf_add(&bf, chunk, (int64_t)got);
+    }
+    fclose(f);
+    return buf_str(&bf);
+}
+static Value bi_Write(Value* a, int64_t n, Env* e) {
+    Value pv, sv;
+    Str *p, *s;
+    FILE* f;
+    int ok;
+    (void)e;
+    if (n < 2) arg_err("Write");
+    pv = v_to_str(need(a, n, 0, "Write"));
+    sv = v_to_str(need(a, n, 1, "Write"));
+    p = (Str*)pv.p; s = (Str*)sv.p;
+    f = fopen(p->b, "wb");
+    if (!f) return v_boo(0);
+    ok = (s->n == 0) || (fwrite(s->b, 1, (size_t)s->n, f) == (size_t)s->n);
+    if (fclose(f) != 0) ok = 0;
+    return v_boo(ok);
+}
+static Value bi_Exist(Value* a, int64_t n, Env* e) {
+    Value pv;
+    struct stat st;
+    (void)e;
+    if (n < 1) arg_err("Exist");
+    pv = v_to_str(need(a, n, 0, "Exist"));
+    return v_boo(stat(((Str*)pv.p)->b, &st) == 0);
+}
+static Value bi_App(Value* a, int64_t n, Env* e) {
+    Value pv, sv;
+    Str *p, *s;
+    FILE* f;
+    int ok;
+    (void)e;
+    if (n < 2) arg_err("App");
+    pv = v_to_str(need(a, n, 0, "App"));
+    sv = v_to_str(need(a, n, 1, "App"));
+    p = (Str*)pv.p; s = (Str*)sv.p;
+    f = fopen(p->b, "ab");
+    if (!f) return v_boo(0);
+    ok = (s->n == 0) || (fwrite(s->b, 1, (size_t)s->n, f) == (size_t)s->n);
+    if (fclose(f) != 0) ok = 0;
+    return v_boo(ok);
+}
+/* split on \n; CRLF leaves a trailing \r stripped per line; drop last empty */
+static Value bi_Lines(Value* a, int64_t n, Env* e) {
+    Value sv;
+    Str* s;
+    List* r;
+    int64_t start, i, len;
+    (void)e;
+    if (n < 1) arg_err("Lines");
+    sv = v_to_str(need(a, n, 0, "Lines"));
+    s = (Str*)sv.p;
+    len = s->n;
+    r = list_new(4);
+    if (len == 0) return v_lst(r);
+    start = 0;
+    for (i = 0; i <= len; i++) {
+        if (i == len || s->b[i] == '\n') {
+            int64_t ln = i - start;
+            if (ln > 0 && s->b[start + ln - 1] == '\r') ln--;
+            if (i == len && s->b[i - 1] == '\n') break;
+            list_push(r, v_str_n(s->b + start, ln));
+            start = i + 1;
+        }
+    }
+    return v_lst(r);
+}
+/* left-pad with spaces to w code points (Python len semantics) */
+static Value bi_Pad(Value* a, int64_t n, Env* e) {
+    Value sv;
+    Str* s;
+    int64_t w, len, padn, k;
+    Buf bf;
+    (void)e;
+    if (n < 2) arg_err("Pad");
+    sv = v_to_str(need(a, n, 0, "Pad"));
+    s = (Str*)sv.p;
+    w = int_arg(need(a, n, 1, "Pad"), "Pad");
+    len = u8_count(s->b, s->n);
+    if (w <= len) return sv;
+    padn = w - len;
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    for (k = 0; k < padn; k++) buf_ch(&bf, ' ');
+    buf_add(&bf, s->b, s->n);
+    return buf_str(&bf);
+}
+
 static const BDef BI_TABLE[] = {
     {"ccall", bi_ccall},
     {"O", bi_O}, {"print", bi_O},
@@ -2695,6 +2835,12 @@ static const BDef BI_TABLE[] = {
     {"FmtTime", bi_FmtTime},
     {"Since", bi_Since},
     {"Match", bi_Match},
+    {"Read", bi_Read},
+    {"Write", bi_Write},
+    {"Exist", bi_Exist},
+    {"App", bi_App},
+    {"Lines", bi_Lines},
+    {"Pad", bi_Pad},
     {NULL, NULL}
 };
 static FnCode bi_find(const char* name) {
