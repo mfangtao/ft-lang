@@ -889,7 +889,9 @@ def cmd_repl(args: argparse.Namespace) -> int:
 
 
 def main(argv=None) -> int:
+    from .version import __version__
     ap = argparse.ArgumentParser(prog="ft", description="FT language toolchain")
+    ap.add_argument("-V", "--version", action="version", version=f"ft {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("run", help="run .ft with the stack VM")

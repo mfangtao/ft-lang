@@ -59,3 +59,5 @@ ft_examples/wasm_add.wasm
 _mm*
 
 _perf2_*
+
+_verify_*/
