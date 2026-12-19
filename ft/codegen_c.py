@@ -23,6 +23,7 @@ _RT_CORE = r"""
 #include <math.h>
 #include <setjmp.h>
 #include <time.h>
+#include <errno.h>
 
 /* ---- OS threads (Win32 / pthreads) for Go/Wait/Sleep/Chan/Put/Take/Par ----
    Real threads match ftvm (ft_native/ftvm.c). wasm / FT_NO_THREADS fall back
@@ -2165,6 +2166,459 @@ static Value bi_ccall(Value* a, int64_t n, Env* e) {
     return fn(a + 1, n - 1);
 }
 
+/* ---- time ---- */
+static double wall_time(void) {
+    return (double)time(NULL);
+}
+static double dbl_arg(Value v, const char* what) {
+    if (v.tag == T_BOO || v.tag == T_INT) return (double)v.i;
+    if (v.tag == T_FLT) return v.f;
+    if (v.tag == T_STR) {
+        Str* s = (Str*)v.p;
+        char tmp[64];
+        char* end = 0;
+        int64_t i = 0, j;
+        double d;
+        while (i < s->n && (s->b[i] == ' ' || s->b[i] == '\t' ||
+                            s->b[i] == '\n' || s->b[i] == '\r')) i++;
+        j = s->n;
+        while (j > i && (s->b[j-1] == ' ' || s->b[j-1] == '\t' ||
+                         s->b[j-1] == '\n' || s->b[j-1] == '\r')) j--;
+        if (j - i <= 0 || j - i >= 60) arg_err(what);
+        memcpy(tmp, s->b + i, (size_t)(j - i));
+        tmp[j - i] = 0;
+        d = strtod(tmp, &end);
+        if (!end || *end != 0) arg_err(what);
+        return d;
+    }
+    arg_err(what);
+    return 0;
+}
+
+/* ---- JSON serialize (dict keys sorted by str form) ---- */
+static void json_quote(Buf* bf, const char* s, int64_t n) {
+    int64_t i;
+    char tmp[8];
+    buf_ch(bf, '"');
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        switch (c) {
+        case '"':  buf_puts(bf, "\\\""); break;
+        case '\\': buf_puts(bf, "\\\\"); break;
+        case '\b': buf_puts(bf, "\\b"); break;
+        case '\f': buf_puts(bf, "\\f"); break;
+        case '\n': buf_puts(bf, "\\n"); break;
+        case '\r': buf_puts(bf, "\\r"); break;
+        case '\t': buf_puts(bf, "\\t"); break;
+        default:
+            if (c < 0x20) {
+                snprintf(tmp, sizeof tmp, "\\u%04x", (unsigned)c);
+                buf_puts(bf, tmp);
+            } else {
+                buf_ch(bf, (char)c);
+            }
+        }
+    }
+    buf_ch(bf, '"');
+}
+static void json_flt(double d, Buf* bf) {
+    char tmp[64];
+    int prec;
+    if (!isfinite(d)) ft_die("JsonS: non-finite number");
+    if (d == floor(d)) {
+        if (d >= -9007199254740992.0 && d <= 9007199254740992.0)
+            snprintf(tmp, sizeof tmp, "%lld", (long long)d);
+        else
+            snprintf(tmp, sizeof tmp, "%.0f", d);
+        buf_puts(bf, tmp);
+        return;
+    }
+    for (prec = 15; prec <= 17; prec++) {
+        snprintf(tmp, sizeof tmp, "%.*g", prec, d);
+        if (strtod(tmp, NULL) == d) break;
+    }
+    buf_puts(bf, tmp);
+}
+static void json_s_rec(Value v, Buf* bf);
+
+typedef struct { char* ks; int64_t kn; Value val; } JsonMapKV;
+
+static void json_s_rec(Value v, Buf* bf) {
+    char tmp[32];
+    switch (v.tag) {
+    case T_NUL:
+        buf_puts(bf, "null");
+        break;
+    case T_BOO:
+        buf_puts(bf, v.i ? "true" : "false");
+        break;
+    case T_INT:
+        snprintf(tmp, sizeof tmp, "%lld", (long long)v.i);
+        buf_puts(bf, tmp);
+        break;
+    case T_FLT:
+        json_flt(v.f, bf);
+        break;
+    case T_STR:
+        json_quote(bf, ((Str*)v.p)->b, ((Str*)v.p)->n);
+        break;
+    case T_LST: {
+        List* l = (List*)v.p;
+        int64_t i;
+        buf_ch(bf, '[');
+        for (i = 0; i < l->n; i++) {
+            if (i) buf_ch(bf, ',');
+            json_s_rec(l->it[i], bf);
+        }
+        buf_ch(bf, ']');
+        break;
+    }
+    case T_MAP: {
+        Map* m = (Map*)v.p;
+        int64_t i, j, n = m->n;
+        JsonMapKV* items = (JsonMapKV*)malloc(sizeof(JsonMapKV) * (size_t)(n ? n : 1));
+        if (!items) ft_die("oom");
+        for (i = 0; i < n; i++) {
+            Value ks = v_to_str(m->ks[i]);
+            Str* sp = (Str*)ks.p;
+            items[i].ks = (char*)malloc((size_t)sp->n + 1);
+            if (!items[i].ks) ft_die("oom");
+            memcpy(items[i].ks, sp->b, (size_t)sp->n);
+            items[i].ks[sp->n] = 0;
+            items[i].kn = sp->n;
+            items[i].val = m->vs[i];
+        }
+        for (i = 1; i < n; i++) {
+            JsonMapKV key = items[i];
+            j = i - 1;
+            while (j >= 0) {
+                int64_t nn = items[j].kn < key.kn ? items[j].kn : key.kn;
+                int c = memcmp(items[j].ks, key.ks, (size_t)nn);
+                if (c == 0) c = items[j].kn < key.kn ? -1 : (items[j].kn > key.kn ? 1 : 0);
+                if (c <= 0) break;
+                items[j + 1] = items[j];
+                j--;
+            }
+            items[j + 1] = key;
+        }
+        buf_ch(bf, '{');
+        for (i = 0; i < n; i++) {
+            if (i) buf_ch(bf, ',');
+            json_quote(bf, items[i].ks, items[i].kn);
+            buf_ch(bf, ':');
+            json_s_rec(items[i].val, bf);
+        }
+        buf_ch(bf, '}');
+        for (i = 0; i < n; i++) free(items[i].ks);
+        free(items);
+        break;
+    }
+    default:
+        ft_die("JsonS: unsupported type");
+    }
+}
+static Value bi_JsonS(Value* a, int64_t n, Env* e) {
+    Buf bf;
+    (void)e;
+    if (n < 1) arg_err("JsonS");
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    json_s_rec(a[0], &bf);
+    return buf_str(&bf);
+}
+
+/* ---- JSON parse (subset + NaN/Infinity like Python json.loads) ---- */
+typedef struct { const char* s; int64_t i, n; } JPar;
+
+static void jp_err(void) { ft_die("JsonP: invalid JSON"); }
+static void jp_ws(JPar* p) {
+    while (p->i < p->n && (p->s[p->i] == ' ' || p->s[p->i] == '\t' ||
+                           p->s[p->i] == '\n' || p->s[p->i] == '\r'))
+        p->i++;
+}
+static Value jp_val(JPar* p);
+static int jp_hex4(JPar* p, unsigned* out) {
+    unsigned v = 0;
+    int k;
+    for (k = 0; k < 4; k++) {
+        char c;
+        if (p->i >= p->n) return 0;
+        c = p->s[p->i++];
+        v <<= 4;
+        if (c >= '0' && c <= '9') v |= (unsigned)(c - '0');
+        else if (c >= 'a' && c <= 'f') v |= (unsigned)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') v |= (unsigned)(c - 'A' + 10);
+        else return 0;
+    }
+    *out = v;
+    return 1;
+}
+static void jp_utf8(unsigned cp, Buf* bf) {
+    char b[4];
+    int k;
+    if (cp < 0x80) { b[0] = (char)cp; k = 1; }
+    else if (cp < 0x800) {
+        b[0] = (char)(0xC0 | (cp >> 6));
+        b[1] = (char)(0x80 | (cp & 0x3F)); k = 2;
+    } else if (cp < 0x10000) {
+        b[0] = (char)(0xE0 | (cp >> 12));
+        b[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        b[2] = (char)(0x80 | (cp & 0x3F)); k = 3;
+    } else {
+        b[0] = (char)(0xF0 | (cp >> 18));
+        b[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+        b[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        b[3] = (char)(0x80 | (cp & 0x3F)); k = 4;
+    }
+    buf_add(bf, b, k);
+}
+static Value jp_str(JPar* p) {
+    Buf bf;
+    if (p->i >= p->n || p->s[p->i] != '"') jp_err();
+    p->i++;
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    while (p->i < p->n) {
+        unsigned char c = (unsigned char)p->s[p->i];
+        if (c == '"') {
+            p->i++;
+            return buf_str(&bf);
+        }
+        if (c == '\\') {
+            char e;
+            p->i++;
+            if (p->i >= p->n) jp_err();
+            e = p->s[p->i++];
+            switch (e) {
+            case '"':  buf_ch(&bf, '"'); break;
+            case '\\': buf_ch(&bf, '\\'); break;
+            case '/':  buf_ch(&bf, '/'); break;
+            case 'b':  buf_ch(&bf, '\b'); break;
+            case 'f':  buf_ch(&bf, '\f'); break;
+            case 'n':  buf_ch(&bf, '\n'); break;
+            case 'r':  buf_ch(&bf, '\r'); break;
+            case 't':  buf_ch(&bf, '\t'); break;
+            case 'u': {
+                unsigned cp;
+                if (!jp_hex4(p, &cp)) jp_err();
+                if (cp >= 0xD800 && cp <= 0xDBFF) {
+                    if (p->i + 1 < p->n && p->s[p->i] == '\\' && p->s[p->i + 1] == 'u') {
+                        unsigned lo;
+                        p->i += 2;
+                        if (!jp_hex4(p, &lo)) jp_err();
+                        if (lo >= 0xDC00 && lo <= 0xDFFF)
+                            cp = 0x10000u + ((cp - 0xD800u) << 10) + (lo - 0xDC00u);
+                        else
+                            cp = 0xFFFD;
+                    } else {
+                        cp = 0xFFFD;
+                    }
+                } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+                    cp = 0xFFFD;
+                }
+                jp_utf8(cp, &bf);
+                break;
+            }
+            default:
+                jp_err();
+            }
+            continue;
+        }
+        if (c < 0x20) jp_err();
+        buf_ch(&bf, (char)c);
+        p->i++;
+    }
+    jp_err();
+    return v_nul();
+}
+static Value jp_num(JPar* p) {
+    int64_t start = p->i;
+    int isflt = 0;
+    char tmp[64];
+    int64_t len;
+    if (p->i < p->n && p->s[p->i] == '-') p->i++;
+    if (p->i >= p->n || p->s[p->i] < '0' || p->s[p->i] > '9') jp_err();
+    if (p->s[p->i] == '0') p->i++;
+    else while (p->i < p->n && p->s[p->i] >= '0' && p->s[p->i] <= '9') p->i++;
+    if (p->i < p->n && p->s[p->i] == '.') {
+        isflt = 1;
+        p->i++;
+        if (p->i >= p->n || p->s[p->i] < '0' || p->s[p->i] > '9') jp_err();
+        while (p->i < p->n && p->s[p->i] >= '0' && p->s[p->i] <= '9') p->i++;
+    }
+    if (p->i < p->n && (p->s[p->i] == 'e' || p->s[p->i] == 'E')) {
+        isflt = 1;
+        p->i++;
+        if (p->i < p->n && (p->s[p->i] == '+' || p->s[p->i] == '-')) p->i++;
+        if (p->i >= p->n || p->s[p->i] < '0' || p->s[p->i] > '9') jp_err();
+        while (p->i < p->n && p->s[p->i] >= '0' && p->s[p->i] <= '9') p->i++;
+    }
+    len = p->i - start;
+    if (len >= (int64_t)sizeof tmp) jp_err();
+    memcpy(tmp, p->s + start, (size_t)len);
+    tmp[len] = 0;
+    if (!isflt) {
+        errno = 0;
+        {
+            long long iv = strtoll(tmp, NULL, 10);
+            if (errno == 0) return v_int((int64_t)iv);
+        }
+    }
+    return v_flt(strtod(tmp, NULL));
+}
+static Value jp_val(JPar* p) {
+    char c;
+    jp_ws(p);
+    if (p->i >= p->n) jp_err();
+    c = p->s[p->i];
+    if (c == '{') {
+        Value m = v_map(map_new());
+        p->i++;
+        jp_ws(p);
+        if (p->i < p->n && p->s[p->i] == '}') { p->i++; return m; }
+        for (;;) {
+            Value k, v;
+            jp_ws(p);
+            k = jp_str(p);
+            jp_ws(p);
+            if (p->i >= p->n || p->s[p->i] != ':') jp_err();
+            p->i++;
+            v = jp_val(p);
+            map_set((Map*)m.p, k, v);
+            jp_ws(p);
+            if (p->i < p->n && p->s[p->i] == ',') { p->i++; continue; }
+            if (p->i < p->n && p->s[p->i] == '}') { p->i++; return m; }
+            jp_err();
+        }
+    }
+    if (c == '[') {
+        Value arr = v_lst(list_new(4));
+        p->i++;
+        jp_ws(p);
+        if (p->i < p->n && p->s[p->i] == ']') { p->i++; return arr; }
+        for (;;) {
+            list_push((List*)arr.p, jp_val(p));
+            jp_ws(p);
+            if (p->i < p->n && p->s[p->i] == ',') { p->i++; continue; }
+            if (p->i < p->n && p->s[p->i] == ']') { p->i++; return arr; }
+            jp_err();
+        }
+    }
+    if (c == '"') return jp_str(p);
+    if (p->i + 9 <= p->n && memcmp(p->s + p->i, "-Infinity", 9) == 0) {
+        p->i += 9;
+        return v_flt(-INFINITY);
+    }
+    if (c == '-' || (c >= '0' && c <= '9')) return jp_num(p);
+    if (p->i + 4 <= p->n && memcmp(p->s + p->i, "true", 4) == 0) {
+        p->i += 4;
+        return v_boo(1);
+    }
+    if (p->i + 5 <= p->n && memcmp(p->s + p->i, "false", 5) == 0) {
+        p->i += 5;
+        return v_boo(0);
+    }
+    if (p->i + 4 <= p->n && memcmp(p->s + p->i, "null", 4) == 0) {
+        p->i += 4;
+        return v_nul();
+    }
+    if (p->i + 3 <= p->n && memcmp(p->s + p->i, "NaN", 3) == 0) {
+        p->i += 3;
+        return v_flt((double)NAN);
+    }
+    if (p->i + 8 <= p->n && memcmp(p->s + p->i, "Infinity", 8) == 0) {
+        p->i += 8;
+        return v_flt(INFINITY);
+    }
+    jp_err();
+    return v_nul();
+}
+static Value bi_JsonP(Value* a, int64_t n, Env* e) {
+    Value s;
+    JPar p;
+    Value v;
+    (void)e;
+    if (n < 1) arg_err("JsonP");
+    s = v_to_str(need(a, n, 0, "JsonP"));
+    p.s = ((Str*)s.p)->b;
+    p.i = 0;
+    p.n = ((Str*)s.p)->n;
+    v = jp_val(&p);
+    jp_ws(&p);
+    if (p.i != p.n) jp_err();
+    return v;
+}
+
+/* ---- time builtins ---- */
+static Value bi_Now(Value* a, int64_t n, Env* e) {
+    (void)a; (void)n; (void)e;
+    return v_int((int64_t)wall_time());
+}
+static Value bi_FmtTime(Value* a, int64_t n, Env* e) {
+    double t;
+    time_t tt;
+    struct tm* tms;
+    char out[64];
+    (void)e;
+    if (n < 1) arg_err("FmtTime");
+    t = dbl_arg(a[0], "FmtTime");
+    tt = (time_t)t;
+    tms = gmtime(&tt);
+    if (!tms) ft_die("FmtTime: bad time");
+    if (strftime(out, sizeof out, "%Y-%m-%dT%H:%M:%SZ", tms) == 0)
+        ft_die("FmtTime: bad time");
+    return v_str(out);
+}
+static Value bi_Since(Value* a, int64_t n, Env* e) {
+    (void)e;
+    if (n < 1) arg_err("Since");
+    return v_flt(wall_time() - dbl_arg(a[0], "Since"));
+}
+
+/* ---- glob match on Unicode code points (* any run, ? one char) ---- */
+static Value bi_Match(Value* a, int64_t n, Env* e) {
+    Value sv, pv;
+    Str *s, *pat;
+    long* S;
+    long* P;
+    int64_t ns, np, i, j, star, mark, k;
+    int matched = 1;
+    (void)e;
+    if (n < 2) arg_err("Match");
+    sv = v_to_str(need(a, n, 0, "Match"));
+    pv = v_to_str(need(a, n, 1, "Match"));
+    s = (Str*)sv.p;
+    pat = (Str*)pv.p;
+    ns = u8_count(s->b, s->n);
+    np = u8_count(pat->b, pat->n);
+    S = (long*)malloc(sizeof(long) * (size_t)(ns ? ns : 1));
+    P = (long*)malloc(sizeof(long) * (size_t)(np ? np : 1));
+    if (!S || !P) ft_die("oom");
+    for (k = 0, i = 0; i < s->n; ) {
+        int64_t adv = 0;
+        S[k++] = u8_decode(s->b + i, s->n - i, &adv);
+        i += adv;
+    }
+    for (k = 0, i = 0; i < pat->n; ) {
+        int64_t adv = 0;
+        P[k++] = u8_decode(pat->b + i, pat->n - i, &adv);
+        i += adv;
+    }
+    i = 0; j = 0; star = -1; mark = 0;
+    while (i < ns) {
+        if (j < np && P[j] == '?') { i++; j++; }
+        else if (j < np && P[j] == S[i]) { i++; j++; }
+        else if (j < np && P[j] == '*') { star = j; mark = i; j++; }
+        else if (star >= 0) { j = star + 1; mark += 1; i = mark; }
+        else { matched = 0; break; }
+    }
+    if (matched) {
+        while (j < np && P[j] == '*') j++;
+        matched = (j == np);
+    }
+    free(S);
+    free(P);
+    return v_boo(matched);
+}
+
 static const BDef BI_TABLE[] = {
     {"ccall", bi_ccall},
     {"O", bi_O}, {"print", bi_O},
@@ -2235,6 +2689,12 @@ static const BDef BI_TABLE[] = {
     {"Put", bi_Put},
     {"Take", bi_Take},
     {"Par", bi_Par},
+    {"JsonP", bi_JsonP},
+    {"JsonS", bi_JsonS},
+    {"Now", bi_Now},
+    {"FmtTime", bi_FmtTime},
+    {"Since", bi_Since},
+    {"Match", bi_Match},
     {NULL, NULL}
 };
 static FnCode bi_find(const char* name) {

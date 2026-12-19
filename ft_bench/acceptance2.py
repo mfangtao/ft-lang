@@ -162,16 +162,16 @@ def _buildc_unknown_builtin() -> None:
     """ft buildc must error on VM builtins the C backend lacks (never silent env_get)."""
     import tempfile
     with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "now.ft"
-        f.write_text("F main(){O(Now())}\n", encoding="utf-8")
+        f = Path(d) / "read.ft"
+        f.write_text("F main(){O(Read(\"x\"))}\n", encoding="utf-8")
         r = subprocess.run(
             [PY, "-m", "ft", "buildc", str(f)],
             cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
         )
         if r.returncode == 0:
-            raise RuntimeError("buildc of Now() must fail")
-        if "Now" not in (r.stderr + r.stdout):
-            raise RuntimeError(f"buildc error should name Now: {r.stderr}")
+            raise RuntimeError("buildc of Read() must fail")
+        if "Read" not in (r.stderr + r.stdout):
+            raise RuntimeError(f"buildc error should name Read: {r.stderr}")
 
 
 add_fn("buildc unknown builtin", _buildc_unknown_builtin)

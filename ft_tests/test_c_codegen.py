@@ -113,6 +113,18 @@ def test_native_matches_vm(tmp_path=None):
         'F main(){d={} V w Sp("a b a"," "){T w!=""{d[w]=G(d,w,0)+1}} O(d)}',
         "F map2(xs,f){out=[] V x xs{P(out,f(x))} out} F main(){O(map2([1,2,3],(x)=>x*x))}",
         "R Pt{x,y}\nF main(){p=Pt{x:3,y:4} O(p.x*p.x+p.y*p.y)}",
+        # JsonS / JsonP / Match / FmtTime / Now+Since parity with the VM
+        r'F main(){O(JsonS(1)) O(JsonS(1.5)) O(JsonS(3.0)) O(JsonS(true)) O(JsonS(null))'
+        r' O(JsonS("a\"b")) O(JsonS([1,2,[3]])) O(JsonS({"b":1,"a":2}))}',
+        r'F main(){O(Y(JsonP("1"))) O(Y(JsonP("1.5")))'
+        r' O(JsonS(JsonP("{\"b\":1,\"a\":[1,2]}"))) O(JsonS(JsonP("[true,false,null,3.5]")))}',
+        r'F main(){O(Y(JsonP("NaN"))) O(Y(JsonP("Infinity")))'
+        r' O(JsonP("Infinity")>1000000) O(JsonP("-Infinity")<0)'
+        r' O(JsonP("NaN")!=JsonP("NaN")) O(JsonP("1e999")>1000000)}',
+        'F main(){O(Match("hello","h*o")) O(Match("hello","h?llo")) O(Match("abc","a?c"))'
+        ' O(Match("abc","b*")) O(Match("","*")) O(Match("","?"))}',
+        "F main(){O(FmtTime(0)) O(FmtTime(1700000000))}",
+        "F main(){t=Now() O(t>1700000000) O(Since(t)<10.0) O(Since(t)>=0.0)}",
     ]
     for src in cases:
         buf = io.StringIO()
@@ -139,16 +151,16 @@ def test_native_fib_example_file():
 
 # ---- unknown VM builtins must fail at compile time (not silent env_get) ----
 
-def test_unsupported_builtin_now():
+def test_unsupported_builtin_read():
     from ft.codegen_c import CBackendError, find_unsupported_builtins
     from ft.parser import parse
-    src = "F main(){O(Now())}"
-    assert find_unsupported_builtins(parse(src)) == ["Now"]
+    src = "F main(){O(Read(\"x\"))}"
+    assert find_unsupported_builtins(parse(src)) == ["Read"]
     try:
         emit_c(src)
-        raise AssertionError("emit_c should reject Now")
+        raise AssertionError("emit_c should reject Read")
     except CBackendError as e:
-        assert "Now" in str(e)
+        assert "Read" in str(e)
 
 
 def test_unsupported_builtin_read_write_exist():
@@ -171,8 +183,8 @@ def test_supported_builtin_still_emits():
 def test_shadowed_unsupported_builtin_ok():
     from ft.codegen_c import find_unsupported_builtins
     from ft.parser import parse
-    # user rebinds Now — not an unsupported builtin reference
-    src = "F Now()=1\nF main(){O(Now())}"
+    # user rebinds Read — not an unsupported builtin reference
+    src = "F Read(x)=1\nF main(){O(Read(\"x\"))}"
     assert find_unsupported_builtins(parse(src)) == []
 
 
@@ -182,14 +194,14 @@ def test_buildc_cli_unknown_builtin(tmp_path=None):
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "bad.ft"
-        f.write_text("F main(){O(Now())}\n", encoding="utf-8")
+        f.write_text("F main(){O(Read(\"x\"))}\n", encoding="utf-8")
         r = subprocess.run(
             [sys.executable, "-m", "ft", "buildc", str(f)],
             capture_output=True, text=True, encoding="utf-8",
             cwd=str(ROOT),
         )
         assert r.returncode == 1, r.stdout + r.stderr
-        assert "Now" in (r.stderr + r.stdout)
+        assert "Read" in (r.stderr + r.stdout)
 
 
 # ---- concurrency (Go/Wait/Sleep/Chan/Put/Take/Par) ------------------------
@@ -234,6 +246,14 @@ def test_buildc_concurrency_no_longer_unsupported():
     from ft.parser import parse
     src = ("F main(){t=Go(()=>1) Wait(t) Sleep(1) ch=Chan() Put(ch,1) "
            "Take(ch) Par([1],(x)=>x)}")
+    assert find_unsupported_builtins(parse(src)) == []
+
+
+def test_buildc_json_time_match_no_longer_unsupported():
+    from ft.codegen_c import find_unsupported_builtins
+    from ft.parser import parse
+    src = ('F main(){O(JsonS(1)) O(JsonP("1")) O(Now()) O(FmtTime(0)) '
+           'O(Since(0)) O(Match("a","a"))}')
     assert find_unsupported_builtins(parse(src)) == []
 
 
