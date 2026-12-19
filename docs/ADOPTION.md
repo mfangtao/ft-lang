@@ -37,6 +37,21 @@ exe. The whole chain on one file:
 python -m ft check tool.ft && python -m ft fmt -w tool.ft && python -m ft gen tool.ft && python -m ft buildx tool.ft
 ```
 
+**Ship for speed** — the default VM is a Python stack VM (fine for iteration);
+deployed artifacts should run on **native ftvm** (`buildx` → exe, `nativevm` →
+build-and-run): `fib(22)` **~10 ms** vs **~171 ms** on the VM (~17×).
+
+| runtime | `fib(22)` | use for |
+|---|---:|---|
+| Python VM (`ft run`) | ~171 ms | ad-hoc iteration (compile included) |
+| **native ftvm** (`buildx` / `nativevm`) | **~10 ms** | **speed / shipped artifacts** |
+
+```bash
+python -m ft nativevm ft_examples/fib.ft
+```
+
+Benchmarks: [ft_docs/PERF.md](../ft_docs/PERF.md) · [docs/AUDIT.md](AUDIT.md).
+
 ---
 
 ## Use case 1 — Log triage on a server box / 日志排查

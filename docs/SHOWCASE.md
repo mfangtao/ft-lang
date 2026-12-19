@@ -13,9 +13,26 @@
 | 项目 | 数据 |
 |---|---|
 | Token 经济（6 等价算法） | **FT 293** vs JS 305 / Lua 338 / Python 377 |
-| 原生 ftvm `fib(22)` | **~10 ms**（Python VM ~380 ms，约 38×） |
+| 原生 ftvm `fib(22)` | **~10 ms**（Python VM ~171 ms，约 17×） |
 | 生成实测（22 题） | 一次写成语义 100% 归因通过；字符省约 34% |
 | 并发（1.4.3/1.4.4） | `Go/Wait/Sleep`、`Chan/Put/Take`、`Par` 在 native ftvm 与 `ft buildc` 均为**真 OS 线程** |
+
+### 要速度：`buildx` / `nativevm` / Speed path
+
+默认 Python VM 适合开发迭代；发布/热路径请走 **native ftvm**（字节码链入 `ft_native/ftvm.c`）。
+The default Python VM is fine for iteration; ship on **native ftvm** for speed.
+
+| 运行时 / runtime | `fib(22)` | 用途 / use for |
+|---|---:|---|
+| Python VM（`ft run`） | ~171 ms | 开发迭代（含编译）/ iteration |
+| **native ftvm**（`buildx`/`nativevm`） | **~10 ms** | **速度首选**（约 17×）/ shipped speed |
+
+```bash
+python -m ft nativevm ft_examples/fib.ft         # build to temp and run
+python -m ft buildx ft_examples/fib.ft -o prog   # → prog.exe
+```
+
+基准 / benchmarks: [ft_docs/PERF.md](../ft_docs/PERF.md) · [docs/AUDIT.md](AUDIT.md)
 
 ## 可运行示例应用 / Runnable example apps
 
@@ -100,7 +117,7 @@ python -m ft run|check|fmt|build|buildc|buildx|nativevm|test|repl|lsp|pkg|doctor
 ```
 
 - `ft check` 静态诊断（`line:col`，E/W 码）· `ft fmt --check` 规范化源码
-- `ft build` → 独立 JS · `ft buildc` → C99 exe · `ft buildx`/`nativevm` → 原生 ftvm exe
+- `ft build` → 独立 JS · `ft buildc` → C99 exe · `ft buildx`/`nativevm` → 原生 ftvm exe（速度首选）
 - 并发原语 `Go/Wait/Sleep`、`Chan/Put/Take`、`Par`：Python VM / native ftvm / buildc 三后端真线程（[ft_docs/CONCURRENCY.md](../ft_docs/CONCURRENCY.md)）
 
 ## 上手 / Get started
