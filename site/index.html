@@ -46,9 +46,9 @@
 
 <div class="grid">
   <div class="card"><b>极简 / Minimal</b><span>关键字只有 F R V T I，内置短码 O G P Sp Rg… / tiny keyword &amp; builtin set</span></div>
-  <div class="card"><b>多后端 / Multi-backend</b><span>栈 VM、JS、C99 原生编译 / stack VM, standalone JS, native C99</span></div>
+  <div class="card"><b>多后端 / Multi-backend</b><span>栈 VM、JS、C99（内置 137/137）、原生 ftvm、WASM / stack VM, JS, native C, WASM</span></div>
   <div class="card"><b>Token 高效 / Token-efficient</b><span>为 LLM 生成而设计，无冗余语法 / grammar optimized for generation</span></div>
-  <div class="card"><b>零依赖 / Zero deps</b><span>只需 Python 3 即可运行 / runs with Python 3 only</span></div>
+  <div class="card"><b>零依赖 / Zero deps</b><span>只需 Python 3 即可运行；Scoop/Homebrew 一键装 / Python 3 only; Scoop/Homebrew</span></div>
 </div>
 
 <h2>10 行示例 / A 10-line example</h2>
@@ -65,7 +65,15 @@ F main(){
 <p>语义 / Semantics: <code>F</code> 函数 · <code>=</code> 单表达式体 · <code>?:</code> 三元 · <code>V</code> 遍历 · <code>O()</code> 打印 / print · <code>G/S</code> 映射读写 · <code>Sp</code> 切分 / split。</p>
 
 <h2>安装与运行 / Install &amp; run</h2>
-<pre># 运行（Python 3，无需安装依赖）
+<pre># Windows Scoop
+scoop bucket add ft https://github.com/mfangtao/ft-scoop
+scoop install ft-lang
+
+# macOS Homebrew
+brew tap mfangtao/ft
+brew install ft-lang
+
+# 运行（Python 3，无需安装依赖）
 python -m ft run hello.ft
 
 # 检查 / 静态分析        格式化 / 格式令牌统计
@@ -73,20 +81,23 @@ python -m ft check hello.ft
 python -m ft fmt hello.ft -w
 python -m ft tok hello.ft
 
-# 生成独立 JS / 独立 C / 原生 exe
+# 独立 JS / C（137 内置全量）/ 原生 ftvm exe
 python -m ft build hello.ft     # → hello.js，可用 node 运行
 python -m ft buildc hello.ft    # → hello.c
-python -m ft native hello.ft    # gcc/clang 编译并直接运行
+python -m ft nativevm hello.ft  # 字节码 → ftvm → 原生 exe
 
 # 便携包 / portable zipapp，只需 python3
-python ft/dist/ft.pyz run hello.ft</pre>
+curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/download/v1.4.6/ft.pyz
+python3 ft.pyz run hello.ft</pre>
 
-<h2>1.3.1 新特性 / What's new in 1.3.1</h2>
+<h2>1.4.6 新特性 / What's new in 1.4.6</h2>
 <div class="grid">
-  <div class="card"><b>for 范围糖</b><span><code>for i in 0..n</code> → <code>V i Rg(n)</code> / range-for sugar</span></div>
-  <div class="card"><b>Or(a,b)</b><span>空值默认：a 非 null 则 a，否则 b（非真值）/ null-based default</span></div>
-  <div class="card"><b>fmt --diff</b><span>统一 diff，脏则 exit 1 / unified diff, exit 1 if dirty</span></div>
-  <div class="card"><b>L7/L8 政策</b><span>缺键用 <code>G(d,k,def)</code>；L8 map 误解析已修 / policy pinned, L8 fixed</span></div>
+  <div class="card"><b>C 后端全内置</b><span><code>buildc</code> 与 VM <b>137/137</b> 对齐（文件/文本/JSON/时间/glob）/ full builtin parity</span></div>
+  <div class="card"><b>原生 VM</b><span><code>buildx</code>/<code>nativevm</code> + <code>ft_native/ftvm.c</code>；fib(22) ~10 ms / native C VM</span></div>
+  <div class="card"><b>真并发</b><span><code>Go/Wait/Sleep</code> · <code>Chan/Put/Take</code> · <code>Par</code> 真 OS 线程 / real OS threads</span></div>
+  <div class="card"><b>4 示例应用</b><span>wordtool · logtool · csvq · mdstats / 4 CLI apps with tests</span></div>
+  <div class="card"><b>评测</b><span><code>run_all_evals</code> <b>97/97</b>；acceptance2 <b>46/46</b> / eval &amp; gate green</span></div>
+  <div class="card"><b>Scoop / Homebrew</b><span><code>scoop install ft-lang</code> · <code>brew install ft-lang</code>；tag 自动 bump tap</span></div>
 </div>
 
 <h2>1.3 新特性 / What's new in 1.3</h2>
@@ -114,10 +125,12 @@ python ft/dist/ft.pyz run hello.ft</pre>
   <li><a href="api.html">API 一页权威表 api.html</a> — builtins 短码/别名/元数 · Result · 并发 · pkg 命令</li>
   <li><a href="migrate.html">迁移速查 migrate.html</a> — Python→FT / JS→FT 对照与常见陷阱</li>
   <li><a href="docs.html">教程 docs.html</a> — 5 章可跟做 / hands-on tutorial</li>
+  <li><a href="../docs/ROADMAP.md">路线图 ROADMAP.md</a> — 已完成 vs 下一步 / public roadmap (done vs next)</li>
   <li><a href="../ft_docs/SPEC.md">语言规范 SPEC.md</a> — 词法、语法、内置全表 / full grammar &amp; builtins</li>
   <li><a href="../ft_docs/AGENT_CARD.md">Agent 卡片 AGENT_CARD.md</a> — 让 LLM 正确生成 FT / generate correct FT</li>
-  <li><a href="../ft_docs/cookbook/">示例集 Cookbook</a> — 30 个可运行示例 / 30 runnable examples</li>
-  <li><a href="../docs/ADOPTION.md">采用案例 ADOPTION.md</a> — 3 个场景 + 可复制片段 / 3 use cases + snippets</li>
+  <li><a href="../ft_docs/cookbook/">示例集 Cookbook</a> — 40 个可运行示例 / 40 runnable examples</li>
+  <li><a href="../docs/SHOWCASE.md">亮点 SHOWCASE.md</a> — 4 个示例应用 / 4 example apps (wordtool/logtool/csvq/mdstats)</li>
+  <li><a href="../docs/ADOPTION.md">采用案例 ADOPTION.md</a> — 场景 + 可复制片段 / use cases + snippets</li>
   <li><a href="../docs/blog/2026-12-ft-1.4.md">博客 Blog: FT 1.4</a> — 为 AI 造语言 / a language shaped for AI</li>
   <li><a href="../docs/blog/2026-12-ft-1.4.2.md">博客 Blog: FT 1.4.2</a> — 原生 C VM（ftvm）/ native C VM (ftvm)</li>
   <li><a href="../ft_docs/PROMPT.md">提示词包 PROMPT.md</a> — 系统提示与常见坑 / system prompt &amp; pitfalls</li>
