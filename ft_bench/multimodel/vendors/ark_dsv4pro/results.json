@@ -1,0 +1,80 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 9,
+      "total": 10
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": true,
+      "error": "",
+      "chars": 719,
+      "lines": 26
+    },
+    {
+      "id": "t02_inventory",
+      "ok": false,
+      "error": "FTParseError: 15:10: expected {, got '0'",
+      "chars": 985,
+      "lines": 44
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "chars": 607,
+      "lines": 30
+    },
+    {
+      "id": "t04_matrix",
+      "ok": true,
+      "error": "",
+      "chars": 708,
+      "lines": 19
+    },
+    {
+      "id": "t05_runlen",
+      "ok": true,
+      "error": "",
+      "chars": 716,
+      "lines": 46
+    },
+    {
+      "id": "t06_stats",
+      "ok": true,
+      "error": "",
+      "chars": 528,
+      "lines": 24
+    },
+    {
+      "id": "t07_logfile",
+      "ok": true,
+      "error": "",
+      "chars": 658,
+      "lines": 24
+    },
+    {
+      "id": "t08_brackets",
+      "ok": true,
+      "error": "",
+      "chars": 519,
+      "lines": 33
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": true,
+      "error": "",
+      "chars": 813,
+      "lines": 26
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": true,
+      "error": "",
+      "chars": 708,
+      "lines": 23
+    }
+  ]
+}

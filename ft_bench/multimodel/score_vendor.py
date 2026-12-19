@@ -39,6 +39,9 @@ def api_chat(api_key: str, model: str, user: str, temperature: float = 0.2,
             {"role": "user", "content": user},
         ],
     }
+    # Ark / DeepSeek reasoning models: prefer no CoT unless caller wants it
+    if os.environ.get("FT_ARC_THINKING", "off") == "off":
+        body["thinking"] = {"type": "disabled"}
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode(),
@@ -48,13 +51,17 @@ def api_chat(api_key: str, model: str, user: str, temperature: float = 0.2,
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=180) as resp:
+    with urllib.request.urlopen(req, timeout=600) as resp:
         data = json.loads(resp.read().decode())
     return data["choices"][0]["message"]["content"]
 
 
 def extract_ft(text: str) -> str:
-    m = re.search(r"```(?:ft|FT)?\n(.*?)```", text, re.S)
+    # Prefer any fenced block (```ft / ```text / ``` / ~~~)
+    m = re.search(r"```[a-zA-Z]*\n(.*?)```", text, re.S)
+    if m:
+        return m.group(1).strip() + "\n"
+    m = re.search(r"~~~[a-zA-Z]*\n(.*?)~~~", text, re.S)
     if m:
         return m.group(1).strip() + "\n"
     return text.strip() + "\n"
@@ -103,16 +110,20 @@ def main() -> int:
         prompt_path = MM / tid / "prompt.md"
         prompt = prompt_path.read_text(encoding="utf-8") if prompt_path.exists() else str(t.get("prompt", ""))
         print(f"[{i}/{len(tasks)}] {tid} → {args.model} ...", flush=True)
+        dest = outdir / f"{tid}.ft"
+        if dest.exists() and "api error" not in dest.read_text(encoding="utf-8"):
+            print(f"  skip existing {dest.name}")
+            continue
         try:
             raw = api_chat(api_key, args.model, prompt, args.temperature, system=sys_prompt)
         except Exception as e:
             print(f"  API error: {e}")
-            (outdir / f"{tid}.ft").write_text(f"// api error: {e}\n", encoding="utf-8")
+            dest.write_text(f"// api error: {e}\n", encoding="utf-8")
             continue
         src = extract_ft(raw)
-        (outdir / f"{tid}.ft").write_text(src, encoding="utf-8")
+        dest.write_text(src, encoding="utf-8")
         print(f"  wrote {len(src)} chars")
-        time.sleep(0.4)
+        time.sleep(0.2)
 
     print(f"\nsolutions: {outdir}")
     print("grade with:")

@@ -1,4 +1,3 @@
-```text
 F main(){
   rows=["INFO boot","WARN slow disk","INFO ready","ERROR disk full","WARN retry","ERROR timeout"]
   path="_mm07.log"
@@ -24,4 +23,3 @@ F main(){
   O(C("first:",lines[0]))
   O(C("last:",lines[Z(lines)-1]))
 }
-```
