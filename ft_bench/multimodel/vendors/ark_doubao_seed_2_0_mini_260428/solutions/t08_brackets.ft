@@ -1,0 +1,30 @@
+F is_valid(s){
+  closers = {")":"(", "]":"[", "}":"{"}
+  stack = []
+  V c Sp(s,""){
+    c == "(" || c == "[" || c == "{" ? {
+      P(stack, c)
+    } : {
+      opener = G(closers, c, null)
+      opener == null ? return false : {}
+      Z(stack) == 0 || stack[Z(stack)-1] != opener ? return false : {}
+      stack = Sl(stack, 0, Z(stack)-1)
+    }
+  }
+  Z(stack) == 0
+}
+
+F main(){
+  cases = ["()", "([])", "([)]", "((()", "(){[]}", "(}", ""]
+  ok_count = 0
+  V s cases{
+    O(Fmt("case:{}", s))
+    v = is_valid(s)
+    O(v ? "verdict:ok" : "verdict:bad")
+    v ? ok_count = ok_count + 1 : {}
+  }
+  bad_count = Z(cases) - ok_count
+  O(Fmt("total:{}", Z(cases)))
+  O(Fmt("ok:{}", ok_count))
+  O(Fmt("bad:{}", bad_count))
+}

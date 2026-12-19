@@ -1,0 +1,65 @@
+F main(){
+  rows = ["apple,5","banana,2","cherry,12","date,2","elder,7"]
+  threshold = 4
+  items = []
+  low_items = []
+  total = 0
+  min_q = null
+  min_name = ""
+  max_q = null
+  max_name = ""
+  V row rows {
+    parts = Sp(row, ",")
+    name = parts[0]
+    qty = Guard(Iv(parts[1]), 0)
+    P(items, [name, qty])
+    // part 1: ok/restock
+    status = qty < threshold ? "restock" : "ok"
+    O(C(C(name, ":"), status))
+    // collect low items
+    T qty < threshold { P(low_items, name) }
+    // total
+    total = total + qty
+    // min tracking: tie-break A-Z (smaller name wins on equal qty)
+    T min_q == null {
+      min_q = qty
+      min_name = name
+    }:{
+      T qty < min_q {
+        min_q = qty
+        min_name = name
+      }:{
+        T qty == min_q {
+          T name < min_name { min_name = name }
+        }
+      }
+    }
+    // max tracking: tie-break A-Z (smaller name wins on equal qty)
+    T max_q == null {
+      max_q = qty
+      max_name = name
+    }:{
+      T qty > max_q {
+        max_q = qty
+        max_name = name
+      }:{
+        T qty == max_q {
+          T name < max_name { max_name = name }
+        }
+      }
+    }
+  }
+  // part 2: low items sorted A-Z
+  sorted_low = Srt(low_items)
+  V n sorted_low { O(C("low:", n)) }
+  // part 3: low count
+  O(C("low_count:", Sv(Z(low_items))))
+  // part 4: total units
+  O(C("total_units:", Sv(total)))
+  // part 5-6: min qty and item
+  O(C("min_qty:", Sv(min_q)))
+  O(C("min_item:", min_name))
+  // part 7-8: max qty and item
+  O(C("max_qty:", Sv(max_q)))
+  O(C("max_item:", max_name))
+}

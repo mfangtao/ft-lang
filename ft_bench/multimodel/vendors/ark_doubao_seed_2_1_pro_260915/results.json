@@ -1,0 +1,80 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 8,
+      "total": 10
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": true,
+      "error": "",
+      "chars": 567,
+      "lines": 25
+    },
+    {
+      "id": "t02_inventory",
+      "ok": false,
+      "error": "FTError: 6:5: undefined name 'name'",
+      "chars": 687,
+      "lines": 27
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "chars": 557,
+      "lines": 29
+    },
+    {
+      "id": "t04_matrix",
+      "ok": false,
+      "error": "FTError: 3:23: _out() takes from 0 to 1 positional arguments but 2 were given",
+      "chars": 599,
+      "lines": 21
+    },
+    {
+      "id": "t05_runlen",
+      "ok": true,
+      "error": "",
+      "chars": 849,
+      "lines": 49
+    },
+    {
+      "id": "t06_stats",
+      "ok": true,
+      "error": "",
+      "chars": 764,
+      "lines": 31
+    },
+    {
+      "id": "t07_logfile",
+      "ok": true,
+      "error": "",
+      "chars": 718,
+      "lines": 25
+    },
+    {
+      "id": "t08_brackets",
+      "ok": true,
+      "error": "",
+      "chars": 525,
+      "lines": 31
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": true,
+      "error": "",
+      "chars": 776,
+      "lines": 29
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": true,
+      "error": "",
+      "chars": 851,
+      "lines": 29
+    }
+  ]
+}

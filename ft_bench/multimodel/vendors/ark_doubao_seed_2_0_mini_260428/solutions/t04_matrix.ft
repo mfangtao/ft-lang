@@ -1,0 +1,25 @@
+F main(){
+  grid=[[1,2,3],[4,5,6],[7,8,9]]
+  // row sums
+  V i Rg(3){O(Fmt("row{}:{}",i,Sum(grid[i])))}
+  // column sums
+  V j Rg(3){
+    s=0
+    V i Rg(3){s=s+grid[i][j]}
+    O(Fmt("col{}:{}",j,s))
+  }
+  // diagonals
+  O(Fmt("diag:{}",grid[0][0]+grid[1][1]+grid[2][2]))
+  O(Fmt("anti:{}",grid[0][2]+grid[1][1]+grid[2][0]))
+  // total sum
+  total=0
+  V r grid{V c r{total=total+c}}
+  O(Fmt("total:{}",total))
+  // transpose
+  V i Rg(3){
+    row=[]
+    V j Rg(3){row=P(row,grid[j][i])}
+    O(Fmt("trow{}:{}",i,J(row,",")))
+  }
+}
+F Sum(xs){t=0 V x xs{t=t+x} t}

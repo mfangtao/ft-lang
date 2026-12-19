@@ -1,0 +1,49 @@
+F rle(s){
+  Z(s)==0?""
+  res=""
+  cur=s[0]
+  cnt=1
+  i=1
+  ~i<Z(s){
+    c=s[i]
+    T c==cur{cnt=cnt+1}:{
+      res=res+cur+Sv(cnt)
+      cur=c
+      cnt=1
+    }
+    i=i+1
+  }
+  res+cur+Sv(cnt)
+}
+
+F rld(s){
+  res=""
+  i=0
+  n=Z(s)
+  ~i<n{
+    c=s[i]
+    i=i+1
+    num=0
+    ~i<n && s[i]>="0" && s[i]<="9"{
+      num=num*10+Iv(s[i])
+      i=i+1
+    }
+    res=res+Rep(c,num)
+  }
+  res
+}
+
+F main(){
+  s="aaabccddddeee"
+  s2=""
+  ~Z(s2)<12{s2=s2+"j"}
+  s2=s2+"k"
+  O("encode:"+rle(s))
+  O("decode:"+rld(rle(s)))
+  O("roundtrip:"+(rld(rle(s))==s?"ok":"bad"))
+  O("encode2:"+rle(s2))
+  O("roundtrip2:"+(rld(rle(s2))==s2?"ok":"bad"))
+  O("len2:"+Sv(Z(s2)))
+  O("empty:"+(rle("")=="" && rld("")==""?"ok":"bad"))
+  O("single:"+(rld(rle("z"))=="z"?"ok":"bad"))
+}

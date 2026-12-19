@@ -1,0 +1,33 @@
+F main(){
+  grid = [[1,2,3],[4,5,6],[7,8,9]]
+  // Row sums
+  V i Rg(3){
+    s = Sm(grid[i])
+    O(Fmt("row{}:{}", i, s))
+  }
+  // Column sums
+  V j Rg(3){
+    s = 0
+    V i Rg(3){s = s + grid[i][j]}
+    O(Fmt("col{}:{}", j, s))
+  }
+  // Diagonals
+  diag = grid[0][0] + grid[1][1] + grid[2][2]
+  O(Fmt("diag:{}", diag))
+  anti = grid[0][2] + grid[1][1] + grid[2][0]
+  O(Fmt("anti:{}", anti))
+  // Total sum
+  total = 0
+  V row grid{total = total + Sm(row)}
+  O(Fmt("total:{}", total))
+  // Transpose
+  trans = [[],[],[]]
+  V i Rg(3){
+    V j Rg(3){
+      P(trans[j], grid[i][j])
+    }
+  }
+  V i Rg(3){
+    O(Fmt("trow{}:{}", i, J(trans[i], ",")))
+  }
+}

@@ -1,0 +1,68 @@
+F main(){
+  rows = ["apple,5","banana,2","cherry,12","date,2","elder,7"]
+  threshold = 4
+
+  // Parse all items
+  items = []
+  V row rows{
+    parts = Sp(row, ",")
+    name = parts[0]
+    qty = Iv(parts[1])
+    items = C(items, [{name:name, qty:qty}])
+  }
+
+  // Step 1: per row status
+  V item items{
+    status = item.qty < threshold ? "restock" : "ok"
+    O(Fmt("{}:{}", item.name, status))
+  }
+
+  // Collect restock items, sort A-Z
+  restocks = []
+  V item items{
+    T item.qty < threshold{
+      restocks = C(restocks, [item.name])
+    }
+  }
+  restocks = Srt(restocks)
+
+  // Step 2: restock lines
+  V name restocks{
+    O(Fmt("low:{}", name))
+  }
+
+  // Step 3: low count
+  O(Fmt("low_count:{}", Z(restocks)))
+
+  // Step 4: total units
+  total = 0
+  V item items{total = total + item.qty}
+  O(Fmt("total_units:{}", total))
+
+  // Step 5: min qty, min item (tie A-Z)
+  min_q = Mn(Mp(items, (i)=>i.qty))
+  // filter items with min q, sort names, pick first
+  min_candidates = []
+  V item items{
+    T item.qty == min_q{
+      min_candidates = C(min_candidates, [item.name])
+    }
+  }
+  min_candidates = Srt(min_candidates)
+  min_name = min_candidates[0]
+  O(Fmt("min_qty:{}", min_q))
+  O(Fmt("min_item:{}", min_name))
+
+  // Step 7: max qty, max item (tie A-Z)
+  max_q = Mx(Mp(items, (i)=>i.qty))
+  max_candidates = []
+  V item items{
+    T item.qty == max_q{
+      max_candidates = C(max_candidates, [item.name])
+    }
+  }
+  max_candidates = Srt(max_candidates)
+  max_name = max_candidates[0]
+  O(Fmt("max_qty:{}", max_q))
+  O(Fmt("max_item:{}", max_name))
+}

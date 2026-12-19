@@ -1,0 +1,43 @@
+F main(){
+  text = "red green blue red yellow"
+  words = Sp(text, " ")
+  freq = {}
+  V w words {
+    freq[w] = G(freq, w, 0) + 1
+  }
+  sorted_keys = Srt(K(freq))
+  V k sorted_keys {
+    O(C(C("freq_", k), C(":", Sv(freq[k]))))
+  }
+  n_words = Z(words)
+  n_uniq = Z(sorted_keys)
+  O(C("n_words:", Sv(n_words)))
+  O(C("n_uniq:", Sv(n_uniq)))
+
+  // longest: greatest Z(w); ties A-Z first (sorted_keys already A-Z, so first max wins)
+  longest = sorted_keys[0]
+  V k sorted_keys {
+    T Z(k) > Z(longest) { longest = k }
+  }
+  O(C("longest:", longest))
+
+  // shortest: least Z(w); ties A-Z first
+  shortest = sorted_keys[0]
+  V k sorted_keys {
+    T Z(k) < Z(shortest) { shortest = k }
+  }
+  O(C("shortest:", shortest))
+
+  // top: greatest freq; ties A-Z first
+  top = sorted_keys[0]
+  V k sorted_keys {
+    T freq[k] > freq[top] { top = k }
+  }
+  O(C("top:", top))
+
+  // avg_len: true division
+  total_chars = 0
+  V w words { total_chars = total_chars + Z(w) }
+  avg_len = total_chars / Fv(n_words)
+  O(C("avg_len:", Sv(avg_len)))
+}

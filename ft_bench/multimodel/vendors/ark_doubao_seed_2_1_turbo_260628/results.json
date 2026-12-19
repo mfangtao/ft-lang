@@ -1,0 +1,80 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 8,
+      "total": 10
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": true,
+      "error": "",
+      "chars": 1030,
+      "lines": 43
+    },
+    {
+      "id": "t02_inventory",
+      "ok": true,
+      "error": "",
+      "chars": 1558,
+      "lines": 65
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "chars": 703,
+      "lines": 40
+    },
+    {
+      "id": "t04_matrix",
+      "ok": true,
+      "error": "",
+      "chars": 661,
+      "lines": 33
+    },
+    {
+      "id": "t05_runlen",
+      "ok": false,
+      "error": "FTParseError: 3:3: expected :, got 'res'",
+      "chars": 752,
+      "lines": 49
+    },
+    {
+      "id": "t06_stats",
+      "ok": true,
+      "error": "",
+      "chars": 947,
+      "lines": 46
+    },
+    {
+      "id": "t07_logfile",
+      "ok": true,
+      "error": "",
+      "chars": 845,
+      "lines": 28
+    },
+    {
+      "id": "t08_brackets",
+      "ok": true,
+      "error": "",
+      "chars": 865,
+      "lines": 43
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": false,
+      "error": "FTParseError: 1:15: unexpected keyword T",
+      "chars": 1158,
+      "lines": 48
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": true,
+      "error": "",
+      "chars": 861,
+      "lines": 28
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+F main(){
+  rows=["apple,5","banana,2","cherry,12","date,2","elder,7"]
+  threshold=4
+  items=[]
+  V r rows{
+    parts=Sp(r,",")
+    name=parts[0]
+    qty=Iv(parts[1])
+    P(items,{n:name,q:qty})
+    T qty<threshold{O(C(C(name,":"),"restock"))}:{O(C(C(name,":"),"ok"))}
+  }
+  low=Flt(items,(it)=>it.q<threshold)
+  low_names=Mp(low,(it)=>it.n)
+  low_sorted=Srt(low_names)
+  V n low_sorted{O(C("low:",n))}
+  O(C("low_count:",Sv(Z(low))))
+  total=0
+  V it items{total=total+it.q}
+  O(C("total_units:",Sv(total)))
+  mn_q=items[0].q mn_n=items[0].n
+  mx_q=items[0].q mx_n=items[0].n
+  V it items{
+    T it.q<mn_q{mn_q=it.q mn_n=it.n}:{T it.q==mn_q & it.n<mn_n{mn_n=it.n}}
+    T it.q>mx_q{mx_q=it.q mx_n=it.n}:{T it.q==mx_q & it.n<mx_n{mx_n=it.n}}
+  }
+  O(C("min_qty:",Sv(mn_q)))
+  O(C("min_item:",mn_n))
+  O(C("max_qty:",Sv(mx_q)))
+  O(C("max_item:",mx_n))
+}

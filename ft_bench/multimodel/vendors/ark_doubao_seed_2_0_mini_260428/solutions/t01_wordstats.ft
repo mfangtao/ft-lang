@@ -1,0 +1,28 @@
+F main(){
+  text="red green blue red yellow"
+  words=Sp(text," ")
+  freq={}
+  V w words{
+    freq[w]=G(freq,w,0)+1
+  }
+  sorted_keys=Srt(K(freq))
+  V k sorted_keys{
+    O(Fmt("freq_{}:{}",k,freq[k]))
+  }
+  O(Fmt("n_words:{}",Z(words)))
+  O(Fmt("n_uniq:{}",Z(freq)))
+  // longest: max by Z(w), tiebreak by A-Z
+  longest=Mn(sorted_keys,(a,b)=>Z(b)-Z(a))
+  // shortest: min by Z(w), tiebreak by A-Z
+  shortest=Mn(sorted_keys,(a,b)=>Z(a)-Z(b))
+  O(Fmt("longest:{}",longest))
+  O(Fmt("shortest:{}",shortest))
+  // top: max by freq, tiebreak by A-Z
+  top=Mn(sorted_keys,(a,b)=>freq[b]-freq[a])
+  O(Fmt("top:{}",top))
+  // avg length: sum of Z(w) for all words / n_words (float division)
+  total=0
+  V w words{total=total+Z(w)}
+  avg=total/Fv(Z(words))
+  O(Fmt("avg_len:{}",avg))
+}

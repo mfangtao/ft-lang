@@ -1,0 +1,38 @@
+F main(){
+  // First round-trip data
+  data = {"name":"widget","qty":12,"price":2.5,"tags":["red","blue"],"active":true}
+  JsonS(data) Write "_mm10.json"
+  read_back = Read "_mm10.json"
+  parsed = JsonP(read_back)
+  
+  // Checks for rt status
+  name_ok = parsed.name == "widget"
+  qty_ok = parsed.qty == 12
+  price_ok = parsed.price == 2.5
+  tags_ok = Z(parsed.tags) == 2
+  active_ok = parsed.active == true
+  rt_ok = name_ok && qty_ok && price_ok && tags_ok && active_ok
+  
+  // Second round-trip orders
+  orders = [{"id":1,"total":10.5},{"id":2,"total":3.25}]
+  JsonS(orders) Write "_mm10_orders.json"
+  orders_read = Read "_mm10_orders.json"
+  orders_parsed = JsonP(orders_read)
+  
+  // Sum totals
+  total = orders_parsed[0].total + orders_parsed[1].total
+  
+  // Print all lines in exact order
+  O(Fmt("name:{}", parsed.name))
+  O(Fmt("qty:{}", parsed.qty))
+  O(Fmt("price:{}", parsed.price))
+  O(Fmt("tags:{}", Z(parsed.tags)))
+  O(Fmt("tag0:{}", parsed.tags[0]))
+  O(Fmt("tag1:{}", parsed.tags[1]))
+  O(Fmt("active:{}", parsed.active))
+  O(Fmt("rt:{}", rt_ok?"ok":"bad"))
+  O(Fmt("n_orders:{}", Z(orders_parsed)))
+  O(Fmt("order0:{}", orders_parsed[0].id))
+  O(Fmt("order1:{}", orders_parsed[1].id))
+  O(Fmt("total:{}", total))
+}

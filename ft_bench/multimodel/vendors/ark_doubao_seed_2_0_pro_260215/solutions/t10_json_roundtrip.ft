@@ -1,0 +1,46 @@
+F main(){
+  // First data roundtrip
+  data = {"name":"widget","qty":12,"price":2.5,"tags":["red","blue"],"active":true}
+  json_str = JsonS(data)
+  Write("_mm10.json", json_str)
+  read_str = Read("_mm10.json")
+  parsed = JsonP(read_str)
+
+  // Extract fields
+  name = parsed["name"]
+  qty = parsed["qty"]
+  price = parsed["price"]
+  tags = parsed["tags"]
+  active = parsed["active"]
+
+  // Print first 7 lines
+  O(C("name:", name))
+  O(C("qty:", Sv(qty)))
+  O(C("price:", Sv(price)))
+  O(C("tags:", Sv(Z(tags))))
+  O(C("tag0:", tags[0]))
+  O(C("tag1:", tags[1]))
+  O(C("active:", Sv(active)))
+
+  // Run checks
+  all_ok = name == "widget" && qty == 12 && price == 2.5 && Z(tags) == 2 && active == true
+  O(C("rt:", all_ok?"ok":"bad"))
+
+  // Second orders roundtrip
+  orders = [{"id":1,"total":10.5},{"id":2,"total":3.25}]
+  order_json = JsonS(orders)
+  Write("_mm10_orders.json", order_json)
+  order_read = Read("_mm10_orders.json")
+  parsed_orders = JsonP(order_read)
+
+  n_orders = Z(parsed_orders)
+  o0 = parsed_orders[0]
+  o1 = parsed_orders[1]
+  sum_total = o0["total"] + o1["total"]
+
+  // Print remaining lines
+  O(C("n_orders:", Sv(n_orders)))
+  O(C("order0:", Sv(o0["id"])))
+  O(C("order1:", Sv(o1["id"])))
+  O(C("total:", Sv(sum_total)))
+}

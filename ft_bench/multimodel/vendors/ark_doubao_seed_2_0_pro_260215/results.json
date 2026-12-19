@@ -1,0 +1,80 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 9,
+      "total": 10
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": true,
+      "error": "",
+      "chars": 1097,
+      "lines": 38
+    },
+    {
+      "id": "t02_inventory",
+      "ok": true,
+      "error": "",
+      "chars": 1078,
+      "lines": 47
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "chars": 756,
+      "lines": 38
+    },
+    {
+      "id": "t04_matrix",
+      "ok": true,
+      "error": "",
+      "chars": 652,
+      "lines": 33
+    },
+    {
+      "id": "t05_runlen",
+      "ok": false,
+      "error": "FTParseError: 2:17: unexpected keyword RETURN",
+      "chars": 1259,
+      "lines": 65
+    },
+    {
+      "id": "t06_stats",
+      "ok": true,
+      "error": "",
+      "chars": 899,
+      "lines": 43
+    },
+    {
+      "id": "t07_logfile",
+      "ok": true,
+      "error": "",
+      "chars": 830,
+      "lines": 33
+    },
+    {
+      "id": "t08_brackets",
+      "ok": true,
+      "error": "",
+      "chars": 587,
+      "lines": 34
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": true,
+      "error": "",
+      "chars": 1329,
+      "lines": 55
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": true,
+      "error": "",
+      "chars": 1244,
+      "lines": 46
+    }
+  ]
+}

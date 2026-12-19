@@ -1,0 +1,38 @@
+F main() {
+  text = "red green blue red yellow"
+  words = Sp(text, " ")
+  freq = {}
+  V w words {
+    freq[w] = G(freq, w, 0) + 1
+  }
+  // Print sorted freq lines
+  sorted_keys = Srt(K(freq))
+  V k sorted_keys {
+    O(C(C("freq_", k), C(":", Sv(freq[k]))))
+  }
+  // Calculate stats
+  n_words = Z(words)
+  n_uniq = Z(sorted_keys)
+  // Longest word: sort by (-len, name), take first
+  sorted_by_len_desc = SrtK(words, (w) => [-Z(w), w])
+  longest = sorted_by_len_desc[0]
+  // Shortest word: sort by (len, name), take first
+  sorted_by_len_asc = SrtK(words, (w) => [Z(w), w])
+  shortest = sorted_by_len_asc[0]
+  // Top freq: sort unique words by (-freq, name), take first
+  sorted_by_freq = SrtK(sorted_keys, (k) => [-freq[k], k])
+  top = sorted_by_freq[0]
+  // Avg length: true division
+  total_chars = 0
+  V w words {
+    total_chars = total_chars + Z(w)
+  }
+  avg_len = total_chars / Fv(n_words)
+  // Print remaining lines
+  O(C("n_words:", Sv(n_words)))
+  O(C("n_uniq:", Sv(n_uniq)))
+  O(C("longest:", longest))
+  O(C("shortest:", shortest))
+  O(C("top:", top))
+  O(C("avg_len:", Sv(avg_len)))
+}

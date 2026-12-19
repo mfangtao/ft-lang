@@ -1,0 +1,40 @@
+F enc(s, sh){
+  res=""
+  V c s{
+    lo=Od("a") hi=Od("z")
+    uLo=Od("A") uHi=Od("Z")
+    oc=Od(c)
+    T oc>=lo&&oc<=hi{
+      off=oc-lo
+      newOff=(off+sh)%26
+      res=res+Ch(lo+newOff)
+    }:{
+      T oc>=uLo&&oc<=uHi{
+        off=oc-uLo
+        newOff=(off+sh)%26
+        res=res+Ch(uLo+newOff)
+      }:{
+        res=res+c
+      }
+    }
+  }
+  res
+}
+
+F main(){
+  plain="Meet Me At Noon"
+  sh=5
+  encRes=enc(plain, sh)
+  O(Fmt("encode:{}", encRes))
+  decRes=enc(encRes, 21)
+  O(Fmt("decode:{}", decRes))
+  rtOk=enc(encRes,21)==plain
+  O(Fmt("roundtrip:{}", rtOk?"ok":"bad"))
+  punctOk=enc("a.b-c",1)=="b.c-d"
+  O(Fmt("punct:{}", punctOk?"ok":"bad"))
+  found=0
+  V k Rg(26){
+    T enc(encRes,k)==plain{found=k break}
+  }
+  O(Fmt("found:{}", found))
+}

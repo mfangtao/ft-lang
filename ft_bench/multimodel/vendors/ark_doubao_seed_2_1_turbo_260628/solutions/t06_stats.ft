@@ -1,0 +1,46 @@
+F main(){
+  xs = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]
+  n = Z(xs)
+  s = Sm(xs)
+  mean = s / (n * 1.0)
+  sorted = Srt(xs)
+  mid1 = sorted[n/2 - 1]
+  mid2 = sorted[n/2]
+  median = (mid1 + mid2) / 2.0
+  counts = {}
+  V x xs {
+    k = Sv(x)
+    counts[k] = G(counts, k, 0) + 1
+  }
+  mode_val = 0.0
+  max_count = 0
+  V k K(counts) {
+    c = counts[k]
+    T c > max_count {
+      max_count = c
+      mode_val = Fv(k)
+    }
+  }
+  mn = Mn(xs)
+  mx = Mx(xs)
+  sum_sq = 0.0
+  V x xs {
+    d = x - mean
+    sum_sq = sum_sq + d * d
+  }
+  var = sum_sq / (n * 1.0)
+  std = Sqrt(var)
+  O(C("n:", Sv(n)))
+  O(C("sum:", Sv(s)))
+  O(C("mean:", Sv(mean)))
+  O(C("median:", Sv(median)))
+  O(C("mode:", Sv(mode_val)))
+  O(C("min:", Sv(mn)))
+  O(C("max:", Sv(mx)))
+  O(C("var:", Sv(var)))
+  O(C("std:", Sv(std)))
+  O(C("round_half:", Sv(Round(2.5))))
+  O(C("round_1_5:", Sv(Round(1.5))))
+  O(C("round_2_4:", Sv(Round(2.4))))
+  O(C("round_neg:", Sv(Round(-2.5))))
+}

@@ -1,0 +1,80 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 2,
+      "total": 10
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": false,
+      "error": "FTError: 15:11: '<' not supported between instances of 'Function' and 'list'",
+      "chars": 775,
+      "lines": 28
+    },
+    {
+      "id": "t02_inventory",
+      "ok": false,
+      "error": "FTError: 16:14: cannot compare NoneType and int",
+      "chars": 1559,
+      "lines": 68
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "chars": 754,
+      "lines": 40
+    },
+    {
+      "id": "t04_matrix",
+      "ok": true,
+      "error": "",
+      "chars": 559,
+      "lines": 25
+    },
+    {
+      "id": "t05_runlen",
+      "ok": false,
+      "error": "FTParseError: 4:3: expected :, got '}'",
+      "chars": 883,
+      "lines": 49
+    },
+    {
+      "id": "t06_stats",
+      "ok": false,
+      "error": "FTParseError: 15:33: expected }, got '='",
+      "chars": 776,
+      "lines": 34
+    },
+    {
+      "id": "t07_logfile",
+      "ok": false,
+      "error": "FTError: 20:21: undefined name 'PUSH'",
+      "chars": 897,
+      "lines": 34
+    },
+    {
+      "id": "t08_brackets",
+      "ok": false,
+      "error": "FTParseError: 7:5: expected :, got '}'",
+      "chars": 718,
+      "lines": 30
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": false,
+      "error": "FTParseError: 35:15: expected :, got '='",
+      "chars": 1180,
+      "lines": 49
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": false,
+      "error": "FTError: 6:12: JsonP: invalid JSON",
+      "chars": 1236,
+      "lines": 38
+    }
+  ]
+}

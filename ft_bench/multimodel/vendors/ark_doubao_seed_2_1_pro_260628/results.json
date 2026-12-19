@@ -1,0 +1,80 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 8,
+      "total": 10
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": true,
+      "error": "",
+      "chars": 729,
+      "lines": 33
+    },
+    {
+      "id": "t02_inventory",
+      "ok": false,
+      "error": "FTError: 8:5: undefined name 'n'",
+      "chars": 853,
+      "lines": 30
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "chars": 506,
+      "lines": 28
+    },
+    {
+      "id": "t04_matrix",
+      "ok": true,
+      "error": "",
+      "chars": 640,
+      "lines": 15
+    },
+    {
+      "id": "t05_runlen",
+      "ok": true,
+      "error": "",
+      "chars": 833,
+      "lines": 53
+    },
+    {
+      "id": "t06_stats",
+      "ok": true,
+      "error": "",
+      "chars": 710,
+      "lines": 30
+    },
+    {
+      "id": "t07_logfile",
+      "ok": false,
+      "error": "FTError: 3:3: undefined name 'W'",
+      "chars": 644,
+      "lines": 24
+    },
+    {
+      "id": "t08_brackets",
+      "ok": true,
+      "error": "",
+      "chars": 533,
+      "lines": 24
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": true,
+      "error": "",
+      "chars": 854,
+      "lines": 30
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": true,
+      "error": "",
+      "chars": 745,
+      "lines": 23
+    }
+  ]
+}

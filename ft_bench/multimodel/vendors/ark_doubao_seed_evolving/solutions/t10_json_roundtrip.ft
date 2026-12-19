@@ -1,0 +1,27 @@
+F roundtrip(x, path){
+  Write(path, JsonS(x))
+  JsonP(Read(path))
+}
+
+F main(){
+  data = {"name":"widget","qty":12,"price":2.5,"tags":["red","blue"],"active":true}
+  d = roundtrip(data, "_mm10.json")
+  name = d["name"] qty = d["qty"] price = d["price"]
+  tags = d["tags"] active = d["active"]
+  ok = name=="widget" && qty==12 && price==2.5 && Z(tags)==2 && active==true
+  O(C("name:", name))
+  O(C("qty:", qty))
+  O(C("price:", price))
+  O(C("tags:", Z(tags)))
+  O(C("tag0:", tags[0]))
+  O(C("tag1:", tags[1]))
+  O(C("active:", active))
+  O(ok?"rt:ok":"rt:bad")
+
+  orders = [{"id":1,"total":10.5},{"id":2,"total":3.25}]
+  os = roundtrip(orders, "_mm10_orders.json")
+  O(C("n_orders:", Z(os)))
+  O(C("order0:", os[0]["id"]))
+  O(C("order1:", os[1]["id"]))
+  O(C("total:", os[0]["total"]+os[1]["total"]))
+}
