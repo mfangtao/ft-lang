@@ -81,3 +81,16 @@ warn:0:0: no main()
 | **L001** | `#` 注释 → `//` 注释（锚点 `name#a1` 保留） |
 | **L002** | 语句首 `? cond {` → `T cond {`（三元不改） |
 | **L003** | `let name = ...` → `name = ...` |
+| **L004** | 去掉文件首/尾的 markdown 围栏（vendor 包装） |
+| **L005** | `V x in xs` → `V x xs`（`in` 不是 for-each 语法） |
+| **L006** | `while cond {` / `While cond {` → `~ cond {`（同行须有 `{`） |
+| **L007** | `Print(` → `O(` |
+| **L008** | `Len(` → `Z(` |
+| **L009** | `RETURN` → `return` |
+| **L010** | `F f(p)=c?x:{ ... }` → `F f(p) {T c{x}:{ ... }}`（仅 block-else；map-else 不动） |
+| **L011** | 伪关键字 `W cond {` / `W(cond) {` → `~ cond {`（并置 `W x {a:1}` 不动） |
+| **L012** | 伪关键字 `If`/`if`（含 `else` / `else if`）→ `T` 形态 |
+| **L013** | 两参调用 `W(a, b)` → `Write(a, b)`（无 `{` 跟随时） |
+
+L010–L012 带语法 parse-guard：原 span 解析失败且重写 span 解析成功才改写，
+因此合法的 map-else、并置记录、两参 `If(a, b)` 会被安全跳过。串/注释内永不改写。

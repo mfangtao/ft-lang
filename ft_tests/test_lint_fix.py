@@ -1,4 +1,4 @@
-"""Tests for `ft lint --fix` vendor-failure rewrites (L004-L009)."""
+"""Tests for `ft lint --fix` vendor-failure rewrites (L004-L013)."""
 from __future__ import annotations
 
 import subprocess
@@ -216,6 +216,200 @@ def test_lint_return_kw_word_boundary():
     assert "RETURN\n" not in out
 
 
+# ---- L010 F f()=c?x:{ ... } ------------------------------------------------
+
+def test_lint_f_ternary_block_else():
+    src = 'F f(x)=x>0?"pos":{\n  y = 1\n  y\n}\n'
+    out, fixes = lint_source(src)
+    assert out == 'F f(x) {T x>0{"pos"}:{\n  y = 1\n  y\n}}\n'
+    assert "L010" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out
+    assert fixes2 == []
+
+
+def test_lint_f_ternary_stmt_else():
+    src = "F f()=c?1:{O(1) 2}\n"
+    out, fixes = lint_source(src)
+    assert out == "F f() {T c{1}:{O(1) 2}}\n"
+    assert rules_of(fixes) == ["L010"]
+
+
+def test_lint_f_ternary_map_else_untouched():
+    # `{a:2}` is a map literal else-branch — valid FT, never rewritten
+    for src in ("F f()=c?1:{a:2}\n", "F f()=c?1:{}\n",
+                "F f()=c?1:{G(d,\"k\",0):2}\n"):
+        out, fixes = lint_source(src)
+        assert out == src
+        assert fixes == []
+
+
+def test_lint_f_ternary_expr_continue_untouched():
+    # body continues after the block (`+ 3`) — cutting it would corrupt the file
+    src = "F f()=c?1:{x=1 x} + 3\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_f_ternary_ret_type():
+    src = "F f() num = c?1:{\n  return 2\n}\n"
+    out, fixes = lint_source(src)
+    assert "L010" in rules_of(fixes)
+    assert out == "F f() num {T c{1}:{\n  return 2\n}}\n"
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_f_ternary_in_string_untouched():
+    src = 'F main(){O("F f()=c?1:{x=1 x}")}\n'
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+# ---- L011 W -> ~ -----------------------------------------------------------
+
+def test_lint_w_while_to_tilde():
+    src = "F main(){\n  W i<n {\n    i = i + 1\n  }\n}\n"
+    out, fixes = lint_source(src)
+    assert "W" not in out
+    assert "~ i<n {" in out
+    assert "L011" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_w_while_paren():
+    src = "F main(){\n  W(i<n) {\n    i = i + 1\n  }\n}\n"
+    out, fixes = lint_source(src)
+    assert "~(i<n) {" in out
+    assert "L011" in rules_of(fixes)
+
+
+def test_lint_w_juxtaposition_untouched():
+    # `W x {a:1}` is juxtaposition + map literal — parses as-is, never touched
+    src = "F main(){\n  W x {a:1}\n  O(x)\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_w_assign_record_untouched():
+    src = "F main(){\n  W x = {a:1}\n  O(x)\n}\n"
+    out, fixes = lint_source(src)
+    assert "W x" in out
+    assert not any(f.rule == "L011" for f in fixes)
+
+
+def test_lint_w_user_defined_untouched():
+    src = "F W(a,b)=a+b\nF main(){\n  W(1,2)\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_w_in_string_untouched():
+    src = 'F main(){O("W i<n { i = i + 1 }")}\n'
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+# ---- L012 If / if -> T -----------------------------------------------------
+
+def test_lint_if_kw_to_T():
+    src = "F main(){\n  If x>0 {\n    O(1)\n  }\n}\n"
+    out, fixes = lint_source(src)
+    assert "If" not in out
+    assert "T x>0 {" in out
+    assert "L012" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_if_kw_paren():
+    src = "F main(){\n  If(x>0) { O(1) }\n}\n"
+    out, fixes = lint_source(src)
+    assert "T(x>0) { O(1) }" in out
+    assert "L012" in rules_of(fixes)
+
+
+def test_lint_if_kw_else():
+    src = "F main(){\n  if d == s { O(1) } else { O(2) }\n}\n"
+    out, fixes = lint_source(src)
+    assert "if" not in out and "else" not in out
+    assert "T d == s { O(1) } : { O(2) }" in out
+    assert "L012" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_if_kw_else_if_chain():
+    src = "F main(){\n  If(x>0) { O(1) } else if y>0 { O(2) } else { O(3) }\n}\n"
+    out, fixes = lint_source(src)
+    assert "T(x>0) { O(1) } :T y>0 { O(2) } : { O(3) }" in out
+    assert rules_of(fixes) == ["L012"]
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_if_kw_two_arg_untouched():
+    # `If(a, b) {` is a 2-arg call shape — `T(a, b)` still fails to parse
+    src = "F main(){\n  If(a, b) { x = 1 }\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_if_kw_map_body_untouched():
+    # `{a:1}` is a map literal after a name — juxtaposition, not an if
+    src = "F main(){\n  If x {a:1}\n  O(x)\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_if_kw_in_string_untouched():
+    src = 'F main(){O("If x>0 { O(1) } else { O(2) }")}\n'
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+# ---- L013 W(a, b) -> Write(a, b) -------------------------------------------
+
+def test_lint_w_write_two_args():
+    src = "F main(){\n  W(path,J(rows,Ch(10)))\n}\n"
+    out, fixes = lint_source(src)
+    assert "Write(path,J(rows,Ch(10)))" in out
+    assert "L013" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_w_write_one_arg_untouched():
+    # 1-arg `W(x)` is not `Write` (arity 2)
+    src = "F main(){\n  W(xs)\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_w_write_three_args_untouched():
+    src = "F main(){\n  W(a,b,c)\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_w_write_user_defined_untouched():
+    src = "F W(a,b)=a+b\nF main(){\n  W(1,2)\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
 # ---- combined vendor blob --------------------------------------------------
 
 def test_lint_vendor_blob():
@@ -244,6 +438,37 @@ def test_lint_vendor_blob():
     assert "Print(" not in out
     assert "Len(" not in out
     assert "RETURN" not in out
+    out2, fixes2 = lint_source(out)
+    assert out2 == out
+    assert fixes2 == []
+
+
+def test_lint_pseudo_keyword_blob():
+    src = (
+        "```ft\n"
+        "F enc(s, sh)=s==\"\"?sh:{\n"
+        "  n = Z(s)\n"
+        "  W n>0 {\n"
+        "    n = n - 1\n"
+        "  }\n"
+        "  If sh == \"x\" {\n"
+        "    O(1)\n"
+        "  } else {\n"
+        "    O(2)\n"
+        "  }\n"
+        "  W(path,J(rows,Ch(10)))\n"
+        "}\n"
+        "```\n"
+    )
+    out, fixes = lint_source(src)
+    rules = rules_of(fixes)
+    assert rules == ["L004", "L010", "L011", "L012", "L013"]
+    assert 'F enc(s, sh) {T s==""{sh}:{\n' in out
+    assert "~ n>0 {" in out
+    assert 'T sh == "x" {' in out
+    assert "} : {" in out
+    assert "Write(path,J(rows,Ch(10)))" in out
+    assert "W(" not in out and "If " not in out and "else" not in out
     out2, fixes2 = lint_source(out)
     assert out2 == out
     assert fixes2 == []

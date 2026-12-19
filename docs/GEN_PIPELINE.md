@@ -20,7 +20,7 @@ Four stages, always in this order:
 | Stage | What happens | Frozen? |
 |---|---|---|
 | **1. generate** | Model sees `prompt.md` **+ AGENT_CARD only**. Writes one complete `.ft`. | `solutions/<id>.ft` (raw) is frozen forever after the first grade. |
-| **2. lint** | `ft lint --fix` (L001–L009) canonicalizes the draft — oracle-free, never sees `expected.txt`. | `solutions_lint/<id>.ft`; the raw file is never rewritten. |
+| **2. lint** | `ft lint --fix` (L001–L013) canonicalizes the draft — never sees `expected.txt`. | `solutions_lint/<id>.ft`; the raw file is never rewritten. |
 | **3. grade** | Exact normalized stdout vs `expected.txt` (CRLF→LF, one trailing newline stripped). Graded twice: raw (model signal) and linted (pipeline gate). | First-pass score is never recomputed upward. |
 | **4. repair** | Lint-gate failures only get one feedback turn (source + error + expected). Re-grade. Up to `--max-repairs` (default 2). Repair output is linted before re-grade. | Repairs land in `solutions_fix/`; they do **not** restore first-pass credit. |
 
@@ -95,7 +95,7 @@ ft_bench/multimodel/vendors/<vendor>/
   solutions/            first-pass .ft (frozen raw model output)
   solutions_lint/       after `ft lint --fix` (oracle-free canonicalization)
   solutions_fix/        after repairs (seeded from solutions_lint/)
-  lint_report.json      per-task lint rules applied (L001–L009)
+  lint_report.json      per-task lint rules applied (L001–L013)
   results_first.json    grade of frozen raw first-pass (model signal)
   results_lint.json     grade after lint (pipeline gate; feeds repair)
   results_repair1.json  grade after repair pass 1
@@ -121,8 +121,11 @@ REPORT_LINE | <model> | 9/10 | 10/10 | 10/10 | <vendor> |
 2. **One-shot freeze.** First grade after generate is the first-pass record.
    Do not edit drafts before that grade. The lint stage does not count as an
    edit: `solutions/` (raw) stays frozen and is graded on its own.
-3. **Lint is oracle-free.** `ft lint --fix` is deterministic canonicalization
-   (L001–L009: fences, `V x in`, `while`, `Print`/`Len`, `RETURN`, …). It never
+3. **Lint never sees gold.** `ft lint --fix` is deterministic canonicalization
+   (L001–L013: fences, `V x in`, `while`, `Print`/`Len`, `RETURN`,
+   `F?=?:{` block-else, pseudo-keywords `W`/`If`, 2-arg `W`→`Write`, …).
+   L010–L012 use a syntax parse-guard (original span fails / rewrite parses),
+   not the grading oracle. It never
    sees `expected.txt`, so it may run between generate and grade — but the
    raw number is still what you report as first-pass.
 4. **Repair uses only failures of the lint gate.** Feedback = current (linted)

@@ -10,16 +10,26 @@ Rules (only applied when safe):
   L007  `Print(` -> `O(`
   L008  `Len(` -> `Z(`
   L009  `RETURN` -> `return`
+  L010  `F f(p)=c?x:{ ... }` -> `F f(p){T c{x}:{ ... }}` (block-else, parse-oracle)
+  L011  `W cond {` / `W(cond) {` -> `~ cond {` (pseudo-keyword while, parse-oracle)
+  L012  `If cond {` / `if cond {` (+ else / else-if) -> `T ...` (parse-oracle)
+  L013  `W(a, b)` -> `Write(a, b)` (2-arg call only; no `{` follows)
 
 Each rewrite is text-level and conservative: pattern-shape is checked so a
 ternary `c ? a : b`, an anchor `fn#a3f2`, or a string/comment body is never
-touched.
+touched. L010-L012 additionally require the parse-oracle: the original span
+must fail to parse and the rewritten span must parse — so map-else
+(`F f()=c?1:{a:2}`), juxtaposition (`W x {a:1}`), and 2-arg calls
+(`If(a, b) {`) are left alone.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from typing import Callable, List, Match, Optional, Tuple
+
+from .errors import FTError
+from .parser import parse as _parse
 
 
 @dataclass
@@ -65,6 +75,34 @@ _WHILE_ASSIGN_RE = re.compile(r"[^=!<>]=[^=]")
 _PRINT_RE = re.compile(r"(?<![A-Za-z0-9_.])Print(?=\()")
 _LEN_RE = re.compile(r"(?<![A-Za-z0-9_.])Len(?=\()")
 _RETURN_RE = re.compile(r"(?<![A-Za-z0-9_])RETURN(?![A-Za-z0-9_])")
+
+# L010: `F name(params) [ret] = <ternary with block-else>`
+_F_HEAD_RE = re.compile(
+    r"\bF[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(([^()]*)\)"
+    r"(?:[ \t]+([A-Za-z_][A-Za-z0-9_<>]*))?[ \t]*=[ \t]*"
+)
+
+# L011: statement-start `W cond {` / `W(cond) {` (pseudo-keyword while).
+_W_WHILE_RE = re.compile(
+    r"^([ \t]*)(W)(?![A-Za-z0-9_])([^{\n]*\{)",
+    re.M,
+)
+
+# L012: statement-start `If cond {` / `if cond {`.
+_IF_KW_RE = re.compile(
+    r"^([ \t]*)(If|if)(?![A-Za-z0-9_])([^{\n]*\{)",
+    re.M,
+)
+
+# L013: `W(` call (renamed to `Write(` when it has exactly 2 args).
+_W_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])W[ \t]*\(")
+
+# A user-defined `W` / `If` disables the pseudo-keyword rewrites for that name.
+_USER_W_RE = re.compile(r"\bF[ \t]+W[ \t]*\(|\bW[ \t]*(?:\[[^\]]*\])*[ \t]*=[^=]")
+_USER_IF_RE = re.compile(r"\bF[ \t]+(?:If|if)[ \t]*\(")
+
+# After a rewritten function body, these chars would continue the expression.
+_CONT_CHARS = set("+-*/%&|<>^=!?.[,(")
 
 
 def _mask_anchors_and_strings(src: str) -> str:
@@ -141,6 +179,74 @@ def _mask_code(src: str) -> str:
             continue
         i += 1
     return "".join(out)
+
+
+def _parses(src: str) -> bool:
+    try:
+        _parse(src)
+        return True
+    except FTError:
+        return False
+    except Exception:
+        return False
+
+
+def _match_brace(masked: str, open_pos: int) -> int:
+    """Index of the `}` matching `{` at `open_pos`, or -1. `masked` is `_mask_code`."""
+    depth = 0
+    for i in range(open_pos, len(masked)):
+        c = masked[i]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _skip_ws(masked: str, i: int) -> int:
+    n = len(masked)
+    while i < n and masked[i] in " \t\r\n":
+        i += 1
+    return i
+
+
+def _word_at(masked: str, i: int) -> str:
+    n = len(masked)
+    j = i
+    while j < n and (masked[j].isalnum() or masked[j] == "_"):
+        j += 1
+    return masked[i:j]
+
+
+def _scan_ternary_else_brace(masked: str, start: int) -> Tuple[int, int, int]:
+    """Find top-level `?` … `:` `{` in an expression body.
+
+    Returns (qmark, colon, brace) offsets, or (-1, -1, -1). The `:` matched is
+    the one belonging to the first top-level `?` (ternary is right-associative).
+    """
+    depth = 0
+    q = -1
+    i = start
+    n = len(masked)
+    while i < n:
+        c = masked[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                return -1, -1, -1
+        elif depth == 0 and c == "?" and q < 0:
+            q = i
+        elif depth == 0 and c == ":" and q >= 0:
+            j = _skip_ws(masked, i + 1)
+            if j < n and masked[j] == "{":
+                return q, i, j
+            return -1, -1, -1
+        i += 1
+    return -1, -1, -1
 
 
 def _fix_hash_comments(src: str) -> Tuple[str, List[LintFix]]:
@@ -271,6 +377,236 @@ def _fix_return_kw(src: str) -> Tuple[str, List[LintFix]]:
                         "normalize `RETURN` to `return`")
 
 
+def _fix_f_ternary_block(src: str) -> Tuple[str, List[LintFix]]:
+    """L010: `F f(p)=c?x:{ ... }` -> `F f(p){T c{x}:{ ... }}` (block-else only).
+
+    The else `{` must be a statement block, not a map literal. The parse-oracle
+    decides: rewrite only when the original function fails to parse and the
+    rewrite parses.
+    """
+    masked = _mask_code(src)
+    fixes: List[LintFix] = []
+    reps: List[Tuple[int, int, str]] = []
+    for m in _F_HEAD_RE.finditer(masked):
+        if not masked[m.start():m.end()].strip():
+            continue
+        q, colon, brace = _scan_ternary_else_brace(masked, m.end())
+        if q < 0:
+            continue
+        close = _match_brace(masked, brace)
+        if close < 0:
+            continue
+        nxt = _skip_ws(masked, close + 1)
+        if nxt < len(masked) and masked[nxt] in _CONT_CHARS:
+            continue  # expression continues past the block — leave it alone
+        head_start = m.start()
+        span_end = close
+        original = src[head_start:span_end + 1]
+        params = src[m.start(2):m.end(2)]
+        ret = ""
+        if m.group(3):
+            ret = " " + src[m.start(3):m.end(3)]
+        cond = src[m.end():q]
+        then = src[q + 1:colon]
+        else_body = src[brace:close + 1]
+        name = src[m.start(1):m.end(1)]
+        rewritten = (
+            f"F {name}({params}){ret} {{T {cond}{{{then}}}:{else_body}}}"
+        )
+        if _parses(original):
+            continue  # map-else or already-valid — never touch
+        if not _parses(rewritten):
+            continue
+        reps.append((head_start, span_end + 1, rewritten))
+        line, col = _line_col(src, head_start)
+        fixes.append(LintFix(line, col, "L010",
+                             "rewrite `F f()=c?x:{}` block-else to `T` body"))
+    if not reps:
+        return src, fixes
+    out = src
+    for start, end, new in sorted(reps, key=lambda r: -r[0]):
+        out = out[:start] + new + out[end:]
+    return out, fixes
+
+
+def _fix_w_while(src: str) -> Tuple[str, List[LintFix]]:
+    """L011: `W cond {` / `W(cond) {` -> `~ cond {` (pseudo-keyword while)."""
+    masked = _mask_code(src)
+    if _USER_W_RE.search(masked):
+        return src, []
+    fixes: List[LintFix] = []
+    reps: List[Tuple[int, int, str]] = []
+    for m in _W_WHILE_RE.finditer(masked):
+        if not masked[m.start():m.end()].strip():
+            continue
+        head = m.group(3)[:-1]  # drop the trailing `{`
+        if _WHILE_ASSIGN_RE.search(head):
+            continue  # `W x = {` — record literal, not a loop body
+        brace = m.end() - 1
+        close = _match_brace(masked, brace)
+        if close < 0:
+            continue
+        w_pos = m.start(2)
+        original = src[w_pos:close + 1]
+        rewritten = "~" + original[1:]
+        if _parses(original):
+            continue  # juxtaposition `W x {a:1}` parses — leave it
+        if not _parses(rewritten):
+            continue
+        reps.append((w_pos, w_pos + 1, "~"))
+        line, col = _line_col(src, w_pos)
+        fixes.append(LintFix(line, col, "L011",
+                             "rewrite pseudo-keyword `W` loop to `~`"))
+    if not reps:
+        return src, fixes
+    out = src
+    for start, end, new in sorted(reps, key=lambda r: -r[0]):
+        out = out[:start] + new + out[end:]
+    return out, fixes
+
+
+def _fix_if_kw(src: str) -> Tuple[str, List[LintFix]]:
+    """L012: `If cond {` / `if cond {` (+ `else` / `else if`) -> `T` form.
+
+    `else` becomes `:` and `else if` becomes `:T`. The whole if/else chain is
+    one span; the parse-oracle must fail on the original and pass on the
+    rewrite (wrapped in a dummy loop so `break`/`continue` stay legal).
+    """
+    masked = _mask_code(src)
+    if _USER_IF_RE.search(masked):
+        return src, []
+    fixes: List[LintFix] = []
+    reps: List[Tuple[int, int, str]] = []
+    for m in _IF_KW_RE.finditer(masked):
+        if not masked[m.start():m.end()].strip():
+            continue
+        if _WHILE_ASSIGN_RE.search(m.group(3)[:-1]):
+            continue  # `If x = {` — record literal, not an if body
+        chain_reps: List[Tuple[int, int, str]] = []
+        # If/if -> T
+        chain_reps.append((m.start(2), m.end(2), "T"))
+        brace = m.end() - 1
+        close = _match_brace(masked, brace)
+        if close < 0:
+            continue
+        span_end = close
+        # else / else-if chain
+        ok = True
+        while True:
+            j = _skip_ws(masked, span_end + 1)
+            if _word_at(masked, j) != "else":
+                break
+            else_start = j
+            else_end = j + 4
+            k = _skip_ws(masked, else_end)
+            w = _word_at(masked, k)
+            if w in ("if", "If"):
+                chain_reps.append((else_start, k + len(w), ":T"))
+                brace2 = _skip_ws(masked, k + len(w))
+                # cond then `{` on the same head line
+                line_end = masked.find("\n", brace2)
+                if line_end < 0:
+                    line_end = len(masked)
+                brace_pos = masked.find("{", brace2, line_end)
+                if brace_pos < 0:
+                    ok = False
+                    break
+                close2 = _match_brace(masked, brace_pos)
+                if close2 < 0:
+                    ok = False
+                    break
+                span_end = close2
+                continue
+            if w == "" and k < len(masked) and masked[k] == "{":
+                chain_reps.append((else_start, else_end, ":"))
+                close2 = _match_brace(masked, k)
+                if close2 < 0:
+                    ok = False
+                    break
+                span_end = close2
+                break
+            ok = False  # `else` not followed by `{` or `if` — bail out
+            break
+        if not ok:
+            continue
+        start = m.start(2)
+        original = src[start:span_end + 1]
+        pieces: List[str] = []
+        cursor = start
+        for a, b, new in sorted(chain_reps, key=lambda r: r[0]):
+            pieces.append(src[cursor:a])
+            pieces.append(new)
+            cursor = b
+        pieces.append(src[cursor:span_end + 1])
+        rewritten = "".join(pieces)
+        wrapped_o = "~ 1 {\n" + original + "\n}"
+        wrapped_r = "~ 1 {\n" + rewritten + "\n}"
+        if _parses(wrapped_o):
+            continue
+        if not _parses(wrapped_r):
+            continue
+        reps.append((start, span_end + 1, rewritten))
+        line, col = _line_col(src, start)
+        fixes.append(LintFix(line, col, "L012",
+                             "rewrite pseudo-keyword `If`/`if` to `T`"))
+    if not reps:
+        return src, fixes
+    out = src
+    for s, e, new in sorted(reps, key=lambda r: -r[0]):
+        out = out[:s] + new + out[e:]
+    return out, fixes
+
+
+def _fix_w_write(src: str) -> Tuple[str, List[LintFix]]:
+    """L013: `W(a, b)` -> `Write(a, b)` when it is a 2-arg call and no `{` follows."""
+    masked = _mask_code(src)
+    if _USER_W_RE.search(masked):
+        return src, []
+    fixes: List[LintFix] = []
+    reps: List[Tuple[int, int, str]] = []
+    for m in _W_CALL_RE.finditer(masked):
+        if not masked[m.start():m.end()].strip():
+            continue
+        open_p = m.end() - 1  # the `(`
+        depth = 0
+        commas = 0
+        close_p = -1
+        i = open_p
+        n = len(masked)
+        while i < n:
+            c = masked[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+                if depth == 0:
+                    close_p = i
+                    break
+                if depth < 0:
+                    break
+            elif c == "," and depth == 1:
+                commas += 1
+            i += 1
+        if close_p < 0 or commas != 1:
+            continue  # not exactly 2 args — not `Write`
+        rest = close_p + 1
+        while rest < n and masked[rest] in " \t":
+            rest += 1
+        if rest < n and masked[rest] == "{":
+            continue  # `W(a, b) {` — leave for the while rule / oracle
+        w_pos = m.start()
+        reps.append((w_pos, w_pos + 1, "Write"))
+        line, col = _line_col(src, w_pos)
+        fixes.append(LintFix(line, col, "L013",
+                             "rename 2-arg `W(` call to `Write(`"))
+    if not reps:
+        return src, fixes
+    out = src
+    for s, e, new in sorted(reps, key=lambda r: -r[0]):
+        out = out[:s] + new + out[e:]
+    return out, fixes
+
+
 def _fix_md_fences(src: str) -> Tuple[str, List[LintFix]]:
     """Strip a markdown fence line at the very start and/or end of the file."""
     fixes: List[LintFix] = []
@@ -294,12 +630,28 @@ def _fix_md_fences(src: str) -> Tuple[str, List[LintFix]]:
 
 
 def lint_source(src: str) -> Tuple[str, List[LintFix]]:
-    """Apply all safe fixes. Returns (fixed_src, fixes). Idempotent."""
+    """Apply all safe fixes. Returns (fixed_src, fixes). Idempotent.
+
+    Body rules run in a small fixpoint loop so nested vendor errors (an `If`
+    inside a `W` body inside a `F ...?...:{ }` else-block) each see the others
+    already fixed when their parse-oracle runs. Markdown fences stay last so
+    the other rules report original line numbers.
+    """
     fixes: List[LintFix] = []
     cur = src
-    for fn in (_fix_hash_comments, _fix_q_if, _fix_let,
-               _fix_v_in, _fix_while, _fix_print, _fix_len, _fix_return_kw,
-               _fix_md_fences):
-        cur, fx = fn(cur)
-        fixes.extend(fx)
+    body_fns = (
+        _fix_hash_comments, _fix_q_if, _fix_let,
+        _fix_v_in, _fix_while, _fix_print, _fix_len, _fix_return_kw,
+        _fix_if_kw, _fix_w_while, _fix_w_write, _fix_f_ternary_block,
+    )
+    for _ in range(6):
+        round_fixes: List[LintFix] = []
+        for fn in body_fns:
+            cur, fx = fn(cur)
+            round_fixes.extend(fx)
+        fixes.extend(round_fixes)
+        if not round_fixes:
+            break
+    cur, fx = _fix_md_fences(cur)
+    fixes.extend(fx)
     return cur, fixes

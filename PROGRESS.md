@@ -11,17 +11,24 @@
   - lint 阶段已接入：raw `solutions/` 冻结（诚实首稿）→ `solutions_lint/` 进门禁 → 修复输出也再 lint；`--no-lint` 回退旧序
   - 产物新增 `lint_report.json` / `results_lint.json`；REPORT_LINE 三段数：raw → lint → 修复
   - 第三方：DeepSeek Pro / 豆包 2.0 Pro / evolving：首稿 8–9/10 → 修复后 **10/10**（lint 接入前的数据）
-- `ft lint --fix`：L001–L009（围栏、`V x in`、`while`、`Print`/`Len`、`RETURN` 等）
+- `ft lint --fix`：**L001–L013**（围栏、`V x in`、`while`、`Print`/`Len`、`RETURN`；
+  本轮新增 **L010** `F f()=c?x:{` block-else → `T` 体、**L011** 伪关键字 `W cond {` → `~`、
+  **L012** 伪关键字 `If`/`if`（含 `else`/`else if`）→ `T`、**L013** 两参 `W(a,b)` → `Write(a,b)`。
+  L010–L012 带语法 parse-guard（原 span 失败且重写成功才改），map-else / 并置 `W x {a:1}` / 两参 `If(a,b)` 安全跳过；
+  规则链不动点迭代以处理嵌套伪关键字）
 - 发版：GitHub Release + 自动 bump Scoop/Homebrew（`TAP_TOKEN`）
 - 文档：GEN_PIPELINE（含 lint 阶段）/ RUNBOOK / AUDIT / INSTALL_VERIFY / ACCEPTANCE_ECOSYSTEM
 
 ## 下一步（按优先级）
 
-1. **N≥20 多次采样**评测（Pro 档首稿率均值与方差）
-2. **`ft lint --fix` 扩规则**（`F f()=cond?x:{` 形态、伪关键字 `W`/`If`）
+1. **N≥20 多次采样**评测（Pro 档首稿率均值与方差）——需 `DEEPSEEK_API_KEY` / `ARK_API_KEY`
+   （本轮环境未配置，故跳到原第 2 项）
+2. ~~**`ft lint --fix` 扩规则**（`F f()=cond?x:{` 形态、伪关键字 `W`/`If`）~~ ✅ 本轮完成（L010–L013）
 3. **任务包扩到 20–30 题**（更接近真实开发）
 4. **wasm 字符串最小切片**（`Sv`/`O` 打印）或继续文档化边界
 5. **性能**：VM Frame/槽位化（fib22 目标 <150ms）或推广 native 默认
+6. （可选）L005 对 `V x in a..b` 进一步收成 `V x Rg(a,b)`——现输出 `V x a..b` 语法不合法，
+   既有测试只断言文本未解析；单独一轮再修
 
 ## 执行约定（定时任务）
 
@@ -33,6 +40,7 @@
 
 ## 最近提交
 
+- 本轮 `auto: lint --fix 扩规则 L010–L013 + acceptance2 48/48`
 - `42724c7` auto: lint --fix 接入生成流水线 + acceptance2 48  
 - `2df12ef` lint L004–L009 + acceptance2 47  
 - `02b068b` GEN_PIPELINE 协议与 10/10 修复成绩  
