@@ -1,0 +1,11 @@
+date,region,product,qty,amount
+2026-12-01,north,apple,3,6.00
+2026-12-01,south,pear,5,7.50
+2026-12-02,north,apple,2,4.00
+2026-12-02,east,banana,8,12.00
+2026-12-03,south,apple,1,2.00
+2026-12-03,north,pear,4,6.00
+2026-12-04,east,apple,6,12.00
+2026-12-04,south,banana,3,4.50
+2026-12-05,north,banana,7,10.50
+2026-12-05,east,pear,2,3.00

@@ -1,0 +1,156 @@
+// csvq — tiny CSV query CLI: count / cols / rows / agg / top / sort.
+// Usage: python -m ft run examples/csvq/csvq.ft <cmd> [COL] [-f FILE] [-w col op value] [-n N] [-desc]
+//   count | cols | rows | agg COL | top COL | sort COL   (e.g. -w "qty>2", -desc for sort order)
+R Filt{col,op,val}
+F cell(s){
+  t=Trim(s)
+  T Z(t)>=2 & Starts(t,"\"") & Ends(t,"\"") { Sl(t,1,Z(t)-1) } : { t }
+}
+F parseCsv(text){
+  ls=[]
+  V s Lines(text){ T Z(Trim(s))>0 { P(ls,s) } }
+  T Z(ls)==0 { return [[],[]] }
+  cols=[]
+  V c Sp(ls[0],","){ P(cols,cell(c)) }
+  rows=[]
+  V s Sl(ls,1,Z(ls)){
+    fs=Sp(s,",") r={} i=0
+    ~ i<Z(cols){ v="" T i<Z(fs) { v=cell(fs[i]) } r[cols[i]]=v i=i+1 }
+    P(rows,r)
+  }
+  return [cols,rows]
+}
+F parseFilter(s){
+  t=Trim(s) op=null
+  V k ["!=","<=",">=","=","<",">"] { T op==null { T Cn(t,k) { op=k } } }
+  T op==null { return null }
+  parts=Sp(t,op)
+  T Z(parts)!=2 { return null }
+  Filt{col:Trim(parts[0]),op:op,val:Trim(parts[1])}
+}
+F isNum(s){ t=Trim(Sv(s)) T Z(t)==0 { false } : { Guard(Fv(t),null)!=null } }
+F cmpOp(op,x,y){
+  op=="="?x==y:op=="!="?x!=y:op==">"?x>y:op=="<"?x<y:op==">="?x>=y:x<=y
+}
+F matchRow(r,f){
+  a=G(r,f.col,"") b=f.val
+  T isNum(a) & isNum(b) { cmpOp(f.op,Fv(a),Fv(b)) } : { cmpOp(f.op,a,b) }
+}
+F rowOk(r,filters){
+  i=0
+  ~ i<Z(filters){ T matchRow(r,filters[i]) { i=i+1 } : { return false } }
+  true
+}
+F apply(rows,filters){
+  out=[]
+  V r rows { T rowOk(r,filters) { P(out,r) } }
+  out
+}
+F sortKey(v){ x=Guard(Fv(v),null) T x==null { return [1,Sv(v)] } : { return [0,x] } }
+F sortRows(rows,col,desc){
+  keyed=SrtK(rows,(r)=>sortKey(G(r,col,"")))
+  T desc { Rv(keyed) } : { keyed }
+}
+F agg(rows,col){
+  vals=[]
+  V r rows { x=Guard(Fv(G(r,col,"")),null) T x!=null { P(vals,x) } }
+  T Z(vals)==0 { return null }
+  s=Sm(vals)
+  return [Z(vals),s,Fv(s)/Fv(Z(vals)),Mn(vals),Mx(vals)]
+}
+F top(rows,col,n){
+  d={}
+  V r rows { k=Sv(G(r,col,"")) d[k]=G(d,k,0)+1 }
+  ks=SrtK(Srt(K(d)),(k)=>0-G(d,k))
+  out=[]
+  V k ks { T Z(out)<n { P(out,[k,G(d,k)]) } }
+  out
+}
+F r2(x){ Sv(Fv(Round(Fv(x)*100))/Fv(100)) }
+F printTable(cols,rows){
+  w=[]
+  V c cols { P(w,Z(c)) }
+  V r rows {
+    i=0
+    V c cols { t=Sv(G(r,c,"")) T Z(t)>w[i] { w[i]=Z(t) } i=i+1 }
+  }
+  hs=[] i=0
+  V c cols { P(hs,Pad(c,w[i])) i=i+1 }
+  O(J(hs,"  "))
+  V r rows {
+    cs=[] i=0
+    V c cols { P(cs,Pad(Sv(G(r,c,"")),w[i])) i=i+1 }
+    O(J(cs,"  "))
+  }
+}
+F parseArgs(args){
+  cmd=null file=null col=null n=0 desc=false filters=[]
+  i=0
+  ~ i<Z(args){
+    a=args[i]
+    T a=="-f" { T i+1<Z(args) { i=i+1 file=args[i] } } : {
+      T a=="-w" {
+        T i+1<Z(args) {
+          i=i+1
+          f=parseFilter(args[i])
+          T f!=null { P(filters,f) } : { O("csvq: bad filter (want col op value): "+args[i]) Exit(1) }
+        }
+      } : {
+        T a=="-n" { T i+1<Z(args) { i=i+1 n=Guard(Iv(args[i]),0) } } : {
+          T a=="-desc" { desc=true } : {
+            T cmd==null { cmd=a } : { T col==null { col=a } : { T file==null { file=a } } }
+          }
+        }
+      }
+    }
+    i=i+1
+  }
+  return [cmd,file,col,n,desc,filters]
+}
+F main(){
+  shown=[]
+  cmd,file,col,n,desc,filters=parseArgs(Argv())
+  T cmd==null { O("usage: csvq <count|cols|rows|agg|top|sort> [COL] [-f FILE] [-w col op value] [-n N] [-desc]") Exit(1) }
+  T file==null { O("csvq: missing file (use -f FILE)") Exit(1) }
+  text=Read(file)
+  T text==null { O("csvq: cannot read "+file) Exit(1) }
+  cols,rows=parseCsv(text)
+  T Z(cols)==0 { O("csvq: empty csv: "+file) Exit(1) }
+  rows=apply(rows,filters)
+  T cmd=="count" { O(Sv(Z(rows))) return 0 }
+  T cmd=="cols" { O(J(cols,", ")) return 0 }
+  T cmd=="rows" {
+    lim=n T lim<=0 { lim=Z(rows) }
+    T Z(rows)>lim { shown=Sl(rows,0,lim) } : { shown=rows }
+    printTable(cols,shown)
+    T Z(rows)>lim { O("("+Sv(Z(rows)-lim)+" more rows, "+Sv(Z(rows))+" total)") }
+    return 0
+  }
+  T cmd=="agg" {
+    T col==null { O("csvq: agg needs a column") Exit(1) }
+    a=agg(rows,col)
+    T a==null { O("csvq: no numeric values in column "+col) Exit(1) }
+    O("count: "+Sv(a[0]))
+    O("sum:   "+r2(a[1]))
+    O("avg:   "+r2(a[2]))
+    O("min:   "+r2(a[3]))
+    O("max:   "+r2(a[4]))
+    return 0
+  }
+  T cmd=="top" {
+    T col==null { O("csvq: top needs a column") Exit(1) }
+    lim=n T lim<=0 { lim=10 }
+    V pair top(rows,col,lim) { O("  "+Pad(Sv(pair[1]),4)+" "+pair[0]) }
+    return 0
+  }
+  T cmd=="sort" {
+    T col==null { O("csvq: sort needs a column") Exit(1) }
+    sr=sortRows(rows,col,desc)
+    lim=n T lim<=0 { lim=Z(sr) }
+    T Z(sr)>lim { sr=Sl(sr,0,lim) }
+    printTable(cols,sr)
+    return 0
+  }
+  O("csvq: unknown command: "+cmd)
+  Exit(1)
+}

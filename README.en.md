@@ -12,6 +12,7 @@
 - Custom stack VM + standalone **JS** + **native C99/MSVC** backends
 - Stdlib (sort/map/filter, files, JSON, time, CLI), `ft check`, `ft fmt`, `line:col` diagnostics
 - LSP, REPL, package manager, concurrency (`Go`/`Wait`/`Chan`), Result API
+- 1.4.3/1.4.4 native concurrency: `Go/Wait/Sleep`, `Chan/Put/Take`, `Par` run on real OS threads on native ftvm and `ft buildc`
 - Ecosystem gates E1–E10 green (see [ft_docs/ACCEPTANCE_ECOSYSTEM.md](ft_docs/ACCEPTANCE_ECOSYSTEM.md))
 
 ## Install
@@ -82,7 +83,8 @@ python -m ft doctor
 ```
 
 Examples: [ft_docs/cookbook/](ft_docs/cookbook/) (40).
-Tutorial: [docs/tutorial/](docs/tutorial/) (8 lessons + the [examples/wordtool/](examples/wordtool/) and [examples/logtool/](examples/logtool/) sample apps).
+Tutorial: [docs/tutorial/](docs/tutorial/) (8 lessons + the [examples/wordtool/](examples/wordtool/), [examples/logtool/](examples/logtool/) and [examples/csvq/](examples/csvq/) sample apps).
+Showcase: [docs/SHOWCASE.md](docs/SHOWCASE.md).
 Adoption use cases: [docs/ADOPTION.md](docs/ADOPTION.md).
 Blog: [FT 1.4 — a language shaped for AI](docs/blog/2026-12-ft-1.4.md),
 [FT 1.4.2 — native C VM (ftvm)](docs/blog/2026-12-ft-1.4.2.md).

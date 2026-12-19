@@ -12,6 +12,7 @@
 - 自研栈式 VM + **独立 JS** + **原生 C99/MSVC** 三后端
 - 标准库（排序/过滤/字符串/数学/CLI）、`ft check`、`ft fmt`、`line:col` 诊断
 - LSP / REPL / 包管理 / 并发 / Result API
+- 1.4.3/1.4.4 原生并发：`Go/Wait/Sleep`、`Chan/Put/Take`、`Par` 在 native ftvm 与 `ft buildc` 均为真 OS 线程
 - 生态门禁 E1–E10 全绿（[ft_docs/ACCEPTANCE_ECOSYSTEM.md](ft_docs/ACCEPTANCE_ECOSYSTEM.md)）
 
 ## 安装
@@ -88,7 +89,8 @@ python -m ft native ft_examples/hello.ft
 ```
 
 更多可运行示例见 [ft_docs/cookbook/](ft_docs/cookbook/)（30 个）；
-8 课入门教程见 [docs/tutorial/](docs/tutorial/)（含示例项目 [examples/wordtool/](examples/wordtool/)、[examples/logtool/](examples/logtool/)）；
+8 课入门教程见 [docs/tutorial/](docs/tutorial/)（含示例项目 [examples/wordtool/](examples/wordtool/)、[examples/logtool/](examples/logtool/)、[examples/csvq/](examples/csvq/)）；
+亮点与示例应用见 [docs/SHOWCASE.md](docs/SHOWCASE.md)；
 采用案例与可复制片段见 [docs/ADOPTION.md](docs/ADOPTION.md)；
 博客：[FT 1.4: a language shaped for AI](docs/blog/2026-12-ft-1.4.md)、
 [FT 1.4.2: 原生 C VM（ftvm）](docs/blog/2026-12-ft-1.4.2.md)；
