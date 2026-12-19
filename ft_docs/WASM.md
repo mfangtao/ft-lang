@@ -74,6 +74,28 @@ Freestanding 子集只有 int/bool/null/list，故 cookbook 程序不使用字�
 字符串内置 `Sp`/`J`/`Sv` 与字符串字面量**不在** freestanding 子集内（见 `ft/wasm_min.py`
 docstring 与下表）；需要字符串时走完整 C 路径（`ft buildc`）或 JS 后端。
 
+### 字符串子集 — 决策（hard limit）
+
+**决策**：本轮**不**把字符串塞进 freestanding 子集，维持上表的 ❌，并在此记录硬上限与原因，
+以便后续按范围落地最小可用子集。
+
+**为什么「太大」**（不做的理由）：
+- 现值模型是 `V {t, v}`（两个 `int`），freestanding 依赖「无 libc、只 2 个 host import」。
+  真正的字符串值需要：堆上字符串头 + 长度、`to_str` 语义（int/bool/null/list→文本）的
+  渲染、以及 `Sp`/`J`/`==`/`Z` 对 **UTF-8 字节 vs 码点** 的字节级一致（VM `len("中")=1`
+  但 UTF-8 是 3 字节），任何一项对齐不上都会让 wasm 输出与 VM 参考逐字节不等，直接翻红
+  `test_wasm_more`（acceptance2 单测行）。
+- 为保持「无 libc / 仅 2 import / 堆只用 i32 cell」的契约，字符串必须走手写分配器 + 逐字节
+  拷贝，等价于在子集里重做半个字符串库——这超出一次收尾改动的安全范围。
+
+**最小可落地子集（follow-up 范围，按此实现即可翻绿）**：
+1. `A.Str` 字面量 → `ft_str_from(bytes, len)`（堆上字符串，字节/ASCII 口径）。
+2. `ft_fmt` 增加 `T_STR`：`O("hi")` 原样打印。
+3. `Sv(x)` = `to_str(x)` 渲染成字符串；`C`/`+` 对字符串做 concat（`to_str` 两侧）。
+4. 仅保证**短 ASCII 串**；`Sp`/`J`/UTF-8 长度另立阶段。
+
+在此之前的取舍：需要字符串请用 `ft buildc`（完整 C runtime）或 JS 后端。
+
 ### 工具链（本机 2026-12）
 
 | 工具 | 状态 |

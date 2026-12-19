@@ -13,6 +13,14 @@ Supports a practical subset used by cookbook-style programs:
   (``WasmMinError: strings not in freestanding subset``); use the full
   C path (``ft buildc``) or the JS backend when strings are required.
 
+  DECISION (strings): not landed this pass — kept out on purpose. A real
+  string value would need a heap string header + ``to_str`` rendering +
+  UTF-8-vs-codepoint byte-exact ``Sp/J/Z/==`` to match the VM reference
+  (e.g. ``len("中") == 1`` but UTF-8 is 3 bytes), i.e. half a string lib
+  while preserving the no-libc / 2-import / i32-cell contract. Hard limit
+  and a scoped minimal follow-up (literals + ``O`` print + ``Sv`` + ``C``
+  concat, ASCII-only) are recorded in ``ft_docs/WASM.md``.
+
 Produced .wasm is imported into Node (env.print / env.print_str) or
 any host that provides those two imports.  Used to produce REAL .wasm
 without emscripten/wasi-sdk when VS LLVM clang is present.
