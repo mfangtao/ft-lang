@@ -13,6 +13,8 @@ program while drafting. That constraint is the whole point — see
 
 ```
 ft_bench/multimodel/
+  RUNBOOK.md                 # copy-paste steps for a third-party vendor run
+  results_template.csv       # fill-in per-task + summary sheet
   README.md                  # this file — the protocol
   multimodel_tasks.py        # task index (id / title / features)
   run_multimodel.py          # the grader
@@ -28,6 +30,11 @@ ft_bench/multimodel/
   multimodel_report_self.md  # honest self-eval numbers (MiMo, not multi-vendor)
 ```
 
+> **Scoring GPT / Claude / Gemini / …?** Use **[RUNBOOK.md](RUNBOOK.md)** —
+> the copy-paste path (prompt → `solutions/` → `run_multimodel.py --solutions`
+> → `count_multimodel.mjs` o200k). This README is the protocol rationale;
+> the RUNBOOK is the operating procedure.
+
 Tasks cover: maps + `Srt(K)` + true division, CSV parse + `Guard(Iv,…)`,
 Caesar (`Od`/`Ch`, `%`, brute force), 2D nested lists, run-length
 encode/decode with multi-digit counts, float stats + `Round` half-away,
@@ -36,6 +43,9 @@ grading with a T-tail letter chain, and `JsonS`/`JsonP` round-trip
 verification. Scale is ~30–40 lines of FT per solution.
 
 ## Running one vendor (the whole loop)
+
+The step list below is the short form. **[RUNBOOK.md](RUNBOOK.md)** is the
+copy-paste operating procedure (setup, naming, freeze, report checklist).
 
 1. **Prompt.** For each `t*/prompt.md`, give the model **only that file's
    contents**. No gold, no expected, no FT docs beyond what the prompt itself
@@ -49,10 +59,15 @@ verification. Scale is ~30–40 lines of FT per solution.
    Pass/fail is **exact** normalized stdout match vs `expected.txt`
    (CRLF→LF, one trailing newline stripped). The runner also reports
    per-line hits for diagnostics; those do not affect the verdict.
-4. **Tokens.** Dump the collected sources as
-   `[{"id": ..., "lang": "ft", "text": ...}]` into `<vendor>_payload.json`,
-   then `node ft_bench/multimodel/count_multimodel.mjs <vendor>_payload.json`
-   to get o200k counts. Also record the vendor's reported output tokens if
+4. **Tokens.** The grader writes `multimodel_payload.json`. Count o200k:
+   ```
+   node ft_bench/multimodel/count_multimodel.mjs \
+     ft_bench/multimodel/multimodel_payload.json \
+     <vendor>_tokens.json \
+     <vendor>_results.json
+   ```
+   (3rd arg is the vendor's results file so repair-cost uses *their*
+   pass/fail.) Also record the vendor's reported output tokens if
    the API returns them (prompt+completion), since that is the number a
    reader actually pays for.
 5. **Diffs.** For every failure, save `gold.ft` vs the vendor draft and write
@@ -80,7 +95,7 @@ ft_bench/multimodel/vendors/<vendor>/
 
 | Vendor | N | First-pass (exact) | Rate | o200k / solution | API tokens (in/out) | Notes |
 |---|---:|---:|---:|---:|---:|---|
-| MiMo self-eval (this kit) | 10 | 10/10 | **100%** | 629 avg (6292 total) | n/a (in-process) | `multimodel_report_self.md` |
+| MiMo self-eval (this kit) | 10 | 10/10 | **100%** | 298 avg (2978 total) | n/a (in-process) | `multimodel_report_self.md` |
 | GPT-… | | | | | | |
 | Claude-… | | | | | | |
 
@@ -115,8 +130,8 @@ python ft_bench/multimodel/run_multimodel.py
 # grade a vendor set
 python ft_bench/multimodel/run_multimodel.py --solutions <dir> --out <vendor>_results.json
 
-# token counts from a payload json
-node ft_bench/multimodel/count_multimodel.mjs <payload.json>
+# token counts from a payload json (optional 3rd arg: vendor results file)
+node ft_bench/multimodel/count_multimodel.mjs <payload.json> <tokens.json> [results.json]
 ```
 
 ## Design notes for task authors

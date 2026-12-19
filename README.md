@@ -61,10 +61,27 @@ python -m ft repl
 | 能力 | 说明 |
 |---|---|
 | **C 后端全内置** | `buildc` 与 VM **137/137** 对齐（文件/文本/JSON/时间/glob；`Read/Write/App/Lines/Pad/…`） |
-| **原生 VM** | `buildx` / `nativevm` 把字节码链入 `ft_native/ftvm.c` — `fib(22)` ~10 ms（Python 栈 VM ~380 ms） |
+| **原生 VM** | `buildx` / `nativevm` 把字节码链入 `ft_native/ftvm.c` — `fib(22)` **~10 ms**（Python 栈 VM ~171 ms，约 17×） |
 | **并发** | `Go/Wait/Sleep`、`Chan/Put/Take`、`Par` — native ftvm 与 `ft buildc` 均为真 OS 线程 |
 | **4 个示例应用** | [wordtool](examples/wordtool/) · [logtool](examples/logtool/) · [csvq](examples/csvq/) · [mdstats](examples/mdstats/) |
 | **生成评测** | `run_all_evals` **97/97**；multimodel 包自评 10/10 |
+
+### 性能：要速度就用 `buildx` / `nativevm`
+
+默认 VM（Python 栈式字节码）适合开发迭代；**发布与热路径请走 native ftvm**——字节码链入
+`ft_native/ftvm.c`，`buildx` 出独立 exe，`nativevm` 构建并直接运行：
+
+| 运行时 | `fib(22)` | 适用 |
+|---|---:|---|
+| Python VM（`ft run`） | ~171 ms | 开发迭代（含编译） |
+| **native ftvm**（`buildx` / `nativevm`） | **~10 ms** | **速度首选**，约 17× |
+
+```bash
+python -m ft nativevm ft_examples/fib.ft         # 构建到临时目录并运行
+python -m ft buildx ft_examples/fib.ft -o prog   # → prog.exe
+```
+
+实测口径见 [docs/AUDIT.md](docs/AUDIT.md)；深度基准（fib/sum/string）见 [ft_docs/PERF.md](ft_docs/PERF.md)。
 
 ## 30 秒看懂 FT
 
@@ -88,7 +105,9 @@ Token 经济（6 等价算法，o200k）：**FT 293** · JS 305 · Lua 338 · Py
 - 亮点 / 采用：[docs/SHOWCASE.md](docs/SHOWCASE.md) · [docs/ADOPTION.md](docs/ADOPTION.md)
 - 公开路线图（已完成 vs 下一步）：[docs/ROADMAP.md](docs/ROADMAP.md)
 - 把 [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) 交给 LLM 即可生成正确的 FT
+- 第三方模型生成评测（GPT/Claude/… 一键打分）：[ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - 工具链 [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · 规范 [ft_docs/SPEC.md](ft_docs/SPEC.md)
+- 性能基准 [ft_docs/PERF.md](ft_docs/PERF.md)（fib/sum/string：VM vs Node vs 原生 C）
 
 ## License
 

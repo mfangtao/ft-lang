@@ -127,3 +127,17 @@ F main(){
   O(Guard(Iv("42")+1,0))
 }
 ```
+
+## Score this card on a model
+
+To measure how well a model generates FT from this card's surface, use the
+one-shot multi-vendor protocol:
+
+- Copy-paste runbook: [`ft_bench/multimodel/RUNBOOK.md`](../ft_bench/multimodel/RUNBOOK.md)
+  (prompt → `solutions/` → `run_multimodel.py --solutions` → `count_multimodel.mjs` o200k)
+- Protocol + honesty rules: [`ft_bench/multimodel/README.md`](../ft_bench/multimodel/README.md)
+- Fill-in results sheet: [`ft_bench/multimodel/results_template.csv`](../ft_bench/multimodel/results_template.csv)
+
+The model under test sees **only** each `t*/prompt.md` (no gold, no docs
+beyond the prompt, no repair loop). Kit baseline is 10/10 self-eval — an
+upper bound, not a vendor score.

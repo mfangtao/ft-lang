@@ -10,9 +10,14 @@ const { encode } = require("gpt-tokenizer");
 const REPAIR = 1.25;
 const payloadPath = process.argv[2] || join(__dirname, "multimodel_payload.json");
 const outPath = process.argv[3] || join(__dirname, "multimodel_tokens.json");
-const fpPath = existsSync(join(__dirname, "multimodel_results_firstpass.json"))
-  ? join(__dirname, "multimodel_results_firstpass.json")
-  : join(__dirname, "multimodel_results.json");
+// Optional 4th arg: a vendor's results json (from run_multimodel.py --out).
+// Without it, fall back to the kit's own firstpass/final record (gold self-eval).
+const argResults = process.argv[4];
+const fpPath = argResults
+  ? argResults
+  : existsSync(join(__dirname, "multimodel_results_firstpass.json"))
+    ? join(__dirname, "multimodel_results_firstpass.json")
+    : join(__dirname, "multimodel_results.json");
 
 const raw = JSON.parse(readFileSync(payloadPath, "utf8"));
 const results = JSON.parse(readFileSync(fpPath, "utf8"));

@@ -61,10 +61,29 @@ python -m ft repl
 | Capability | Detail |
 |---|---|
 | **C backend full builtins** | `buildc` matches the VM **137/137** (file/text/JSON/time/glob; `Read/Write/App/Lines/Pad/…`) |
-| **Native VM** | `buildx` / `nativevm` link bytecode into `ft_native/ftvm.c` — `fib(22)` ~10 ms vs ~380 ms on the Python stack VM |
+| **Native VM** | `buildx` / `nativevm` link bytecode into `ft_native/ftvm.c` — `fib(22)` **~10 ms** vs ~171 ms on the Python stack VM (~17×) |
 | **Concurrency** | `Go/Wait/Sleep`, `Chan/Put/Take`, `Par` — real OS threads on native ftvm and `ft buildc` |
 | **4 example apps** | [wordtool](examples/wordtool/) · [logtool](examples/logtool/) · [csvq](examples/csvq/) · [mdstats](examples/mdstats/) |
 | **Eval** | `run_all_evals` **97/97**; multimodel pack self-eval 10/10 |
+
+### Performance: use `buildx` / `nativevm` for speed
+
+The default VM (Python stack bytecode) is fine for development iteration;
+**ship and run hot paths on native ftvm** — bytecode linked into
+`ft_native/ftvm.c`, `buildx` emits a standalone exe, `nativevm` builds and runs:
+
+| runtime | `fib(22)` | use for |
+|---|---:|---|
+| Python VM (`ft run`) | ~171 ms | development iteration (compile included) |
+| **native ftvm** (`buildx` / `nativevm`) | **~10 ms** | **speed path of choice**, ~17× |
+
+```bash
+python -m ft nativevm ft_examples/fib.ft         # build to temp and run
+python -m ft buildx ft_examples/fib.ft -o prog   # → prog.exe
+```
+
+Measured on this machine: [docs/AUDIT.md](docs/AUDIT.md); deep benchmarks
+(fib/sum/string): [ft_docs/PERF.md](ft_docs/PERF.md).
 
 ## 30-second syntax
 
@@ -88,7 +107,9 @@ Token economy (6 equivalent algos, o200k): **FT 293** · JS 305 · Lua 338 · Py
 - Showcase / adoption: [docs/SHOWCASE.md](docs/SHOWCASE.md) · [docs/ADOPTION.md](docs/ADOPTION.md)
 - Public roadmap (done vs next): [docs/ROADMAP.md](docs/ROADMAP.md)
 - Give [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) to an LLM to generate FT
+- Score a third-party model on FT generation (GPT/Claude/…): [ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - Full toolchain: [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · spec: [ft_docs/SPEC.md](ft_docs/SPEC.md)
+- Performance benchmarks: [ft_docs/PERF.md](ft_docs/PERF.md) (fib/sum/string: VM vs Node vs native C)
 
 ## License
 

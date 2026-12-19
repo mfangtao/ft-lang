@@ -1,0 +1,20 @@
+task_id,ok,fail_class,chars,lines,o200k,total_cost,notes
+t01_wordstats,,,,,,,
+t02_inventory,,,,,,,
+t03_caesar,,,,,,,
+t04_matrix,,,,,,,
+t05_runlen,,,,,,,
+t06_stats,,,,,,,
+t07_logfile,,,,,,,
+t08_brackets,,,,,,,
+t09_gradebook,,,,,,,
+t10_json_roundtrip,,,,,,,
+SUMMARY,,,,,,,
+# fill_class one of: syntax | contract | pitfall | scope  (empty when ok=true)
+# ok = true/false from run_multimodel.py rows[].ok
+# chars/lines/o200k/total_cost from count_multimodel.mjs rows[]
+# SUMMARY row: put totals in chars/lines/o200k/total_cost (o200k = tot.o200k)
+#
+# --- vendor summary row (copy into README.md / RUNBOOK.md results table) ---
+# Vendor,N,First-pass (exact),Rate,o200k / solution,API tokens (in/out),Notes
+# <vendor>,10,<ok>/10,<rate>,<avg> avg (<tot> total),<in>/<out>,<model id / date / temp>
