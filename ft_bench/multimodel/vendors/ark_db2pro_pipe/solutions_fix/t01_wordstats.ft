@@ -1,0 +1,66 @@
+F main(){
+    text = "red green blue red yellow"
+    words = Sp(text," ")
+    freq = {}
+    V w words{
+        freq[w] = G(freq, w, 0) + 1
+    }
+    // Print sorted frequency lines
+    sorted_keys = Srt(K(freq))
+    V k sorted_keys{
+        O(C(C("freq_", C(k, ":")), Sv(freq[k])))
+    }
+    n_words = Z(words)
+    O(C("n_words:", Sv(n_words)))
+    n_uniq = Z(sorted_keys)
+    O(C("n_uniq:", Sv(n_uniq)))
+    // Find longest
+    longest = words[0]
+    V w words{
+        lw = Z(longest)
+        cw = Z(w)
+        T cw > lw{
+            longest = w
+        }:T cw == lw{
+            T w < longest{
+                longest = w
+            }
+        }
+    }
+    O(C("longest:", longest))
+    // Find shortest
+    shortest = words[0]
+    V w words{
+        sw = Z(shortest)
+        cw = Z(w)
+        T cw < sw{
+            shortest = w
+        }:T cw == sw{
+            T w < shortest{
+                shortest = w
+            }
+        }
+    }
+    O(C("shortest:", shortest))
+    // Find top frequency
+    top = sorted_keys[0]
+    V k sorted_keys{
+        tf = freq[top]
+        cf = freq[k]
+        T cf > tf{
+            top = k
+        }:T cf == tf{
+            T k < top{
+                top = k
+            }
+        }
+    }
+    O(C("top:", top))
+    // Compute average length
+    total_chars = 0
+    V w words{
+        total_chars = total_chars + Z(w)
+    }
+    avg_len = total_chars / Fv(n_words)
+    O(C("avg_len:", Sv(avg_len)))
+}

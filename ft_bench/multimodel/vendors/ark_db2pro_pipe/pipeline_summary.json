@@ -1,0 +1,17 @@
+{
+  "model": "doubao-seed-2-0-pro-260215",
+  "first": {
+    "ok": 9,
+    "total": 10
+  },
+  "repair": {
+    "ok": 9,
+    "total": 10
+  },
+  "first_fails": [
+    "t05_runlen"
+  ],
+  "repair_fails": [
+    "t05_runlen"
+  ]
+}

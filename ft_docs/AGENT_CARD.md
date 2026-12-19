@@ -99,6 +99,9 @@ Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
     Wrong: `V i in Rg(3)`. Right: `V i Rg(3){...}`.
 20. **Ranges are `Rg(n)` / `Rg(a,b)`** — not `0..n` inside `V`. Optional sugar is
     only `for i in 0..n { }` / `for i in a..b { }` if you use `for`, not `V`.
+21. **Function body form** — use `F f(x){ ... }` (block) or `F f(x)=expr` (single
+    expression). NEVER `F f(x)=cond?"":{...}` — that `{` is parsed as a MAP.
+    For branches inside a function, use a block body and `T`/`?:` inside.
 
 ## Numeric & map policy (see `ft_docs/NUMPOLICY.md`)
 

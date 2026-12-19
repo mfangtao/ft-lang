@@ -1,0 +1,45 @@
+F enc(s, sh) {
+  res = ""
+  for i in 0..Z(s) {
+    c = s[i]
+    oc = Od(c)
+    T oc >= Od("A") && oc <= Od("Z") {
+      base = Od("A")
+      off = oc - base
+      new_off = (off + sh) % 26
+      res = C(res, Ch(base + new_off))
+    }:{
+      T oc >= Od("a") && oc <= Od("z") {
+        base = Od("a")
+        off = oc - base
+        new_off = (off + sh) % 26
+        res = C(res, Ch(base + new_off))
+      }:{
+        res = C(res, c)
+      }
+    }
+  }
+  res
+}
+
+F main() {
+  plain = "Meet Me At Noon"
+  sh = 5
+  e = enc(plain, sh)
+  O(C("encode:", e))
+  d = enc(e, 21)
+  O(C("decode:", d))
+  rt_ok = d == plain
+  O(C("roundtrip:", rt_ok ? "ok" : "bad"))
+  p_test = enc("a.b-c", 1)
+  p_ok = p_test == "b.c-d"
+  O(C("punct:", p_ok ? "ok" : "bad"))
+  found_k = -1
+  for k in 0..26 {
+    T enc(e, k) == plain {
+      found_k = k
+      break
+    }
+  }
+  O(C("found:", Sv(found_k)))
+}

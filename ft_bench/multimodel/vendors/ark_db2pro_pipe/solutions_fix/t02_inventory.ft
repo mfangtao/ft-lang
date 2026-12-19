@@ -1,0 +1,53 @@
+F main(){
+  rows = ["apple,5","banana,2","cherry,12","date,2","elder,7"]
+  threshold = 4
+  items = []
+  restock = []
+  total = 0
+  // parse rows
+  V r rows {
+    parts = Sp(r, ",")
+    name = parts[0]
+    qty = Guard(Iv(parts[1]), 0)
+    P(items, { "name": name, "qty": qty })
+    total = total + qty
+    // print status
+    T qty < threshold {
+      O(C(C(name, ":"), "restock"))
+      P(restock, name)
+    } : {
+      O(C(C(name, ":"), "ok"))
+    }
+  }
+  // sorted restock list
+  s_low = Srt(restock)
+  V l s_low { O(C("low:", l)) }
+  O(C("low_count:", Sv(Z(s_low))))
+  O(C("total_units:", Sv(total)))
+  // find min qty + first item
+  min_q = 9999999
+  min_name = ""
+  V it items {
+    T it.qty < min_q {
+      min_q = it.qty
+      min_name = it.name
+    } : T it.qty == min_q {
+      T it.name < min_name { min_name = it.name }
+    }
+  }
+  O(C("min_qty:", Sv(min_q)))
+  O(C("min_item:", min_name))
+  // find max qty + first item
+  max_q = -1
+  max_name = ""
+  V it items {
+    T it.qty > max_q {
+      max_q = it.qty
+      max_name = it.name
+    } : T it.qty == max_q {
+      T it.name < max_name { max_name = it.name }
+    }
+  }
+  O(C("max_qty:", Sv(max_q)))
+  O(C("max_item:", max_name))
+}

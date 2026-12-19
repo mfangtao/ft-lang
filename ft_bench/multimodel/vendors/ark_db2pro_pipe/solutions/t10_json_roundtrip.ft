@@ -1,0 +1,35 @@
+F main(){
+  data={"name":"widget","qty":12,"price":2.5,"tags":["red","blue"],"active":true}
+  json_s=JsonS(data)
+  Write("_mm10.json", json_s)
+  json_read=Read("_mm10.json")
+  parsed=JsonP(json_read)
+
+  ok=true
+  T parsed.name!="widget"{ok=false}
+  T parsed.qty!=12{ok=false}
+  T parsed.price!=2.5{ok=false}
+  T Z(parsed.tags)!=2{ok=false}
+  T parsed.active!=true{ok=false}
+
+  O(C("name:", parsed.name))
+  O(C("qty:", Sv(parsed.qty)))
+  O(C("price:", Sv(parsed.price)))
+  O(C("tags:", Sv(Z(parsed.tags))))
+  O(C("tag0:", parsed.tags[0]))
+  O(C("tag1:", parsed.tags[1]))
+  O(C("active:", Sv(parsed.active)))
+  O(C("rt:", ok?"ok":"bad"))
+
+  orders=[{"id":1,"total":10.5},{"id":2,"total":3.25}]
+  order_json=JsonS(orders)
+  Write("_mm10_orders.json", order_json)
+  order_read=Read("_mm10_orders.json")
+  parsed_orders=JsonP(order_read)
+
+  O(C("n_orders:", Sv(Z(parsed_orders))))
+  O(C("order0:", Sv(parsed_orders[0].id)))
+  O(C("order1:", Sv(parsed_orders[1].id)))
+  total=parsed_orders[0].total + parsed_orders[1].total
+  O(C("total:", Sv(total)))
+}

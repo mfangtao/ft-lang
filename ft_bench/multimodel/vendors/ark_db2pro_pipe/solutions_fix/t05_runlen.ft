@@ -1,0 +1,59 @@
+F rle(s){
+  T Z(s)==0 {return ""}
+  res=""
+  curr=s[0]
+  cnt=1
+  for i in 1..Z(s){
+    c=s[i]
+    T c==curr{cnt=cnt+1}:{
+      res = res + curr + Sv(cnt)
+      curr = c
+      cnt = 1
+    }
+  }
+  res = res + curr + Sv(cnt)
+  res
+}
+
+F rld(s){
+  T Z(s)==0 {return ""}
+  res=""
+  i=0
+  l=Z(s)
+  ~ i < l {
+    c=s[i]
+    i=i+1
+    cnt_str=""
+    ~ i<l && (Guard(Iv(s[i]), null) != null) {
+      cnt_str = cnt_str + s[i]
+      i=i+1
+    }
+    cnt=Iv(cnt_str)
+    for j in 0..cnt{
+      res = res + c
+    }
+  }
+  res
+}
+
+F main(){
+  s = "aaabccddddeee"
+  s2 = ""
+  for i in 0..12{
+    s2 = s2 + "j"
+  }
+  s2 = s2 + "k"
+
+  O(C("encode:", rle(s)))
+  O(C("decode:", rld(rle(s))))
+  trip_ok = rld(rle(s)) == s
+  O(C("roundtrip:", trip_ok?"ok":"bad"))
+  O(C("encode2:", rle(s2)))
+  trip2_ok = rld(rle(s2)) == s2
+  O(C("roundtrip2:", trip2_ok?"ok":"bad"))
+  O(C("len2:", Sv(Z(s2))))
+  empty_ok = rle("") == "" && rld("") == ""
+  O(C("empty:", empty_ok?"ok":"bad"))
+  single_ok = rld(rle("z")) == "z"
+  O(C("single:", single_ok?"ok":"bad"))
+}
