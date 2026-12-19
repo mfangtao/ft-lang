@@ -8,7 +8,7 @@
 - C 后端已登记：**125** 个
 - 共有：125；C 后端没有额外独占内置
 
-**VM 有、C 后端缺（12 个，std v3 文件/JSON/时间/文本组）：**
+**VM 有、C 后端仍缺（6 个，文件/文本组）：**
 
 | 内置 | 作用 |
 |---|---|
@@ -16,21 +16,17 @@
 | `Write` | 写文本文件 |
 | `Exist` | 文件是否存在 |
 | `App` | 追加写 |
-| `JsonP` | JSON 解析 |
-| `JsonS` | JSON 序列化（键名排序） |
-| `Now` | Unix 秒时间戳 |
-| `FmtTime` | 时间戳格式化（ISO） |
-| `Since` | 从 t 至今秒数 |
-| `Match` | 通配符 `*`/`?` 匹配 |
 | `Lines` | 按行切分 |
 | `Pad` | 左补空格 |
 
-限制声明：C 后端暂不支持以上 12 个内置。**`ft buildc` / `ft native` 编译期报错**（1.3.0 起，
+**已补（与 VM/ftvm 对齐）：** `JsonP` `JsonS` `Now` `FmtTime` `Since` `Match`。
+
+限制声明：C 后端暂不支持以上 6 个文件/文本内置。**`ft buildc` / `ft native` 编译期报错**（1.3.0 起，
 不再静默发 `env_get`）：
 
 ```text
-$ python -m ft buildc uses_now.ft
-ft error: C backend does not implement builtin(s): Now (ft buildc refuses to emit silent env_get; see ft_docs/C_LIMITS.md)
+$ python -m ft buildc uses_read.ft
+ft error: C backend does not implement builtin(s): Read (ft buildc refuses to emit silent env_get; see ft_docs/C_LIMITS.md)
 ```
 
 用户自行绑定同名（参数/赋值/嵌套 `F Now(){…}`）时不会误报。写可移植代码时避免在
