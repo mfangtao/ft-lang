@@ -1,0 +1,12 @@
+name:widget
+qty:12
+price:2.5
+tags:2
+tag0:red
+tag1:blue
+active:true
+rt:ok
+n_orders:2
+order0:1
+order1:2
+total:13.75

@@ -1,0 +1,17 @@
+case:()
+verdict:ok
+case:([])
+verdict:ok
+case:([)]
+verdict:bad
+case:((()
+verdict:bad
+case:(){[]}
+verdict:ok
+case:(}
+verdict:bad
+case:
+verdict:ok
+total:7
+ok:4
+bad:3

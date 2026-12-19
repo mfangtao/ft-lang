@@ -1,0 +1,10 @@
+n_lines:6
+count_INFO:2
+count_WARN:2
+count_ERROR:2
+warn:slow disk
+warn:retry
+error:disk full
+error:timeout
+first:INFO boot
+last:ERROR timeout

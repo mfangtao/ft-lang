@@ -1,0 +1,43 @@
+F main(){
+  xs=[2.0,4.0,4.0,4.0,5.0,5.0,7.0,9.0]
+  n=Z(xs)
+  s=Sm(xs)
+  mean=s/Fv(n)
+  sx=Srt(xs)
+  median=(sx[3]+sx[4])/2.0
+  mc=0
+  mv=0.0
+  i=0
+  ~i<n{
+    c=0
+    V y xs{
+      T y==xs[i]{c=c+1}
+    }
+    T c>mc{
+      mc=c
+      mv=xs[i]
+    }
+    i=i+1
+  }
+  mn=Mn(xs)
+  mx=Mx(xs)
+  vs=0.0
+  V x xs{
+    vs=vs+(x-mean)*(x-mean)
+  }
+  var=vs/Fv(n)
+  std=Sqrt(var)
+  O("n:"+Sv(n))
+  O("sum:"+Sv(s))
+  O("mean:"+Sv(mean))
+  O("median:"+Sv(median))
+  O("mode:"+Sv(mv))
+  O("min:"+Sv(mn))
+  O("max:"+Sv(mx))
+  O("var:"+Sv(var))
+  O("std:"+Sv(std))
+  O("round_half:"+Sv(Round(2.5)))
+  O("round_1_5:"+Sv(Round(1.5)))
+  O("round_2_4:"+Sv(Round(2.4)))
+  O("round_neg:"+Sv(Round(-2.5)))
+}

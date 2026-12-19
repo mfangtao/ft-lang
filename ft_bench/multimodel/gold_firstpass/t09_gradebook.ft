@@ -1,0 +1,41 @@
+F letter(a){
+  T a>=90.0{return "A"}
+  T a>=80.0{return "B"}
+  T a>=70.0{return "C"}
+  T a>=60.0{return "D"}
+  return "F"
+}
+F main(){
+  students=[["alice",88,89],["bob",70,74],["cara",90,90],["dan",64,65],["eve",84,86]]
+  honor=[]
+  cnt={}
+  S(cnt,"A",0)
+  S(cnt,"B",0)
+  S(cnt,"C",0)
+  S(cnt,"D",0)
+  S(cnt,"F",0)
+  tsum=0.0
+  topn=""
+  topa=0.0
+  V st students{
+    nm=st[0]
+    avg=(st[1]+st[2])/2.0
+    lt=letter(avg)
+    O(nm+":"+Sv(avg)+":"+lt)
+    S(cnt,lt,G(cnt,lt,0)+1)
+    T avg>=85.0{P(honor,nm)}
+    tsum=tsum+avg
+    T topn==""||avg>topa{topa=avg topn=nm}
+    T avg==topa&&nm<topn{topn=nm}
+  }
+  V nm Srt(honor){
+    O("honor:"+nm)
+  }
+  O("count_A:"+Sv(G(cnt,"A",0)))
+  O("count_B:"+Sv(G(cnt,"B",0)))
+  O("count_C:"+Sv(G(cnt,"C",0)))
+  O("count_D:"+Sv(G(cnt,"D",0)))
+  O("count_F:"+Sv(G(cnt,"F",0)))
+  O("class_avg:"+Sv(tsum/Fv(Z(students))))
+  O("top:"+topn)
+}

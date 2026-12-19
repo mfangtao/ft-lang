@@ -1,0 +1,13 @@
+apple:ok
+banana:restock
+cherry:ok
+date:restock
+elder:ok
+low:banana
+low:date
+low_count:2
+total_units:28
+min_qty:2
+min_item:banana
+max_qty:12
+max_item:cherry

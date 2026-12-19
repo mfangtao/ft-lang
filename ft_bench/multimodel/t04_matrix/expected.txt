@@ -1,0 +1,12 @@
+row0:6
+row1:15
+row2:24
+col0:12
+col1:15
+col2:18
+diag:15
+anti:15
+total:45
+trow0:1,4,7
+trow1:2,5,8
+trow2:3,6,9

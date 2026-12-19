@@ -56,3 +56,4 @@ ft_examples/wasm_add.wasm
 *.obj
 *.pdb
 *.ilk
+_mm*

@@ -1,0 +1,29 @@
+F main(){
+  rows=["INFO boot","WARN slow disk","INFO ready","ERROR disk full","WARN retry","ERROR timeout"]
+  path="_mm07.log"
+  Write(path,J(rows,Ch(10)))
+  got=Lines(Read(path))
+  cnt={}
+  warns=[]
+  errors=[]
+  V r got{
+    p=Sp(r," ")
+    lv=p[0]
+    msg=J(Sl(p,1)," ")
+    S(cnt,lv,G(cnt,lv,0)+1)
+    T lv=="WARN"{P(warns,msg)}
+    T lv=="ERROR"{P(errors,msg)}
+  }
+  O("n_lines:"+Sv(Z(got)))
+  O("count_INFO:"+Sv(G(cnt,"INFO",0)))
+  O("count_WARN:"+Sv(G(cnt,"WARN",0)))
+  O("count_ERROR:"+Sv(G(cnt,"ERROR",0)))
+  V m warns{
+    O("warn:"+m)
+  }
+  V m errors{
+    O("error:"+m)
+  }
+  O("first:"+got[0])
+  O("last:"+got[Z(got)-1])
+}

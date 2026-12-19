@@ -1,0 +1,32 @@
+F main(){
+  data={"name":"widget","qty":12,"price":2.5,"tags":["red","blue"],"active":true}
+  Write("_mm10.json",JsonS(data))
+  b=JsonP(Read("_mm10.json"))
+  O("name:"+b["name"])
+  O("qty:"+Sv(b["qty"]))
+  O("price:"+Sv(b["price"]))
+  O("tags:"+Sv(Z(b["tags"])))
+  O("tag0:"+b["tags"][0])
+  O("tag1:"+b["tags"][1])
+  act="false"
+  T b["active"]{act="true"}
+  O("active:"+act)
+  ok=true
+  T b["name"]!="widget"{ok=false}
+  T b["qty"]!=12{ok=false}
+  T b["price"]!=2.5{ok=false}
+  T Z(b["tags"])!=2{ok=false}
+  T b["active"]!=true{ok=false}
+  T ok{O("rt:ok")}:{O("rt:bad")}
+  orders=[{"id":1,"total":10.5},{"id":2,"total":3.25}]
+  Write("_mm10_orders.json",JsonS(orders))
+  os=JsonP(Read("_mm10_orders.json"))
+  O("n_orders:"+Sv(Z(os)))
+  O("order0:"+Sv(os[0]["id"]))
+  O("order1:"+Sv(os[1]["id"]))
+  tot=0.0
+  V o os{
+    tot=tot+o["total"]
+  }
+  O("total:"+Sv(tot))
+}

@@ -1,0 +1,8 @@
+encode:a3b1c2d4e3
+decode:aaabccddddeee
+roundtrip:ok
+encode2:j12k1
+roundtrip2:ok
+len2:13
+empty:ok
+single:ok

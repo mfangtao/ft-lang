@@ -1,0 +1,13 @@
+n:8
+sum:40
+mean:5
+median:4.5
+mode:4
+min:2
+max:9
+var:4
+std:2
+round_half:3
+round_1_5:2
+round_2_4:2
+round_neg:-3

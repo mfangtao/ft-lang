@@ -1,0 +1,102 @@
+{
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "lang": "ft",
+      "chars": 594,
+      "lines": 34,
+      "ok": true,
+      "o200k": 249,
+      "total_cost": 249
+    },
+    {
+      "id": "t02_inventory",
+      "lang": "ft",
+      "chars": 724,
+      "lines": 40,
+      "ok": true,
+      "o200k": 317,
+      "total_cost": 317
+    },
+    {
+      "id": "t03_caesar",
+      "lang": "ft",
+      "chars": 522,
+      "lines": 32,
+      "ok": true,
+      "o200k": 233,
+      "total_cost": 233
+    },
+    {
+      "id": "t04_matrix",
+      "lang": "ft",
+      "chars": 566,
+      "lines": 42,
+      "ok": true,
+      "o200k": 267,
+      "total_cost": 267
+    },
+    {
+      "id": "t05_runlen",
+      "lang": "ft",
+      "chars": 819,
+      "lines": 61,
+      "ok": true,
+      "o200k": 397,
+      "total_cost": 397
+    },
+    {
+      "id": "t06_stats",
+      "lang": "ft",
+      "chars": 685,
+      "lines": 44,
+      "ok": true,
+      "o200k": 341,
+      "total_cost": 341
+    },
+    {
+      "id": "t07_logfile",
+      "lang": "ft",
+      "chars": 636,
+      "lines": 30,
+      "ok": true,
+      "o200k": 229,
+      "total_cost": 229
+    },
+    {
+      "id": "t08_brackets",
+      "lang": "ft",
+      "chars": 508,
+      "lines": 29,
+      "ok": true,
+      "o200k": 209,
+      "total_cost": 209
+    },
+    {
+      "id": "t09_gradebook",
+      "lang": "ft",
+      "chars": 876,
+      "lines": 42,
+      "ok": true,
+      "o200k": 393,
+      "total_cost": 393
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "lang": "ft",
+      "chars": 868,
+      "lines": 33,
+      "ok": true,
+      "o200k": 343,
+      "total_cost": 343
+    }
+  ],
+  "tot": {
+    "o200k": 2978,
+    "chars": 6798,
+    "lines": 387,
+    "total_cost": 2978,
+    "n": 10,
+    "avg_o200k": 298
+  }
+}

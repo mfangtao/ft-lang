@@ -1,0 +1,10 @@
+freq_blue:1
+freq_green:1
+freq_red:2
+freq_yellow:1
+n_words:5
+n_uniq:4
+longest:yellow
+shortest:red
+top:red
+avg_len:4.2

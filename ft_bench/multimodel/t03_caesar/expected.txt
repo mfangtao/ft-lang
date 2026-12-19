@@ -1,0 +1,5 @@
+encode:Rjjy Rj Fy Stts
+decode:Meet Me At Noon
+roundtrip:ok
+punct:ok
+found:21

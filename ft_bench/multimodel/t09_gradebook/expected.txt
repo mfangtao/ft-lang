@@ -1,0 +1,15 @@
+alice:88.5:B
+bob:72:C
+cara:90:A
+dan:64.5:D
+eve:85:B
+honor:alice
+honor:cara
+honor:eve
+count_A:1
+count_B:2
+count_C:1
+count_D:1
+count_F:0
+class_avg:80
+top:cara

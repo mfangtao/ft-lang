@@ -1,0 +1,31 @@
+F shc(c,sh){
+  o=Od(c)
+  T o>=97&&o<=122{
+    return Ch(97+(o-97+sh)%26)
+  }
+  T o>=65&&o<=90{
+    return Ch(65+(o-65+sh)%26)
+  }
+  return c
+}
+F enc(s,sh){
+  r=""
+  V c Sp(s,""){
+    r=r+shc(c,sh)
+  }
+  return r
+}
+F main(){
+  plain="Meet Me At Noon"
+  ct=enc(plain,5)
+  pt=enc(ct,21)
+  O("encode:"+ct)
+  O("decode:"+pt)
+  T pt==plain{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  T enc("a.b-c",1)=="b.c-d"{O("punct:ok")}:{O("punct:bad")}
+  found=0-1
+  V k Rg(26){
+    T enc(ct,k)==plain{found=k}
+  }
+  O("found:"+Sv(found))
+}
