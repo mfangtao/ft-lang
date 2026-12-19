@@ -61,6 +61,7 @@ for _mod in (
     "ft_tests.test_notes",
     "ft_tests.test_io_time",
     "ft_tests.test_toolchain",
+    "ft_tests.test_lint_fix",
     "ft_tests.test_fmt",
     "ft_tests.test_project",
     "ft_tests.test_crlf_paths",
