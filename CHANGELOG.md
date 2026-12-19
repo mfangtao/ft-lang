@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.7 — 2026-12-19 (install quality)
+
+- Portable zip ships **`bin/ft.cmd` / `bin/ft.sh`** launchers (do not exec `.pyz` as a native binary)
+- Scoop `pre_install` wrapper so `ft` shims always invoke Python (verified `scoop install` on Windows)
+- `docs/INSTALL_VERIFY.md` install-path smoke (Release zipapp)
+- `ft --version` (zipapp/CLI)
+
 ## 1.4.6 — 2026-12-19 (C backend full builtin parity)
 
 - **codegen_c**: `Read` `Write` `Exist` `App` `Lines` `Pad` + earlier Json/Time/Match
