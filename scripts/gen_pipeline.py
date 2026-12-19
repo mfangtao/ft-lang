@@ -26,8 +26,14 @@ python scripts/gen_pipeline.py --tasks-root ft_bench/multimodel --vendor me --mo
 python scripts/gen_pipeline.py --vendor me --model MODEL --skip-generate
 
 Artifacts land in ft_bench/multimodel/vendors/<vendor>/:
-  solutions/  solutions_fix/  results_first.json  results_repairN.json
+  solutions/  solutions_lint/  solutions_fix/
+  lint_report.json  results_first.json  results_lint.json  results_repairN.json
   pipeline_summary.json
+
+Stage order: generate → lint --fix → grade → repair. The frozen raw
+solutions/ keeps the honest first-pass number; solutions_lint/ is the
+oracle-free canonicalized gate that feeds repair. Pass --no-lint for the
+old generate→grade→repair order.
 """
 from __future__ import annotations
 
@@ -49,6 +55,8 @@ def main() -> int:
     ap.add_argument("--temperature", type=float, default=0.2)
     ap.add_argument("--max-repairs", type=int, default=2)
     ap.add_argument("--skip-generate", action="store_true")
+    ap.add_argument("--no-lint", action="store_true",
+                    help="skip the lint stage (old generate→grade→repair order)")
     ap.add_argument("--task-dir", type=Path, default=None,
                     help="single task dir (prompt.md + expected.txt)")
     ap.add_argument("--tasks-root", type=Path, default=None,
@@ -94,6 +102,8 @@ def main() -> int:
     ]
     if args.skip_generate:
         cmd.append("--skip-generate")
+    if args.no_lint:
+        cmd.append("--no-lint")
 
     print("gen_pipeline →", " ".join(cmd[2:]))
     r = subprocess.run(cmd, cwd=str(ROOT), env=env)

@@ -15,23 +15,26 @@ numbers) · [ADOPTION](ADOPTION.md) (team pipeline) ·
 
 ## 1. What the protocol is
 
-Three stages, always in this order:
+Four stages, always in this order:
 
 | Stage | What happens | Frozen? |
 |---|---|---|
-| **1. generate** | Model sees `prompt.md` **+ AGENT_CARD only**. Writes one complete `.ft`. | `solutions/<id>.ft` is frozen forever after the first grade. |
-| **2. grade** | Exact normalized stdout vs `expected.txt` (CRLF→LF, one trailing newline stripped). | First-pass score is never recomputed upward. |
-| **3. repair** | Failures only get one feedback turn (source + error + expected). Re-grade. Up to `--max-repairs` (default 2). | Repairs land in `solutions_fix/`; they do **not** restore first-pass credit. |
+| **1. generate** | Model sees `prompt.md` **+ AGENT_CARD only**. Writes one complete `.ft`. | `solutions/<id>.ft` (raw) is frozen forever after the first grade. |
+| **2. lint** | `ft lint --fix` (L001–L009) canonicalizes the draft — oracle-free, never sees `expected.txt`. | `solutions_lint/<id>.ft`; the raw file is never rewritten. |
+| **3. grade** | Exact normalized stdout vs `expected.txt` (CRLF→LF, one trailing newline stripped). Graded twice: raw (model signal) and linted (pipeline gate). | First-pass score is never recomputed upward. |
+| **4. repair** | Lint-gate failures only get one feedback turn (source + error + expected). Re-grade. Up to `--max-repairs` (default 2). Repair output is linted before re-grade. | Repairs land in `solutions_fix/`; they do **not** restore first-pass credit. |
 
-Report **both** numbers:
+Report **both** end numbers, with the lint gate in between:
 
 ```text
-first-pass  9/10   ← the blind generation number (compare vendors with this)
+first-pass  9/10   ← the blind raw generation number (compare vendors with this)
+lint gate  10/10   ← after `lint --fix` (mechanical canonicalization)
 after repair 10/10 ← the pipeline number (what you ship)
 ```
 
 Never wash a 9/10 into a 10/10. First-pass is the model quality signal;
-repair is the *pipeline* quality signal.
+the lint gate and repair are *pipeline* quality signals. `--no-lint`
+restores the old generate→grade→repair order (first == lint).
 
 ---
 
@@ -89,19 +92,23 @@ python ft_bench/multimodel/pipeline_fix.py `
 
 ```text
 ft_bench/multimodel/vendors/<vendor>/
-  solutions/            first-pass .ft (frozen)
-  solutions_fix/        after repairs
-  results_first.json    grade of first-pass
+  solutions/            first-pass .ft (frozen raw model output)
+  solutions_lint/       after `ft lint --fix` (oracle-free canonicalization)
+  solutions_fix/        after repairs (seeded from solutions_lint/)
+  lint_report.json      per-task lint rules applied (L001–L009)
+  results_first.json    grade of frozen raw first-pass (model signal)
+  results_lint.json     grade after lint (pipeline gate; feeds repair)
   results_repair1.json  grade after repair pass 1
   results_repair2.json  grade after repair pass 2 (if needed)
   results_repair.json   alias of pass 1 (older readers)
-  pipeline_summary.json first/repair counts + per-pass history
+  pipeline_summary.json first/lint/repair counts + lint_fixes + per-pass history
 ```
 
-The wrapper prints a `REPORT_LINE` ready to paste into a results table:
+The wrapper prints a `REPORT_LINE` ready to paste into a results table —
+three counts, raw → lint → after repair:
 
 ```text
-REPORT_LINE | <model> | 9/10 | 10/10 | <vendor> |
+REPORT_LINE | <model> | 9/10 | 10/10 | 10/10 | <vendor> |
 ```
 
 ---
@@ -112,11 +119,17 @@ REPORT_LINE | <model> | 9/10 | 10/10 | <vendor> |
    no execution feedback during generate. Anything else is a named variant
    (`prompt+SPEC`, `prompt+PITFALLS`) — label it.
 2. **One-shot freeze.** First grade after generate is the first-pass record.
-   Do not edit drafts before that grade.
-3. **Repair uses only failures.** Feedback = current source + grade error +
-   expected stdout. No gold source in the repair prompt.
-4. **Both numbers in every report.** `first X/N → after repair Y/N`.
-5. **Oracle bugs are disclosed, not washed.** If `expected.txt` is wrong,
+   Do not edit drafts before that grade. The lint stage does not count as an
+   edit: `solutions/` (raw) stays frozen and is graded on its own.
+3. **Lint is oracle-free.** `ft lint --fix` is deterministic canonicalization
+   (L001–L009: fences, `V x in`, `while`, `Print`/`Len`, `RETURN`, …). It never
+   sees `expected.txt`, so it may run between generate and grade — but the
+   raw number is still what you report as first-pass.
+4. **Repair uses only failures of the lint gate.** Feedback = current (linted)
+   source + grade error + expected stdout. No gold source in the repair prompt.
+   Repair output is linted before re-grade.
+5. **All numbers in every report.** `first X/N → lint Y/N → after repair Z/N`.
+6. **Oracle bugs are disclosed, not washed.** If `expected.txt` is wrong,
    report both the check number and the true-correct number (see RUNBOOK §6.3).
 
 Temperature: report what you used. Kit default is `0.2` with
@@ -132,11 +145,13 @@ produces that file from a prompt and grades it against an oracle. Typical
 handoff:
 
 ```text
-prompt.md ──generate──▶ solutions/x.ft ──grade──▶ fail? ──repair──▶ solutions_fix/x.ft
-                                                                 │
-                                                                 ▼
-                                          python -m ft gen solutions_fix/x.ft
-                                          python -m ft buildx solutions_fix/x.ft
+prompt.md ──generate──▶ solutions/x.ft ──lint --fix──▶ solutions_lint/x.ft
+        (frozen raw)                                  │
+                                                      ├─grade─▶ fail? ──repair──▶ solutions_fix/x.ft
+                                                      │                                  │
+                                                      ▼                                  ▼
+                                   python -m ft gen solutions_lint/x.ft    python -m ft gen solutions_fix/x.ft
+                                                                             python -m ft buildx solutions_fix/x.ft
 ```
 
 We deliberately do **not** hide repair inside `ft gen`: first-pass honesty
@@ -145,6 +160,10 @@ requires a frozen, separately scored generate step (see §4.2).
 ---
 
 ## 6. Official scores (generate→grade→repair)
+
+Numbers below predate the lint stage (scored raw → repair; `first` is
+directly comparable with post-lint runs' `first`). Live reruns now also
+record a `lint` count in `pipeline_summary.json`.
 
 | model | first-pass | after repair | vendor dir | notes |
 |---|---:|---:|---|---|

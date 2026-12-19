@@ -162,17 +162,21 @@ The model under test sees **only** each `t*/prompt.md` (no gold, no docs
 beyond the prompt, no repair loop). Kit baseline is 10/10 self-eval — an
 upper bound, not a vendor score.
 
-## Official generation protocol (generate → grade → repair)
+## Official generation protocol (generate → lint → grade → repair)
 
 For **shipping** FT from a prompt (not just scoring a first draft), the
-official path is **generate → grade → repair**:
+official path is **generate → lint → grade → repair**:
 
 1. **generate** — this card + `prompt.md` only; freeze `solutions/<id>.ft`
-2. **grade** — exact stdout vs `expected.txt` → first-pass score (frozen)
-3. **repair** — failures get one feedback turn (source + error + expected);
-   re-grade. Repeat up to N times. Repair does **not** restore first-pass credit.
+2. **lint** — `ft lint --fix` canonicalizes the draft (fences, `V x in`,
+   `while`, `Print`/`Len`, `RETURN`, …). Oracle-free; raw stays frozen.
+3. **grade** — exact stdout vs `expected.txt` → first-pass score (raw, frozen)
+   and the lint gate (feeds repair).
+4. **repair** — lint-gate failures get one feedback turn (source + error +
+   expected); re-grade. Repeat up to N times. Repair does **not** restore
+   first-pass credit.
 
-Always report **both** numbers: `first 9/10 → after repair 10/10`.
+Always report **all** numbers: `first 9/10 → lint 10/10 → after repair 10/10`.
 
 - Spec: [`docs/GEN_PIPELINE.md`](../docs/GEN_PIPELINE.md)
 - Wrapper (any `.ft` task dir): [`scripts/gen_pipeline.py`](../scripts/gen_pipeline.py)

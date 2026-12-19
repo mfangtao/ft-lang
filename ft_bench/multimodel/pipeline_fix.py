@@ -1,6 +1,6 @@
-"""Multimodel: generate all → grade exact → N repair passes on failures.
+"""Multimodel: generate all → lint --fix → grade exact → N repair passes.
 
-Official generate→grade→repair pipeline (see docs/GEN_PIPELINE.md).
+Official generate→lint→grade→repair pipeline (see docs/GEN_PIPELINE.md).
 
 Usage (multimodel kit, default 10 tasks):
   DEEPSEEK_API_KEY=... DEEPSEEK_BASE=... \
@@ -11,11 +11,16 @@ Usage (any .ft task dir: prompt.md + expected.txt [+ gold.ft]):
     --tasks-root path/to/tasks --vendor name --model MODEL --max-repairs 2
 
 Writes under vendors/<vendor>/:
-  solutions/           first-pass sources (frozen)
-  solutions_fix/       after repairs
-  results_first.json   first-pass grade
+  solutions/           first-pass sources (frozen raw model output)
+  solutions_lint/      after `ft lint --fix` (oracle-free canonicalization)
+  solutions_fix/       after repairs (seeded from solutions_lint/)
+  lint_report.json     per-task lint rules applied
+  results_first.json   grade of frozen raw first-pass (model signal)
+  results_lint.json    grade after lint (pipeline gate; feeds repair)
   results_repairN.json grade after repair pass N
   pipeline_summary.json
+
+`--no-lint` restores the old generate→grade→repair order (no lint stage).
 """
 from __future__ import annotations
 
@@ -29,8 +34,35 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MM = Path(__file__).resolve().parent
 sys.path.insert(0, str(MM))
+sys.path.insert(0, str(ROOT))
 
 from score_vendor import api_chat, extract_ft  # noqa: E402
+
+
+def lint_dir(src_dir: Path, dst_dir: Path, report_path: Path | None = None) -> dict:
+    """Apply `ft lint --fix` to every .ft in src_dir; write results to dst_dir.
+
+    src_dir is never modified (first-pass raw stays frozen). Returns
+    {task_id: {"rules": [...], "n_fixes": int}} for files that changed.
+    """
+    from ft.lint import lint_source  # noqa: PLC0415
+
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    stats: dict = {}
+    for f in sorted(src_dir.glob("*.ft")):
+        src = f.read_text(encoding="utf-8")
+        out, fixes = lint_source(src)
+        (dst_dir / f.name).write_text(out, encoding="utf-8")
+        if fixes:
+            stats[f.stem] = {
+                "rules": sorted({x.rule for x in fixes}),
+                "n_fixes": len(fixes),
+            }
+    if report_path is not None:
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(
+            json.dumps(stats, indent=2, ensure_ascii=False), encoding="utf-8")
+    return stats
 
 
 def discover_tasks(tasks_root: Path) -> list[dict]:
@@ -145,6 +177,10 @@ def main() -> int:
                     help="dir of task folders (prompt.md+expected.txt) or one task dir")
     ap.add_argument("--max-repairs", type=int, default=2,
                     help="repair passes on remaining failures (default 2)")
+    ap.add_argument("--no-lint", action="store_true",
+                    help="skip the lint stage (old generate→grade→repair order)")
+    ap.add_argument("--out-root", type=Path, default=None,
+                    help="vendors root (default: ft_bench/multimodel/vendors)")
     args = ap.parse_args()
 
     api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")
@@ -165,7 +201,8 @@ def main() -> int:
         return 2
     print(f"tasks: {len(tasks)} from {tasks_root}")
 
-    vdir = MM / "vendors" / args.vendor
+    out_root = args.out_root.resolve() if args.out_root else MM / "vendors"
+    vdir = out_root / args.vendor
     sol0 = vdir / "solutions"
     sol1 = vdir / "solutions_fix"
     sol0.mkdir(parents=True, exist_ok=True)
@@ -189,19 +226,38 @@ def main() -> int:
                 continue
             dest.write_text(extract_ft(raw), encoding="utf-8")
 
+    # 1.5) lint stage: frozen raw solutions/ -> solutions_lint/ (oracle-free).
+    #      First-pass honesty: solutions/ is never rewritten; the raw grade
+    #      stays the model signal. Lint output is the gate that feeds repair.
+    sol_lint = vdir / "solutions_lint"
+    lint_stats: dict = {}
+    if args.no_lint:
+        seed_dir = sol0
+    else:
+        lint_stats = lint_dir(sol0, sol_lint, vdir / "lint_report.json")
+        seed_dir = sol_lint
+        for tid, st in lint_stats.items():
+            print(f"  lint {tid}: {st['n_fixes']} fix(es) {st['rules']}")
+
     g0 = grade(sol0, vdir / "results_first.json", tasks, tasks_root)
-    print(f"\nfirst-pass exact: {g0['ok']}/{g0['total']}")
+    print(f"\nfirst-pass raw exact: {g0['ok']}/{g0['total']}")
     fails = [r for r in g0.get("rows", []) if not r.get("ok")]
     for r in fails:
         print(f"  FAIL {r['id']}: {r.get('error','')[:100]}")
 
-    # 2) copy all to repair dir, then repair failures (N passes)
-    for f in sol0.glob("*.ft"):
+    if args.no_lint:
+        gl = g0
+    else:
+        gl = grade(seed_dir, vdir / "results_lint.json", tasks, tasks_root)
+        print(f"after lint exact: {gl['ok']}/{gl['total']}")
+
+    # 2) seed the repair dir from the linted sources, then repair failures
+    for f in seed_dir.glob("*.ft"):
         (sol1 / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
 
     by_id = {t["id"]: t for t in tasks}
     repair_history: list[dict] = []
-    g1 = g0
+    g1 = gl
     for pass_no in range(1, max(1, args.max_repairs) + 1):
         fails = [r for r in g1.get("rows", []) if not r.get("ok")]
         if not fails:
@@ -211,7 +267,7 @@ def main() -> int:
             tid = r["id"]
             t = by_id[tid]
             src = (sol1 / f"{tid}.ft").read_text(encoding="utf-8") \
-                if (sol1 / f"{tid}.ft").exists() else (sol0 / f"{tid}.ft").read_text(encoding="utf-8")
+                if (sol1 / f"{tid}.ft").exists() else (seed_dir / f"{tid}.ft").read_text(encoding="utf-8")
             print(f"repair {tid} ...", flush=True)
             try:
                 raw = api_chat(
@@ -228,7 +284,17 @@ def main() -> int:
             except Exception as e:
                 print(f"  API error: {e}")
                 continue
-            (sol1 / f"{tid}.ft").write_text(extract_ft(raw), encoding="utf-8")
+            out_src = extract_ft(raw)
+            if not args.no_lint:
+                from ft.lint import lint_source  # noqa: PLC0415
+                out_src, rfixes = lint_source(out_src)
+                if rfixes:
+                    lint_stats.setdefault(tid, {"rules": [], "n_fixes": 0})
+                    lint_stats[tid]["rules"] = sorted(
+                        set(lint_stats[tid]["rules"]) | {x.rule for x in rfixes})
+                    lint_stats[tid]["n_fixes"] += len(rfixes)
+                    print(f"  lint {tid}: {len(rfixes)} fix(es) on repair output")
+            (sol1 / f"{tid}.ft").write_text(out_src, encoding="utf-8")
 
         g1 = grade(sol1, vdir / f"results_repair{pass_no}.json", tasks, tasks_root)
         # keep results_repair.json as pass-1 alias for older readers
@@ -253,10 +319,14 @@ def main() -> int:
         "vendor": args.vendor,
         "tasks_root": str(tasks_root),
         "max_repairs": args.max_repairs,
+        "lint_stage": "off" if args.no_lint else "on",
         "first": {"ok": g0["ok"], "total": g0["total"]},
+        "lint": {"ok": gl["ok"], "total": gl["total"]},
         "repair": {"ok": g1["ok"], "total": g1["total"]},
         "first_fails": [r["id"] for r in g0.get("rows", []) if not r.get("ok")],
+        "lint_fails": [r["id"] for r in gl.get("rows", []) if not r.get("ok")],
         "repair_fails": [r["id"] for r in g1.get("rows", []) if not r.get("ok")],
+        "lint_fixes": lint_stats,
         "repair_history": repair_history,
     }
     (vdir / "pipeline_summary.json").write_text(
@@ -264,7 +334,7 @@ def main() -> int:
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     report_line = (
         f"| {args.model} | {g0['ok']}/{g0['total']} | "
-        f"{g1['ok']}/{g1['total']} | {args.vendor} |"
+        f"{gl['ok']}/{gl['total']} | {g1['ok']}/{g1['total']} | {args.vendor} |"
     )
     print(f"\nREPORT_LINE {report_line}")
     return 0
