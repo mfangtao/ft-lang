@@ -20,6 +20,39 @@ _MISSING = object()
 # FT call-depth cap (readable error instead of a raw Python RecursionError).
 MAX_CALL_DEPTH = 256
 
+# BINOP / UNOP integer sub-opcodes for fast in-loop dispatch (keep values in
+# sync with ft/codegen_native._BINOP_CODE / _UNOP_CODE and ft_native/ftvm.h).
+BOP_ADD, BOP_SUB, BOP_MUL, BOP_DIV, BOP_MOD = 0, 1, 2, 3, 4
+BOP_EQ, BOP_NE, BOP_LT, BOP_GT, BOP_LE, BOP_GE = 5, 6, 7, 8, 9, 10
+BOP_AND, BOP_OR, BOP_IN = 11, 12, 13
+UOP_NEG, UOP_NOT = 0, 1
+
+_BINOP_INT = {
+    "+": BOP_ADD, "-": BOP_SUB, "*": BOP_MUL, "/": BOP_DIV, "%": BOP_MOD,
+    "==": BOP_EQ, "!=": BOP_NE, "<": BOP_LT, ">": BOP_GT, "<=": BOP_LE,
+    ">=": BOP_GE, "&&": BOP_AND, "||": BOP_OR, "in": BOP_IN,
+}
+_UNOP_INT = {"-": UOP_NEG, "!": UOP_NOT}
+
+
+def _build_fast(proto: "Proto") -> List[Tuple[int, Any]]:
+    """Decode proto.code into an immutable-ish list with BINOP/UNOP args as
+    integer sub-opcodes (cached on the proto; Proto.code itself is left intact
+    for codegen_native)."""
+    BINOP = op.BINOP
+    UNOP = op.UNOP
+    bmap = _BINOP_INT
+    umap = _UNOP_INT
+    fast: List[Tuple[int, Any]] = []
+    for o, arg in proto.code:
+        if o == BINOP:
+            fast.append((o, bmap[arg]))
+        elif o == UNOP:
+            fast.append((o, umap[arg]))
+        else:
+            fast.append((o, arg))
+    return fast
+
 
 @dataclass
 class Function:
@@ -28,6 +61,11 @@ class Function:
     params: List[str]
     defaults: Dict[str, Any] = field(default_factory=dict)
     closure: Optional["Frame"] = None
+    _proto: Any = None  # cached Proto after first bind
+
+    class Meta:
+        slots = True
+
 
 
 @dataclass
@@ -48,7 +86,11 @@ class Frame:
     parent: Optional["Frame"] = None
 
     def get(self, name: str) -> Any:
-        f: Optional[Frame] = self
+        loc = self.locals
+        v = loc.get(name, _MISSING)
+        if v is not _MISSING:
+            return v
+        f = self.parent
         while f is not None:
             v = f.locals.get(name, _MISSING)
             if v is not _MISSING:
@@ -278,13 +320,17 @@ class VM:
                     if d > MAX_CALL_DEPTH:
                         self._depth_tls.d = d - 1
                         raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
-                    fproto = self.mod.protos[fn.proto_idx]
-                    if len(args) != len(fproto.params):
-                        raise FTError(f"{fn.name} expects {len(fproto.params)} args, got {len(args)}")
+                    fproto = fn._proto
+                    if fproto is None:
+                        fproto = self.mod.protos[fn.proto_idx]
+                        fn._proto = fproto
+                    fparams = fproto.params
+                    if len(args) != len(fparams):
+                        raise FTError(f"{fn.name} expects {len(fparams)} args, got {len(args)}")
                     nframe = Frame(parent=fn.closure or self.globals)
                     nf_locals = nframe.locals
-                    for pname, val in zip(fproto.params, args):
-                        nf_locals[pname] = val
+                    for i, pname in enumerate(fparams):
+                        nf_locals[pname] = args[i]
                     try:
                         stack.append(self.exec_proto(fproto, nframe))
                     except RecursionError:
