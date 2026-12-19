@@ -1,0 +1,72 @@
+F main() {
+    rows = ["apple,5","banana,2","cherry,12","date,2","elder,7"]
+    threshold = 4
+
+    names = []
+    qtys = []
+    restock = []
+
+    for row in rows {
+        parts = Split(row, ",")
+        name = parts[0]
+        qty = Guard(Iv(parts[1]), 0)
+        names = Append(names, name)
+        qtys = Append(qtys, qty)
+        if qty < threshold {
+            restock = Append(restock, name)
+        }
+    }
+
+    for i in Range(Len(names)) {
+        name = names[i]
+        qty = qtys[i]
+        if qty < threshold {
+            Print(name + ":restock")
+        } else {
+            Print(name + ":ok")
+        }
+    }
+
+    sorted_restock = Sort(restock)
+    for name in sorted_restock {
+        Print("low:" + name)
+    }
+    Print("low_count:" + Str(Len(restock)))
+
+    total = 0
+    for q in qtys {
+        total = total + q
+    }
+    Print("total_units:" + Str(total))
+
+    min_qty = qtys[0]
+    min_item = names[0]
+    max_qty = qtys[0]
+    max_item = names[0]
+
+    for i in Range(Len(names)) {
+        name = names[i]
+        qty = qtys[i]
+        if qty < min_qty {
+            min_qty = qty
+            min_item = name
+        } else if qty == min_qty {
+            if name < min_item {
+                min_item = name
+            }
+        }
+        if qty > max_qty {
+            max_qty = qty
+            max_item = name
+        } else if qty == max_qty {
+            if name < max_item {
+                max_item = name
+            }
+        }
+    }
+
+    Print("min_qty:" + Str(min_qty))
+    Print("min_item:" + min_item)
+    Print("max_qty:" + Str(max_qty))
+    Print("max_item:" + max_item)
+}

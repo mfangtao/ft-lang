@@ -1,0 +1,44 @@
+F main() {
+    text = "red green blue red yellow"
+    words = Sp(text, " ")
+    freq = M()
+    for w in words {
+        freq[w] = G(freq, w, 0) + 1
+    }
+    keys = Srt(K(freq))
+    for k in keys {
+        O("freq_" + k + ":" + Sv(freq[k]))
+    }
+    n = L(words)
+    O("n_words:" + Sv(n))
+    O("n_uniq:" + Sv(L(keys)))
+    longest = ""
+    shortest = ""
+    top = ""
+    maxlen = -1
+    minlen = 999999
+    maxf = -1
+    for k in keys {
+        z = Z(k)
+        if z > maxlen {
+            maxlen = z
+            longest = k
+        }
+        if z < minlen {
+            minlen = z
+            shortest = k
+        }
+        if freq[k] > maxf {
+            maxf = freq[k]
+            top = k
+        }
+    }
+    O("longest:" + longest)
+    O("shortest:" + shortest)
+    O("top:" + top)
+    total = 0
+    for w in words {
+        total = total + Z(w)
+    }
+    O("avg_len:" + Sv(total / Fv(n)))
+}

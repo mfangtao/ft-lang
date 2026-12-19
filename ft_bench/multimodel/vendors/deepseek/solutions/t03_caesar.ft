@@ -1,0 +1,43 @@
+F enc(s, sh) {
+  r = ""
+  i = 0
+  while (i < Len(s)) {
+    c = s[i]
+    o = Od(c)
+    if (o >= 97 && o <= 122) {
+      r = r + Ch(97 + (o - 97 + sh) % 26)
+    } else if (o >= 65 && o <= 90) {
+      r = r + Ch(65 + (o - 65 + sh) % 26)
+    } else {
+      r = r + c
+    }
+    i = i + 1
+  }
+  return r
+}
+
+F main() {
+  plain = "Meet Me At Noon"
+  e = enc(plain, 5)
+  Print("encode:" + e)
+  Print("decode:" + enc(e, 21))
+  if (enc(e, 21) == plain) {
+    Print("roundtrip:ok")
+  } else {
+    Print("roundtrip:bad")
+  }
+  if (enc("a.b-c", 1) == "b.c-d") {
+    Print("punct:ok")
+  } else {
+    Print("punct:bad")
+  }
+  k = 0
+  found = -1
+  while (k < 26) {
+    if (enc(e, k) == plain) {
+      found = k
+    }
+    k = k + 1
+  }
+  Print("found:" + Str(found))
+}

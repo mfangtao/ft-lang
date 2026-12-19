@@ -1,0 +1,30 @@
+F enc(s,sh){
+  out=""
+  V c s{
+    o=Od(c)
+    T o>=97&&o<=122{
+      out=C(out,Ch(97+(o-97+sh)%26))
+    }:{
+      T o>=65&&o<=90{
+        out=C(out,Ch(65+(o-65+sh)%26))
+      }:{
+        out=C(out,c)
+      }
+    }
+  }
+  out
+}
+
+F main(){
+  plain="Meet Me At Noon"
+  e=enc(plain,5)
+  O(C("encode:",e))
+  O(C("decode:",enc(e,21)))
+  O(enc(e,21)==plain?"roundtrip:ok":"roundtrip:bad")
+  O(enc("a.b-c",1)=="b.c-d"?"punct:ok":"punct:bad")
+  found=0
+  V k Rg(26){
+    T enc(e,k)==plain{found=k break}
+  }
+  O(C("found:",Sv(found)))
+}

@@ -1,0 +1,80 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 7,
+      "total": 10
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": false,
+      "error": "FTError: 7:12: _cat() takes 2 positional arguments but 4 were given",
+      "chars": 556,
+      "lines": 25
+    },
+    {
+      "id": "t02_inventory",
+      "ok": false,
+      "error": "FTError: 6:5: undefined name 'name'",
+      "chars": 809,
+      "lines": 30
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "chars": 528,
+      "lines": 30
+    },
+    {
+      "id": "t04_matrix",
+      "ok": true,
+      "error": "",
+      "chars": 607,
+      "lines": 33
+    },
+    {
+      "id": "t05_runlen",
+      "ok": true,
+      "error": "",
+      "chars": 840,
+      "lines": 50
+    },
+    {
+      "id": "t06_stats",
+      "ok": true,
+      "error": "",
+      "chars": 703,
+      "lines": 33
+    },
+    {
+      "id": "t07_logfile",
+      "ok": false,
+      "error": "FTLexError: 1:1: bad char '`'",
+      "chars": 720,
+      "lines": 27
+    },
+    {
+      "id": "t08_brackets",
+      "ok": true,
+      "error": "",
+      "chars": 536,
+      "lines": 28
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": true,
+      "error": "",
+      "chars": 937,
+      "lines": 42
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": true,
+      "error": "",
+      "chars": 752,
+      "lines": 21
+    }
+  ]
+}

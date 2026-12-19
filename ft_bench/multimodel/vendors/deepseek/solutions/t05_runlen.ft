@@ -1,0 +1,61 @@
+F rle(s) {
+    if Z(s) == 0 { R "" }
+    r = ""
+    i = 0
+    n = Z(s)
+    while i < n {
+        c = C(s, i)
+        j = i + 1
+        while j < n && C(s, j) == c { j = j + 1 }
+        r = r + c + S(j - i)
+        i = j
+    }
+    R r
+}
+
+F rld(s) {
+    r = ""
+    i = 0
+    n = Z(s)
+    while i < n {
+        c = C(s, i)
+        i = i + 1
+        num = 0
+        while i < n && C(s, i) >= "0" && C(s, i) <= "9" {
+            num = num * 10 + (C(s, i) - "0")
+            i = i + 1
+        }
+        k = 0
+        while k < num {
+            r = r + c
+            k = k + 1
+        }
+    }
+    R r
+}
+
+F main() {
+    s = "aaabccddddeee"
+    s2 = ""
+    i = 0
+    while i < 12 {
+        s2 = s2 + "j"
+        i = i + 1
+    }
+    s2 = s2 + "k"
+
+    e = rle(s)
+    d = rld(e)
+    P("encode:" + e)
+    P("decode:" + d)
+    if d == s { P("roundtrip:ok") } else { P("roundtrip:bad") }
+
+    e2 = rle(s2)
+    d2 = rld(e2)
+    P("encode2:" + e2)
+    if d2 == s2 { P("roundtrip2:ok") } else { P("roundtrip2:bad") }
+    P("len2:" + S(Z(s2)))
+
+    if rle("") == "" && rld("") == "" { P("empty:ok") } else { P("empty:bad") }
+    if rld(rle("z")) == "z" { P("single:ok") } else { P("single:bad") }
+}

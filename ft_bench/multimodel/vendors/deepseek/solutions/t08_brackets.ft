@@ -1,0 +1,40 @@
+F main() {
+    cases = ["()", "([])", "([)]", "((()", "(){[]}", "(}", ""]
+    pairs = {")": "(", "]": "[", "}": "{"}
+    ok = 0
+    bad = 0
+    V s cases {
+        st = []
+        good = 1
+        V c Sp(s, "") {
+            I c == "(" || c == "[" || c == "{" {
+                P(st, c)
+            } E {
+                I Z(st) == 0 {
+                    good = 0
+                } E {
+                    top = st[Z(st) - 1]
+                    I top != pairs[c] {
+                        good = 0
+                    } E {
+                        st = Sl(st, 0, Z(st) - 1)
+                    }
+                }
+            }
+        }
+        I Z(st) != 0 {
+            good = 0
+        }
+        O("case:" + s)
+        I good == 1 {
+            O("verdict:ok")
+            ok = ok + 1
+        } E {
+            O("verdict:bad")
+            bad = bad + 1
+        }
+    }
+    O("total:" + S(Z(cases)))
+    O("ok:" + S(ok))
+    O("bad:" + S(bad))
+}

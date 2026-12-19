@@ -1,0 +1,27 @@
+F main() {
+    rows = ["INFO boot", "WARN slow disk", "INFO ready", "ERROR disk full", "WARN retry", "ERROR timeout"]
+    path = "_mm07.log"
+    Write(path, J(rows, Ch(10)))
+    lines = Lines(Read(path))
+    Print("n_lines:" + Str(Len(lines)))
+    info = 0
+    warn = 0
+    error = 0
+    warns = []
+    errors = []
+    ForEach(lines, F(line) {
+        parts = Sp(line, " ")
+        level = At(parts, 0)
+        msg = J(Sl(parts, 1), " ")
+        If(level == "INFO", F() { info = info + 1 })
+        If(level == "WARN", F() { warn = warn + 1; warns = Push(warns, msg) })
+        If(level == "ERROR", F() { error = error + 1; errors = Push(errors, msg) })
+    })
+    Print("count_INFO:" + Str(info))
+    Print("count_WARN:" + Str(warn))
+    Print("count_ERROR:" + Str(error))
+    ForEach(warns, F(m) { Print("warn:" + m) })
+    ForEach(errors, F(m) { Print("error:" + m) })
+    Print("first:" + At(lines, 0))
+    Print("last:" + At(lines, Len(lines) - 1))
+}
