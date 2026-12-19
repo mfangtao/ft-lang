@@ -1,11 +1,41 @@
-# Adoption — 3 use cases with copy-paste snippets
+# Adoption — how teams put FT in a pipeline
 
-Concrete places FT pays off today, each with a command you can paste into a
-checkout. All run on a bare Python 3 install: `git clone` the repo, then go.
+One page: the five-stage adoption pipeline (**prompt → check → fmt → gen →
+buildx**), then three concrete use cases with copy-paste commands. All run on
+a bare Python 3 install: `git clone` the repo, then go.
 
 相关：[blog: FT 1.4](blog/2026-12-ft-1.4.md) · [README](../README.md) ·
 [wordtool](../examples/wordtool/) · [logtool](../examples/logtool/) ·
 [cookbook](../ft_docs/cookbook/)
+
+---
+
+## The team pipeline — prompt → check → fmt → gen → buildx
+
+Every FT adoption runs the same five stages, whether the source came from an
+LLM, a human, or `ft translate`:
+
+| # | Stage | Command | What it gates |
+|---|---|---|---|
+| 1 | **prompt** | hand [`ft_docs/AGENT_CARD.md`](../ft_docs/AGENT_CARD.md) to your model (or `python -m ft translate x.py`) | FT source enters the repo |
+| 2 | **check** | `python -m ft check tool.ft` | static gate: undefined names, arity, E201 literal-type errors |
+| 3 | **fmt** | `python -m ft fmt -w tool.ft` | one canonical form (`fmt --check` in CI, no style review) |
+| 4 | **gen** | `python -m ft gen tool.ft` | full local gate: **check → fmt --check → run** |
+| 5 | **buildx** | `python -m ft buildx tool.ft` | ship artifact: native exe (`buildc` → C99, `build` → JS) |
+
+Who runs what: **prompt** is the authoring step (human or LLM — one contract
+in, one `.ft` out); **check/fmt/gen** are the pre-commit and CI gates, with
+`ft gen` as the single command that re-runs the whole chain; **buildx** is
+the release step that produces the binary you deploy. Pin behavior between
+stages with `python -m ft test dir/` (collects `*_test.ft`).
+
+First adoption is usually: run one tool below with `ft run` → add `ft test`
+asserts → wire `ft gen` into CI → `ft buildx` the tool you want as a single
+exe. The whole chain on one file:
+
+```bash
+python -m ft check tool.ft && python -m ft fmt -w tool.ft && python -m ft gen tool.ft && python -m ft buildx tool.ft
+```
 
 ---
 
@@ -139,12 +169,8 @@ with a few `Assert`s.
 
 ## The pattern behind all three
 
-| Step | Command |
-|---|---|
-| run | `python -m ft run tool.ft ...` |
-| check before committing | `python -m ft check tool.ft` |
-| pin behavior | `python -m ft test dir/` (collects `*_test.ft`) |
-| ship a standalone artifact | `python -m ft build tool.ft` → `.js` · `ft buildc` → `.c` · `ft native` → exe |
-
-If you are an LLM: hand it [ft_docs/AGENT_CARD.md](../ft_docs/AGENT_CARD.md)
-and it will generate this style of FT directly.
+Ad-hoc iteration is just stage 0 — `python -m ft run tool.ft ...` — then
+`python -m ft test dir/` pins the behavior and stages 2–5 (check → fmt →
+gen → buildx) ship it as a reviewed, standalone artifact. If you are an LLM:
+hand it [ft_docs/AGENT_CARD.md](../ft_docs/AGENT_CARD.md) (stage 1) and it
+will generate this style of FT directly.

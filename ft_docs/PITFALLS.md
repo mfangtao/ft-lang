@@ -1,4 +1,4 @@
-# FT Pitfalls → Fix (70)
+# FT Pitfalls → Fix (77)
 
 Cheat sheet of traps when writing `.ft`. Each item: the trap, then the fix.
 Sources: `ft_docs/AGENT_CARD.md`, `ft_bench/med_report.md`, `ft_bench/med_report_v2.md`,
@@ -79,3 +79,5 @@ Sources: `ft_docs/AGENT_CARD.md`, `ft_bench/med_report.md`, `ft_bench/med_report
 73. **Map keys stay type-strict (`1` ≠ `"1"` ≠ `1.0`)** — `G(d,"10",…)` misses an int key `10`. Normalize with `Iv`/`Sv`/`Bv` at every insert and lookup. VM literal-insert can still collapse `1`/`true`/`1.0` (#65) — do not mix those key types in one literal.
 74. **Index/key miss still throws — there is no silent `null`** — `xs[99]` / `d["nope"]` raise; use `Z`, `H`, `G(d,k,def)`, or `Guard(xs[99],null)`. Wrong-type key is a miss, not a match (#73).
 75. **`JsonP("2.0")` keeps the float tag but drops the `.0` text** — `Y(JsonP("2.0"))=="f"` yet `JsonS`/`Sv`/`O` render `2`; round-trip `JsonS(JsonP("{\"a\":2.0}"))` is `{"a":2}`. Value `==2` is still `true`. Compare types/values, or normalize integral floats before text compare (NUMPOLICY §1).
+76. **`Flt(xs,f)` / `Mp(xs,f)` / `SrtK(xs,f)` take the sequence FIRST** — `Flt(f,xs)` errors `Flt: not a sequence` (same for `Mp`/`SrtK`). `Fd(xs,x)` is **index-of** (first match, else `-1`): `Fd([1,2,3],2)`→`1`, `Fd([1,2,3],9)`→`-1` — it is NOT predicate-find; `Fd(xs,(x)=>…)` just looks the lambda object up and returns `-1`.
+77. **map-then-else: a bare `{…}` is a MAP LITERAL — never an else or a block** — `T c{…}` followed by `{…}` (newline **or** space) is `FTParseError: expected :, got '}'`, because `{` at statement start builds a map (`{v=…}` reads `v` as a key). Else must be introduced by `:` — `T c{…}:{…}` / `:expr` (`:` may wrap lines; see #15/#43). Map literals self-delimit, so a map in a header is fine: `T G({"a":1},"a",0)>0{…}:{…}`.
