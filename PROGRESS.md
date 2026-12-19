@@ -1,0 +1,37 @@
+# FT 项目进度（自动任务可读）
+
+> 每次定时任务开始先读本文；结束前必须更新「当前进度」「下一步」并 `git commit` + `git push`。
+
+## 当前进度（截至 2026-12-19）
+
+- 版本：**1.4.7**，仓库 https://github.com/mfangtao/ft-lang
+- 门禁：`acceptance2` **47/47** · `run_all_evals` 97 题族 · multimodel 10 题协议
+- 后端：Python VM · JS · buildc C99 · wasm freestanding（9 程序）· native ftvm（fib22 ~10ms）
+- 生成：**AGENT_CARD + 生成 → 评分 → 修复** 流水线（`scripts/gen_pipeline.py` / `pipeline_fix.py`）
+  - 第三方：DeepSeek Pro / 豆包 2.0 Pro / evolving：首稿 8–9/10 → 修复后 **10/10**
+- `ft lint --fix`：L001–L009（围栏、`V x in`、`while`、`Print`/`Len`、`RETURN` 等）
+- 发版：GitHub Release + 自动 bump Scoop/Homebrew（`TAP_TOKEN`）
+- 文档：GEN_PIPELINE / RUNBOOK / AUDIT / INSTALL_VERIFY / ACCEPTANCE_ECOSYSTEM
+
+## 下一步（按优先级）
+
+1. **把 `lint --fix` 接入生成流水线**（生成后先 lint 再 check/grade）
+2. **N≥20 多次采样**评测（Pro 档首稿率均值与方差）
+3. **`ft lint --fix` 扩规则**（`F f()=cond?x:{` 形态、伪关键字 `W`/`If`）
+4. **任务包扩到 20–30 题**（更接近真实开发）
+5. **wasm 字符串最小切片**（`Sv`/`O` 打印）或继续文档化边界
+6. **性能**：VM Frame/槽位化（fib22 目标 <150ms）或推广 native 默认
+
+## 执行约定（定时任务）
+
+1. 读本文件「下一步」取第一条可做项  
+2. 实现/调研 + 跑门禁（至少 `python ft_bench/acceptance2.py` 或相关子集）  
+3. 更新本文件「当前进度」「下一步」  
+4. `git add` 相关文件 → `git commit` → `git push origin main`（失败重试一次）  
+5. 不提交密钥；不改 `TAP_TOKEN`/API key 进仓库  
+
+## 最近提交
+
+- `2df12ef` lint L004–L009 + acceptance2 47  
+- `02b068b` GEN_PIPELINE 协议与 10/10 修复成绩  
+- `653b514` repair pipeline 10/10 Pro+Doubao  
