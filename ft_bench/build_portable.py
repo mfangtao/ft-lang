@@ -32,6 +32,34 @@ def main() -> int:
 
     build_pyz(stage)
 
+    # Windows/Unix launchers under bin/ (do not collide with package dir ft/)
+    bindir = stage / "bin"
+    bindir.mkdir()
+    (bindir / "ft.cmd").write_text(
+        '@echo off\r\n'
+        'setlocal\r\n'
+        'set "DIR=%~dp0.."\r\n'
+        'where python >nul 2>nul\r\n'
+        'if %errorlevel%==0 (\r\n'
+        '  python "%DIR%\\ft.pyz" %*\r\n'
+        '  exit /b %errorlevel%\r\n'
+        ')\r\n'
+        'where py >nul 2>nul\r\n'
+        'if %errorlevel%==0 (\r\n'
+        '  py -3 "%DIR%\\ft.pyz" %*\r\n'
+        '  exit /b %errorlevel%\r\n'
+        ')\r\n'
+        'echo ft: Python 3 not found on PATH 1>&2\r\n'
+        'exit /b 1\r\n',
+        encoding="ascii",
+    )
+    (bindir / "ft.sh").write_text(
+        "#!/bin/sh\n"
+        "DIR=$(CDPATH= cd -- \"$(dirname -- \"$0\")/..\" && pwd)\n"
+        "exec python3 \"$DIR/ft.pyz\" \"$@\"\n",
+        encoding="ascii",
+    )
+
     shutil.copytree(ROOT / "ft", stage / "ft",
                     ignore=shutil.ignore_patterns("dist", "__pycache__", "*.pyc"))
     # native C VM runtime (ftvm.c/ftvm.h) so `ft buildx`/`ft nativevm` work offline
