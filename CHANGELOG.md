@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.6 — 2026-12-19 (C backend full builtin parity)
+
+- **codegen_c**: `Read` `Write` `Exist` `App` `Lines` `Pad` + earlier Json/Time/Match
+- C backend builtin coverage **137/137** vs VM (file/text/JSON/time/glob complete)
+- wasm freestanding cookbook **9** programs (sieve / two_sum / kadane / …)
+- `run_all_evals` 97/97; PITFALLS #76–77
+- acceptance2 **46/46** including `multimodel_10`
+
 ## 1.4.5 — 2026-12-18 (adoption + eval)
 
 - Examples: `csvq`, `mdstats` (wordtool / logtool already present)
