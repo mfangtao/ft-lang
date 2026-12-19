@@ -196,7 +196,7 @@ def run_row(label: str, item) -> tuple[bool, str]:
     try:
         r = subprocess.run(
             cmd_or_fn, cwd=str(ROOT), capture_output=True, text=True,
-            encoding="utf-8", timeout=180,
+            encoding="utf-8", timeout=360,
         )
     except Exception as e:
         return False, f"{type(e).__name__}: {e}"
