@@ -82,6 +82,23 @@ Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 10. **No semicolons** — separate statements with space/newline. `O(1);O(2)` errors.
 11. **Printing** — `O` renders lists `[1,2]`, maps `{a:1}`, records `Pt{x:3}`;
     floats print short (`2.0`→`2`), `Z(s)` counts Unicode CHARS not UTF-8 bytes.
+12. **Output only** — `O` is one argument (`O(x)`). Do NOT write `O(a,b)` or `Print(...)`.
+    To show two parts: `O(C(Sv(a),C(":",Sv(b))))` or `O(C("encode:",e))`.
+13. **No `while` / `if` / `else` / `return` keywords** (except `return` as a statement).
+    Loop is `~ cond { body }`; if-stmt is `T cond {…}:{…}`; ternary `c?a:b`.
+    Never write `RETURN`, `while`, `If`, `Len`, `Print`, `Push` — use `O` `Z` `P` `V` `T` `~`.
+14. **Bare `{` never starts else** — else is always `}:{…}` or `:expr`.
+    `T c{…}` + `{…}` is a MAP literal → parse error.
+15. **No imports unless required** — do not invent `I "io.ft"`. Stdlib is global.
+16. **`F` is top-level** — do not nest `F` inside a function body; use a lambda `(x)=>e`.
+17. **Maps/strings as-is** — JSON via `JsonP`/`JsonS`; no extra escaping layers.
+    `Fd(xs,x)` is index-of (`-1` if missing), not a predicate find.
+18. **Output format is exact** — match expected lines literally (including `label:value`).
+    Prefer `O(C("key:",Sv(v)))` over `O("key:" + v)` only if you keep both as strings.
+19. **Foreach is `V x xs{body}`** — NO `in` keyword after the loop var.
+    Wrong: `V i in Rg(3)`. Right: `V i Rg(3){...}`.
+20. **Ranges are `Rg(n)` / `Rg(a,b)`** — not `0..n` inside `V`. Optional sugar is
+    only `for i in 0..n { }` / `for i in a..b { }` if you use `for`, not `V`.
 
 ## Numeric & map policy (see `ft_docs/NUMPOLICY.md`)
 

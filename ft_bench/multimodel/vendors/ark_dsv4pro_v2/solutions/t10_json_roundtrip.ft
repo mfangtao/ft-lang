@@ -1,0 +1,23 @@
+F main(){
+  data={"name":"widget","qty":12,"price":2.5,"tags":["red","blue"],"active":true}
+  Write("_mm10.json",JsonS(data))
+  s=Read("_mm10.json")
+  d=JsonP(s)
+  ok=d.name=="widget" && d.qty==12 && d.price==2.5 && Z(d.tags)==2 && d.active==true
+  O(C("name:",Sv(d.name)))
+  O(C("qty:",Sv(d.qty)))
+  O(C("price:",Sv(d.price)))
+  O(C("tags:",Sv(Z(d.tags))))
+  O(C("tag0:",Sv(d.tags[0])))
+  O(C("tag1:",Sv(d.tags[1])))
+  O(C("active:",Sv(d.active)))
+  O(C("rt:",ok?"ok":"bad"))
+  orders=[{"id":1,"total":10.5},{"id":2,"total":3.25}]
+  Write("_mm10_orders.json",JsonS(orders))
+  s2=Read("_mm10_orders.json")
+  ords=JsonP(s2)
+  O(C("n_orders:",Sv(Z(ords))))
+  O(C("order0:",Sv(ords[0].id)))
+  O(C("order1:",Sv(ords[1].id)))
+  O(C("total:",Sv(ords[0].total+ords[1].total)))
+}
