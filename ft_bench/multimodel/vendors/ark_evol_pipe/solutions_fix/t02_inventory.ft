@@ -1,0 +1,56 @@
+F main(){
+  rows=["apple,5","banana,2","cherry,12","date,2","elder,7"]
+  threshold=4
+  names=[]
+  qtys=[]
+  low=[]
+  total=0
+  mn=null
+  mx=null
+  minName=""
+  maxName=""
+  V row rows{
+    parts=Sp(row,",")
+    name=parts[0]
+    qty=Guard(Iv(parts[1]),0)
+    P(names,name)
+    P(qtys,qty)
+    total=total+qty
+    T qty<threshold{
+      O(C(name,":restock"))
+      P(low,name)
+    }:{
+      O(C(name,":ok"))
+    }
+    T mn==null{
+      mn=qty
+      minName=name
+      mx=qty
+      maxName=name
+    }:{
+      T qty<mn{
+        mn=qty
+        minName=name
+      }
+      T qty==mn&&name<minName{
+        minName=name
+      }
+      T qty>mx{
+        mx=qty
+        maxName=name
+      }
+      T qty==mx&&name<maxName{
+        maxName=name
+      }
+    }
+  }
+  V name Srt(low){
+    O(C("low:",name))
+  }
+  O(C("low_count:",Sv(Z(low))))
+  O(C("total_units:",Sv(total)))
+  O(C("min_qty:",Sv(mn)))
+  O(C("min_item:",minName))
+  O(C("max_qty:",Sv(mx)))
+  O(C("max_item:",maxName))
+}

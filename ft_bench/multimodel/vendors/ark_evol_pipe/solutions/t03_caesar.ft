@@ -1,0 +1,34 @@
+F enc(s, sh) {
+  out = ""
+  V i Rg(Z(s)) {
+    c = s[i]
+    code = Od(c)
+    T c >= "a" && c <= "z" {
+      out = C(out, Ch((code - 97 + sh) % 26 + 97))
+    }:{
+      T c >= "A" && c <= "Z" {
+        out = C(out, Ch((code - 65 + sh) % 26 + 65))
+      }:{
+        out = C(out, c)
+      }
+    }
+  }
+  out
+}
+
+F main() {
+  plain = "Meet Me At Noon"
+  encoded = enc(plain, 5)
+  decoded = enc(encoded, 21)
+  O(C("encode:", encoded))
+  O(C("decode:", decoded))
+  O(decoded == plain ? "roundtrip:ok" : "roundtrip:bad")
+  O(enc("a.b-c", 1) == "b.c-d" ? "punct:ok" : "punct:bad")
+  found = -1
+  V k Rg(26) {
+    T found < 0 && enc(encoded, k) == plain {
+      found = k
+    }
+  }
+  O(C("found:", Sv(found)))
+}

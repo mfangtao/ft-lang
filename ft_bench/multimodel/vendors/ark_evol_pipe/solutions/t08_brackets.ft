@@ -1,0 +1,47 @@
+F valid(s){
+  st=[]
+  pairs={")":"(", "]":"[", "}":"{"}
+  openers=["(", "[", "{"]
+  good=true
+  V c Sp(s,""){
+    T Fd(openers,c)>=0{
+      P(st,c)
+    }:{
+      want=G(pairs,c,null)
+      T want==null{
+        good=false
+      }:{
+        T Z(st)==0{
+          good=false
+        }:{
+          T st[Z(st)-1]!=want{
+            good=false
+          }:{
+            st=Sl(st,0,Z(st)-1)
+          }
+        }
+      }
+    }
+  }
+  T Z(st)!=0{good=false}
+  good
+}
+
+F main(){
+  cases=["()", "([])", "([)]", "((()", "(){[]}", "(}", ""]
+  ok=0
+  bad=0
+  V s cases{
+    O(C("case:",s))
+    T valid(s){
+      O("verdict:ok")
+      ok=ok+1
+    }:{
+      O("verdict:bad")
+      bad=bad+1
+    }
+  }
+  O(C("total:",Sv(Z(cases))))
+  O(C("ok:",Sv(ok)))
+  O(C("bad:",Sv(bad)))
+}

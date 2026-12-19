@@ -1,0 +1,21 @@
+F main(){
+  grid=[[1,2,3],[4,5,6],[7,8,9]]
+  for i in 0..Z(grid){
+    O(C(C("row",Sv(i)),C(":",Sv(Sm(grid[i])))))
+  }
+  for j in 0..Z(grid[0]){
+    s=0
+    for i in 0..Z(grid){s=s+grid[i][j]}
+    O(C(C("col",Sv(j)),C(":",Sv(s))))
+  }
+  O(C("diag:",Sv(grid[0][0]+grid[1][1]+grid[2][2])))
+  O(C("anti:",Sv(grid[0][2]+grid[1][1]+grid[2][0])))
+  total=0
+  V row grid{total=total+Sm(row)}
+  O(C("total:",Sv(total)))
+  for j in 0..Z(grid[0]){
+    t=[]
+    for i in 0..Z(grid){P(t,Sv(grid[i][j]))}
+    O(C(C("trow",Sv(j)),C(":",J(t,","))))
+  }
+}

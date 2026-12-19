@@ -107,6 +107,7 @@ Token economy (6 equivalent algos, o200k): **FT 293** · JS 305 · Lua 338 · Py
 - Showcase / adoption: [docs/SHOWCASE.md](docs/SHOWCASE.md) · [docs/ADOPTION.md](docs/ADOPTION.md)
 - Public roadmap (done vs next): [docs/ROADMAP.md](docs/ROADMAP.md)
 - Give [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) to an LLM to generate FT
+- **Official generation protocol** (generate→grade→repair): [docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · entry [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
 - Score a third-party model on FT generation (GPT/Claude/…): [ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - Full toolchain: [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · spec: [ft_docs/SPEC.md](ft_docs/SPEC.md)
 - Performance benchmarks: [ft_docs/PERF.md](ft_docs/PERF.md) (fib/sum/string: VM vs Node vs native C)

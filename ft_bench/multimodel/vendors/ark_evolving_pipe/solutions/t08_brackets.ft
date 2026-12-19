@@ -1,0 +1,33 @@
+F valid(s){
+  st=[]
+  match={")":"(", "]":"[", "}":"{"}
+  ok=true
+  V c Sp(s,""){
+    T c=="(" || c=="[" || c=="{"{
+      P(st,c)
+    }:{
+      need=G(match,c,null)
+      T need==null || Z(st)==0{
+        ok=false
+      }:{
+        top=st[Z(st)-1]
+        T top!=need{ok=false}:{st=Sl(st,0,Z(st)-1)}
+      }
+    }
+  }
+  ok && Z(st)==0
+}
+
+F main(){
+  cases=["()","([])","([)]","((()","(){[]}","(}",""]
+  good=0
+  bad=0
+  V s cases{
+    v=valid(s)
+    O(C("case:",s))
+    T v{O("verdict:ok") good=good+1}:{O("verdict:bad") bad=bad+1}
+  }
+  O(C("total:",Sv(Z(cases))))
+  O(C("ok:",Sv(good)))
+  O(C("bad:",Sv(bad)))
+}

@@ -1,17 +1,35 @@
 {
   "model": "doubao-seed-2-0-pro-260215",
+  "vendor": "ark_db2pro_pipe",
+  "tasks_root": "F:\\项目\\自创编程语言\\ft_bench\\multimodel",
+  "max_repairs": 2,
   "first": {
     "ok": 9,
     "total": 10
   },
   "repair": {
-    "ok": 9,
+    "ok": 10,
     "total": 10
   },
   "first_fails": [
     "t05_runlen"
   ],
-  "repair_fails": [
-    "t05_runlen"
-  ]
+  "repair_fails": [],
+  "repair_history": [
+    {
+      "pass": 1,
+      "ok": 9,
+      "total": 10,
+      "fails": [
+        "t05_runlen"
+      ]
+    },
+    {
+      "pass": 2,
+      "ok": 10,
+      "total": 10,
+      "fails": []
+    }
+  ],
+  "notes": "first-pass FTParseError t05 (T x=a / expected :); pass1 still wrong syntax; pass2 fixed. results_repair2.json is the final grade."
 }

@@ -255,3 +255,12 @@ point of the kit.
 | `count_multimodel.mjs` | o200k counter |
 | `multimodel_tasks.py` | task index |
 | `multimodel_report_self.md` | kit baseline (MiMo self-eval, not blind) |
+| [`docs/GEN_PIPELINE.md`](../../docs/GEN_PIPELINE.md) | **official generate→grade→repair protocol** (after first-pass) |
+| [`scripts/gen_pipeline.py`](../../scripts/gen_pipeline.py) | wrapper for any `.ft` task dir |
+| `pipeline_fix.py` | core generate→grade→repair runner |
+
+> **Repair is a separate, official stage.** This RUNBOOK freezes the
+> blind first-pass number. To continue into grade→repair (and report
+> `first X/N → after repair Y/N`), follow
+> [`docs/GEN_PIPELINE.md`](../../docs/GEN_PIPELINE.md). First-pass credit
+> is never restored by a repair.

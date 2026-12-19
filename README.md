@@ -105,6 +105,7 @@ Token 经济（6 等价算法，o200k）：**FT 293** · JS 305 · Lua 338 · Py
 - 亮点 / 采用：[docs/SHOWCASE.md](docs/SHOWCASE.md) · [docs/ADOPTION.md](docs/ADOPTION.md)
 - 公开路线图（已完成 vs 下一步）：[docs/ROADMAP.md](docs/ROADMAP.md)
 - 把 [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) 交给 LLM 即可生成正确的 FT
+- **官方生成协议**（generate→grade→repair）：[docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · 入口 [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
 - 第三方模型生成评测（GPT/Claude/… 一键打分）：[ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - 工具链 [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · 规范 [ft_docs/SPEC.md](ft_docs/SPEC.md)
 - 性能基准 [ft_docs/PERF.md](ft_docs/PERF.md)（fib/sum/string：VM vs Node vs 原生 C）

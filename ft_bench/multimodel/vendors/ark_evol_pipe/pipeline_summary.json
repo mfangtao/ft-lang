@@ -1,0 +1,26 @@
+{
+  "model": "doubao-seed-evolving",
+  "vendor": "ark_evol_pipe",
+  "tasks_root": "F:\\项目\\自创编程语言\\ft_bench\\multimodel",
+  "max_repairs": 2,
+  "first": {
+    "ok": 9,
+    "total": 10
+  },
+  "repair": {
+    "ok": 10,
+    "total": 10
+  },
+  "first_fails": [
+    "t09_gradebook"
+  ],
+  "repair_fails": [],
+  "repair_history": [
+    {
+      "pass": 1,
+      "ok": 10,
+      "total": 10,
+      "fails": []
+    }
+  ]
+}

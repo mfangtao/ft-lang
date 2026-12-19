@@ -23,6 +23,15 @@ LLM, a human, or `ft translate`:
 | 4 | **gen** | `python -m ft gen tool.ft` | full local gate: **check → fmt --check → run** |
 | 5 | **buildx** | `python -m ft buildx tool.ft` | ship artifact: native exe (`buildc` → C99, `build` → JS) |
 
+**Stage 1 is a loop, not a one-shot.** The **official generation protocol**
+for LLM-authored FT is **generate → grade → repair**
+([`docs/GEN_PIPELINE.md`](GEN_PIPELINE.md)):
+prompt + AGENT_CARD generate a draft, exact-stdout grade it against
+`expected.txt`, then feed failures back for repair. Report both numbers
+(`first 9/10 → after repair 10/10`); first-pass is never washed upward.
+Entry point: [`scripts/gen_pipeline.py`](../scripts/gen_pipeline.py)
+(works on any `.ft` task dir with `prompt.md` + `expected.txt`).
+
 Who runs what: **prompt** is the authoring step (human or LLM — one contract
 in, one `.ft` out); **check/fmt/gen** are the pre-commit and CI gates, with
 `ft gen` as the single command that re-runs the whole chain; **buildx** is

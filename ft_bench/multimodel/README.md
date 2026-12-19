@@ -121,6 +121,21 @@ ft_bench/multimodel/vendors/<vendor>/
    repair-cost model as `ft_bench/med*_report.md`:
    `total_cost = tokens × 1.25` on first-pass failures only.
 
+## Official generation protocol (generate→grade→repair)
+
+First-pass (above) is the **blind** number. The **official generation
+protocol** continues with grade→repair and reports both scores:
+
+`first 9/10 → after repair 10/10`
+
+- Spec: [`docs/GEN_PIPELINE.md`](../../docs/GEN_PIPELINE.md)
+- Wrapper for any `.ft` task dir: [`scripts/gen_pipeline.py`](../../scripts/gen_pipeline.py)
+- Core: [`pipeline_fix.py`](pipeline_fix.py) (`--max-repairs N`)
+
+```powershell
+python scripts/gen_pipeline.py --vendor my_model --model MODEL
+```
+
 ## Reproduce
 
 ```
@@ -132,6 +147,9 @@ python ft_bench/multimodel/run_multimodel.py --solutions <dir> --out <vendor>_re
 
 # token counts from a payload json (optional 3rd arg: vendor results file)
 node ft_bench/multimodel/count_multimodel.mjs <payload.json> <tokens.json> [results.json]
+
+# full generate→grade→repair (official protocol)
+python scripts/gen_pipeline.py --vendor my_model --model MODEL
 ```
 
 ## Design notes for task authors

@@ -161,3 +161,24 @@ one-shot multi-vendor protocol:
 The model under test sees **only** each `t*/prompt.md` (no gold, no docs
 beyond the prompt, no repair loop). Kit baseline is 10/10 self-eval — an
 upper bound, not a vendor score.
+
+## Official generation protocol (generate → grade → repair)
+
+For **shipping** FT from a prompt (not just scoring a first draft), the
+official path is **generate → grade → repair**:
+
+1. **generate** — this card + `prompt.md` only; freeze `solutions/<id>.ft`
+2. **grade** — exact stdout vs `expected.txt` → first-pass score (frozen)
+3. **repair** — failures get one feedback turn (source + error + expected);
+   re-grade. Repeat up to N times. Repair does **not** restore first-pass credit.
+
+Always report **both** numbers: `first 9/10 → after repair 10/10`.
+
+- Spec: [`docs/GEN_PIPELINE.md`](../docs/GEN_PIPELINE.md)
+- Wrapper (any `.ft` task dir): [`scripts/gen_pipeline.py`](../scripts/gen_pipeline.py)
+
+```powershell
+python scripts/gen_pipeline.py --vendor my_model --model MODEL
+```
+
+Task dir layout: `prompt.md` + `expected.txt` (+ optional `gold.ft`).
