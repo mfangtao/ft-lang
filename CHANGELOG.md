@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.5 — 2026-12-18 (adoption + eval)
+
+- Examples: `csvq`, `mdstats` (wordtool / logtool already present)
+- `docs/SHOWCASE.md` showcase
+- **Multimodel eval pack** (`ft_bench/multimodel/`): 10 gold tasks + vendor protocol + self-eval 10/10
+- acceptance2 includes `multimodel_10`; longer step timeout for native_vm
+- VM micro-perf (cached Function proto)
+
 ## 1.4.4 — 2026-12-18 (buildc concurrency)
 
 - **`ft buildc` C99 concurrency**: `Go/Wait/Sleep` + `Chan/Put/Take` + `Par` run
