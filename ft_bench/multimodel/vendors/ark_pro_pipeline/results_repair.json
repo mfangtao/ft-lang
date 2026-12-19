@@ -1,0 +1,80 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 10,
+      "total": 10
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": true,
+      "error": "",
+      "chars": 584,
+      "lines": 26
+    },
+    {
+      "id": "t02_inventory",
+      "ok": true,
+      "error": "",
+      "chars": 1122,
+      "lines": 62
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "chars": 595,
+      "lines": 32
+    },
+    {
+      "id": "t04_matrix",
+      "ok": true,
+      "error": "",
+      "chars": 685,
+      "lines": 19
+    },
+    {
+      "id": "t05_runlen",
+      "ok": true,
+      "error": "",
+      "chars": 813,
+      "lines": 46
+    },
+    {
+      "id": "t06_stats",
+      "ok": true,
+      "error": "",
+      "chars": 573,
+      "lines": 24
+    },
+    {
+      "id": "t07_logfile",
+      "ok": true,
+      "error": "",
+      "chars": 658,
+      "lines": 24
+    },
+    {
+      "id": "t08_brackets",
+      "ok": true,
+      "error": "",
+      "chars": 707,
+      "lines": 35
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": true,
+      "error": "",
+      "chars": 843,
+      "lines": 30
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": true,
+      "error": "",
+      "chars": 742,
+      "lines": 23
+    }
+  ]
+}

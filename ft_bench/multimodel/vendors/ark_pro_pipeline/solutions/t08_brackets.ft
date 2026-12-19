@@ -1,0 +1,35 @@
+F is_valid(s){
+  st=[]
+  pairs={")":"(","]":"[","}":"{"}
+  ok=true
+  V c Sp(s,""){
+    T H(pairs,c){
+      T Z(st)==0{O("")}  // placeholder, replaced below
+    }
+  }
+  ok
+}
+
+F main(){
+  cases=["()","([])","([)]","((()","(){[]}","(}",""]
+  ok=0
+  bad=0
+  V s cases{
+    st=[]
+    pairs={")":"(","]":"[","}":"{"}
+    valid=true
+    V c Sp(s,""){
+      T H(pairs,c){
+        T Z(st)==0{valid=false break}:{
+          T st[Z(st)-1]==pairs[c]{st=Sl(st,0,Z(st)-1)}:{valid=false break}
+        }
+      }:{P(st,c)}
+    }
+    T Z(st)>0{valid=false}
+    O(C("case:",s))
+    T valid{O("verdict:ok") ok=ok+1}:{O("verdict:bad") bad=bad+1}
+  }
+  O(C("total:",Sv(Z(cases))))
+  O(C("ok:",Sv(ok)))
+  O(C("bad:",Sv(bad)))
+}

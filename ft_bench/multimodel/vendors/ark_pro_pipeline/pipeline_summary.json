@@ -1,0 +1,16 @@
+{
+  "model": "deepseek-v4-pro-ga-260813",
+  "first": {
+    "ok": 8,
+    "total": 10
+  },
+  "repair": {
+    "ok": 10,
+    "total": 10
+  },
+  "first_fails": [
+    "t05_runlen",
+    "t09_gradebook"
+  ],
+  "repair_fails": []
+}
