@@ -66,6 +66,24 @@ def test_wordcount():
     assert "a" in out
 
 
+def test_fn_arg_reuse():
+    # SP_CALL1 must not pin the callee across calls (name_cache staleness).
+    out = run_capture(
+        "F inc(x)=x+1\nF dec(x)=x-1\nF apply(f,x)=f(x-1)\n"
+        "F main(){a=apply(inc,10) b=apply(dec,10) O(a) O(b)}"
+    )
+    assert out == "10\n8\n"
+
+
+def test_closure_capture_reuse():
+    # A lambda capturing a call-scoped param must see the per-call value.
+    out = run_capture(
+        "F inc(x)=x+1\nF dec(x)=x-1\nF make(k)=(x)=>k(x-1)\n"
+        "F main(){a=make(inc) b=make(dec) O(a(10)) O(b(10))}"
+    )
+    assert out == "10\n8\n"
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")
