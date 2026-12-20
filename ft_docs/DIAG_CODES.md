@@ -82,7 +82,7 @@ warn:0:0: no main()
 | **L002** | 语句首 `? cond {` → `T cond {`（三元不改） |
 | **L003** | `let name = ...` → `name = ...` |
 | **L004** | 去掉文件首/尾的 markdown 围栏（vendor 包装） |
-| **L005** | `V x in xs` → `V x xs`（`in` 不是 for-each 语法） |
+| **L005** | `V x in xs` → `V x xs`；`V x in a..b` → `V x Rg(a,b)`（`0..b`→`Rg(b)`；`in` 不是 for-each 语法） |
 | **L006** | `while cond {` / `While cond {` → `~ cond {`（同行须有 `{`） |
 | **L007** | `Print(` → `O(` |
 | **L008** | `Len(` → `Z(` |

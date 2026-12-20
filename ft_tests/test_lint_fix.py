@@ -78,9 +78,38 @@ def test_lint_v_in_drop():
 
 def test_lint_v_in_range():
     src = "F main(){\n  V i in 0..Z(s){\n    O(i)\n  }\n}\n"
-    out, _ = lint_source(src)
-    assert "V i 0..Z(s){" in out
+    out, fixes = lint_source(src)
+    assert "V i Rg(Z(s)){" in out
     assert "V i in" not in out
+    assert ".." not in out
+    assert "L005" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out
+    assert fixes2 == []
+
+
+def test_lint_v_in_range_two_arg():
+    src = "F main(){\n  V x in a..b {\n    O(x)\n  }\n}\n"
+    out, fixes = lint_source(src)
+    assert "V x Rg(a,b) {" in out
+    assert "V x in" not in out
+    assert "L005" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out
+    assert fixes2 == []
+
+
+def test_lint_v_in_range_expr_end():
+    src = "F main(){\n  V i in 0..n+1 {\n    O(i)\n  }\n}\n"
+    out, _ = lint_source(src)
+    assert "V i Rg(n+1) {" in out
+
+
+def test_lint_v_in_range_comment_kept():
+    src = "F main(){\n  V i in 0..n // loop\n  {\n    O(i)\n  }\n}\n"
+    out, _ = lint_source(src)
+    assert "V i Rg(n) // loop" in out
+    assert "//" in out
 
 
 def test_lint_v_in_string_untouched():
@@ -431,7 +460,7 @@ def test_lint_vendor_blob():
     assert rules == ["L004", "L005", "L006", "L007", "L008", "L009"]
     assert not out.startswith("```")
     assert not out.rstrip().endswith("```")
-    assert "V i 0..Z(s) {" in out
+    assert "V i Rg(Z(s)) {" in out
     assert "O(Z(s))" in out
     assert "~ i < 3 {" in out
     assert "return r" in out

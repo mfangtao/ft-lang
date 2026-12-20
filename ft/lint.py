@@ -5,7 +5,8 @@ Rules (only applied when safe):
   L002  `? cond {` at statement start -> `T cond {` (if-statement, not ternary)
   L003  `let name = ...` -> `name = ...` (let is not an FT keyword)
   L004  strip a markdown fence line at file start/end (vendor wrappers)
-  L005  `V x in xs` -> `V x xs` (`in` is not part of for-each syntax)
+  L005  `V x in xs` -> `V x xs`; `V x in a..b` -> `V x Rg(a,b)` (`in` is not
+        for-each syntax; a bare `V x a..b` would be illegal)
   L006  `while cond {` / `While cond {` -> `~ cond {` (body brace required)
   L007  `Print(` -> `O(`
   L008  `Len(` -> `Z(`
@@ -338,15 +339,121 @@ def _fix_on_code(
     return "".join(out), fixes
 
 
-def _fix_v_in(src: str) -> Tuple[str, List[LintFix]]:
-    """`V x in xs {` -> `V x xs {` (`in` is not FT for-each syntax)."""
-    def rewrite(s: str, m: Match) -> Optional[str]:
-        # drop ` in` (the space before `in` and the token itself); the
-        # replacement must cover exactly the match span, not the file tail
-        return s[m.start():m.start(4)] + s[m.end(5):m.end()]
+def _scan_v_in_range(masked: str, start: int) -> Tuple[int, int, int]:
+    """Locate a top-level `a..b` range in the iterable after `V name in`.
 
-    return _fix_on_code(src, _V_IN_RE, rewrite, "L005",
-                        "drop `in` from for-each (`V x xs`)")
+    `start` is the first iterable offset (just past the `in` token). Returns
+    ``(range_start, dot_pos, range_end)`` covering the range span and the
+    `..` operator, or ``(-1, -1, -1)`` when there is no range. The span
+    stops before the body `:`/`{`/`;`/newline and excludes trailing
+    whitespace and blanked comments. Ternary `a ? b : c` in the end operand
+    is kept inside the range (it binds tighter than the `:` separator).
+    """
+    n = len(masked)
+    i = start
+    while i < n and masked[i] in " \t":
+        i += 1
+    r0 = i
+    depth = 0
+    dot = -1
+    j = i
+    while j < n:
+        c = masked[j]
+        if depth == 0:
+            # `{` at depth 0 is the body brace (no `Name{` rec in loop
+            # headers) — it ends the iterable before any range appears
+            if c == "." and j + 1 < n and masked[j + 1] == ".":
+                dot = j
+                break
+            if c in "{;}\n:":
+                return -1, -1, -1
+            if c in "([{":
+                depth = 1
+            elif c in ")]}":
+                return -1, -1, -1
+        else:
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+        j += 1
+    if dot < 0:
+        return -1, -1, -1
+    j = dot + 2
+    depth = 0
+    ternary = 0
+    while j < n:
+        c = masked[j]
+        if depth == 0:
+            if c == "?":
+                ternary += 1
+            elif c == ":":
+                if ternary:
+                    ternary -= 1
+                else:
+                    break
+            elif c in "{;\n}":
+                break
+            elif c in "([{":
+                depth = 1
+            elif c in ")]}":
+                break
+        else:
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+        j += 1
+    end = j
+    while end > dot + 2 and masked[end - 1] in " \t":
+        end -= 1
+    if end <= dot + 2:
+        return -1, -1, -1
+    return r0, dot, end
+
+
+def _fix_v_in(src: str) -> Tuple[str, List[LintFix]]:
+    """`V x in xs` -> `V x xs`; `V x in a..b` -> `V x Rg(a,b)` (L005).
+
+    `in` is not FT for-each syntax. A range iterable is rewritten to the
+    `Rg(...)` call that the `for name in a..b` sugar produces (`0..b` becomes
+    `Rg(b)`), because a bare `V x a..b` is illegal. Both rewrites are
+    parse-oracle gated: the range text must mean what `for _ in a..b` means.
+    """
+    masked = _mask_code(src)
+    fixes: List[LintFix] = []
+    reps: List[Tuple[int, int, str]] = []
+    for m in _V_IN_RE.finditer(masked):
+        if not masked[m.start():m.end()].strip():
+            continue
+        r0, dot, r1 = _scan_v_in_range(masked, m.end())
+        if r0 >= 0:
+            start_txt = src[r0:dot].strip()
+            end_txt = src[dot + 2:r1].strip()
+            if start_txt and end_txt:
+                zero = start_txt.isdigit() and int(start_txt) == 0
+                rg = f"Rg({end_txt})" if zero else f"Rg({start_txt},{end_txt})"
+                if (_parses(f"F _t(){{for _ in {start_txt}..{end_txt} {{}}}}")
+                        and _parses(f"F _t(){{V _ {rg} {{}}}}")):
+                    # replace `in` + spaces + range with the `Rg(...)` call
+                    reps.append((m.start(5), r1, rg))
+                    line, col = _line_col(src, m.start())
+                    fixes.append(LintFix(
+                        line, col, "L005",
+                        f"rewrite range iterable to `{rg}`"))
+                    continue
+        # plain form: drop ` in` (the space before `in` and the token itself)
+        new = src[m.start():m.start(4)] + src[m.end(5):m.end()]
+        reps.append((m.start(), m.end(), new))
+        line, col = _line_col(src, m.start())
+        fixes.append(LintFix(line, col, "L005",
+                             "drop `in` from for-each (`V x xs`)"))
+    if not reps:
+        return src, fixes
+    out = src
+    for s, e, new in sorted(reps, key=lambda r: -r[0]):
+        out = out[:s] + new + out[e:]
+    return out, fixes
 
 
 def _fix_while(src: str) -> Tuple[str, List[LintFix]]:
