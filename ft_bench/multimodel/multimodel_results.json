@@ -1,8 +1,8 @@
 {
   "summary": {
     "ft": {
-      "ok": 25,
-      "total": 25
+      "ok": 30,
+      "total": 30
     }
   },
   "rows": [
@@ -179,6 +179,41 @@
       "ok": true,
       "error": "",
       "chars": 727,
+      "lines": 46
+    },
+    {
+      "id": "t26_shopping",
+      "ok": true,
+      "error": "",
+      "chars": 881,
+      "lines": 44
+    },
+    {
+      "id": "t27_json_sales",
+      "ok": true,
+      "error": "",
+      "chars": 730,
+      "lines": 28
+    },
+    {
+      "id": "t28_ini_merge",
+      "ok": true,
+      "error": "",
+      "chars": 764,
+      "lines": 40
+    },
+    {
+      "id": "t29_glob",
+      "ok": true,
+      "error": "",
+      "chars": 675,
+      "lines": 49
+    },
+    {
+      "id": "t30_rank_stats",
+      "ok": true,
+      "error": "",
+      "chars": 735,
       "lines": 46
     }
   ]

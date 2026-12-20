@@ -1,0 +1,10 @@
+apple:5*3=15
+banana:3*5=15
+cherry:4*2=8
+date:1*9=9
+distinct:4
+units:13
+subtotal:47
+richest:apple
+richest_total:15
+cheapest_unit:cherry

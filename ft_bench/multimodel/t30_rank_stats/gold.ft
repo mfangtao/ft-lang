@@ -1,0 +1,46 @@
+F main(){
+  rows=["alice,90","bob,80","carol,90","dave,70","erin,80","frank,70"]
+  names=[]
+  scores=[]
+  V r rows{
+    p=Sp(r,",")
+    P(names,p[0])
+    P(scores,Iv(p[1]))
+  }
+  sc=Srt(scores)
+  ds=[]
+  i=Z(sc)-1
+  ~i>=0{
+    T Z(ds)==0||ds[Z(ds)-1]!=sc[i]{
+      P(ds,sc[i])
+    }
+    i=i-1
+  }
+  rank=1
+  V d ds{
+    c=0
+    V j Rg(Z(names)){
+      T scores[j]==d{
+        O(Sv(rank)+":"+names[j]+":"+Sv(d))
+        c=c+1
+      }
+    }
+    rank=rank+c
+  }
+  O("top:"+Sv(Mx(scores)))
+  n=Z(sc)
+  med=(sc[n/2-1]+sc[n/2])/2.0
+  O("median:"+Sv(med))
+  O("mean:"+Sv(Sm(scores)/Fv(n)))
+  g=0
+  m=0
+  l=0
+  V s scores{
+    T s>=90{g=g+1}:{
+      T s>=80{m=m+1}:{l=l+1}
+    }
+  }
+  O("ge90:"+Sv(g))
+  O("80_89:"+Sv(m))
+  O("lt80:"+Sv(l))
+}

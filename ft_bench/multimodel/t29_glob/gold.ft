@@ -1,0 +1,49 @@
+F glob(p,s){
+  i=0
+  j=0
+  np=Z(p)
+  ns=Z(s)
+  has=0
+  star=0
+  mark=0
+  ~j<ns{
+    T i<np&&(p[i]==s[j]||p[i]=="?"){
+      i=i+1
+      j=j+1
+    }:{
+      T i<np&&p[i]=="*"{
+        has=1
+        star=i
+        mark=j
+        i=i+1
+      }:{
+        T has{
+          i=star+1
+          mark=mark+1
+          j=mark
+        }:{
+          return 0
+        }
+      }
+    }
+  }
+  ~i<np&&p[i]=="*"{
+    i=i+1
+  }
+  T i==np{return 1}
+  return 0
+}
+F main(){
+  words=["apple","app","banana","apply","berry"]
+  pats=["app*","b*na","a??le","*y"]
+  V p pats{
+    hits=[]
+    V w words{
+      T glob(p,w)==1{P(hits,w)}
+    }
+    O(p+":"+Sv(Z(hits)))
+    V w hits{
+      O(w)
+    }
+  }
+}

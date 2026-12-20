@@ -96,7 +96,7 @@ add("cookbook_30", [PY, str(ROOT / "ft_bench" / "run_cookbook.py")])
 
 # ---- golden suite (30) ----------------------------------------------------
 add("golden_30", [PY, str(ROOT / "ft_bench" / "run_golden.py")])
-add("multimodel_25", [PY, str(ROOT / "ft_bench" / "multimodel" / "run_multimodel.py")])
+add("multimodel_30", [PY, str(ROOT / "ft_bench" / "multimodel" / "run_multimodel.py")])
 
 # ---- examples -------------------------------------------------------------
 add("hello", [PY, "-m", "ft", "run", "ft_examples/hello.ft"], expect=["hi"])

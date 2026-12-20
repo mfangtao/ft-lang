@@ -1,0 +1,44 @@
+F main(){
+  rows=["apple,2,3","banana,1,5","apple,3,3","cherry,4,2","banana,2,5","date,1,9"]
+  order=[]
+  qty={}
+  unit={}
+  V r rows{
+    p=Sp(r,",")
+    nm=p[0]
+    q=Iv(p[1])
+    u=Iv(p[2])
+    T H(qty,nm)==false{
+      P(order,nm)
+      S(qty,nm,0)
+      S(unit,nm,u)
+    }
+    S(qty,nm,G(qty,nm,0)+q)
+  }
+  total_units=0
+  subtotal=0
+  V nm order{
+    q=G(qty,nm,0)
+    u=G(unit,nm,0)
+    lt=q*u
+    O(nm+":"+Sv(q)+"*"+Sv(u)+"="+Sv(lt))
+    total_units=total_units+q
+    subtotal=subtotal+lt
+  }
+  O("distinct:"+Sv(Z(order)))
+  O("units:"+Sv(total_units))
+  O("subtotal:"+Sv(subtotal))
+  rich=order[0]
+  rt=G(qty,rich,0)*G(unit,rich,0)
+  cheap=order[0]
+  cu=G(unit,cheap,0)
+  V nm order{
+    lt=G(qty,nm,0)*G(unit,nm,0)
+    T lt>rt{rt=lt rich=nm}
+    u=G(unit,nm,0)
+    T u<cu{cu=u cheap=nm}
+  }
+  O("richest:"+rich)
+  O("richest_total:"+Sv(rt))
+  O("cheapest_unit:"+cheap)
+}

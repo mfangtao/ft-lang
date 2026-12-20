@@ -1,0 +1,8 @@
+log.file=app.log
+log.level=debug
+net.host=a
+net.port=443
+base_keys:3
+over_keys:3
+merged:4
+overrides:3

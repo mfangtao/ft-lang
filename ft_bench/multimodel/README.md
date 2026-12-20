@@ -23,7 +23,7 @@ ft_bench/multimodel/
     prompt.md                # what you hand the model (task contract)
     gold.ft                  # gold solution — runs green vs expected.txt
     expected.txt             # the oracle: exact stdout
-  t02_inventory/  …  t25_tokenize/
+  t02_inventory/  …  t30_rank_stats/
   gold_firstpass/            # frozen one-shot self-eval drafts (see report)
   multimodel_results_firstpass.json
   multimodel_results.json

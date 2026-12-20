@@ -1,0 +1,28 @@
+F main(){
+  j="[{\"sku\":\"A1\",\"cat\":\"fruit\",\"qty\":5,\"price\":2},{\"sku\":\"B2\",\"cat\":\"veg\",\"qty\":3,\"price\":4},{\"sku\":\"A1\",\"cat\":\"fruit\",\"qty\":2,\"price\":2},{\"sku\":\"C3\",\"cat\":\"fruit\",\"qty\":1,\"price\":10}]"
+  rows=JsonP(j)
+  catq={}
+  catr={}
+  skuq={}
+  V r rows{
+    c=r["cat"]
+    s=r["sku"]
+    q=r["qty"]
+    rev=q*r["price"]
+    S(catq,c,G(catq,c,0)+q)
+    S(catr,c,G(catr,c,0)+rev)
+    S(skuq,s,G(skuq,s,0)+q)
+  }
+  top=""
+  tr=0-1
+  V c Srt(K(catq)){
+    O("cat:"+c+" qty="+Sv(G(catq,c,0))+" rev="+Sv(G(catr,c,0)))
+    rv=G(catr,c,0)
+    T top==""||rv>tr{top=c tr=rv}
+  }
+  O("top_cat:"+top)
+  V s Srt(K(skuq)){
+    O("sku:"+s+" qty="+Sv(G(skuq,s,0)))
+  }
+  O("lines:"+Sv(Z(rows)))
+}

@@ -1,0 +1,7 @@
+cat:fruit qty=8 rev=24
+cat:veg qty=3 rev=12
+top_cat:fruit
+sku:A1 qty=7
+sku:B2 qty=3
+sku:C3 qty=1
+lines:4

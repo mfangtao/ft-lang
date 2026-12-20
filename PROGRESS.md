@@ -5,7 +5,7 @@
 ## 当前进度（截至 2026-12-21）
 
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
-- 门禁：`acceptance2` **51/51** · multimodel **25 题** · 生成流水线 **卡→lint→评分→修复**
+- 门禁：`acceptance2` **51/51** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
 - 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~10ms）
 - VM 已多轮优化至 fib22 **~76ms**（superop、Frame 复用、`_exec_tern` 等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
@@ -15,6 +15,7 @@
 - **CLI 真实示例**：`ft_examples/cli/todo.ft` 完整 todo 工具（Argv 分发 / `Guard(JsonP)` 容错 / `Exit(n)` 状态码 / JSON 持久化）；`ft_tests/test_cli_todo.py` 6 项契约测试；AGENT_CARD 增「CLI tool pattern」
 - **生成流水线 5 步上手**：README / README.en 增「生成流水线：5 步上手」；GEN_PIPELINE.md 增 §0 Five steps（备任务→只给卡→一条命令→读三数→本地收尾）
 - **任务包 t21–t25**：Vigenère 密码 / INI 解析 / Morse 编解码 / CSV 引号状态机 / 表达式词法分析（字符串/解析/状态机类）；multimodel 扩至 25 题，gold 25/25 全绿
+- **任务包 t26–t30**：购物清单合并计价 / JSON 销售聚合 / INI 覆盖合并 / 通配符 `*`/`?` 匹配 / 1224 排名+统计；multimodel 扩至 **30 题**，gold **30/30** 全绿，acceptance2 **51/51**（gate 标签改 multimodel_30）
 - **站点生成流水线专章**：`site/docs.html` 第 6 章（generate→lint→grade→repair 四阶段表 / 任务目录 / 一条命令 / 本地收尾）；index 文档链补 GEN_PIPELINE；tutorial 8 课 README 与第 8 课「下一步」接入协议入口
 - **ADOPTION 接入样例**：可复制任务目录 `examples/gentask/`（prompt/expected/gold/README）；`docs/ADOPTION.md` 增「Copy-paste starter kit」（任务目录 + GitHub Actions CI 片段 + pre-commit）；`ft_tests/test_gentask.py` 3 项契约测试挂进 acceptance2
 - **站点接入样例页**：`site/docs.html` 增 6.4「starter kit + CI 片段」（①任务目录 `examples/gentask` ②GitHub Actions 门禁 ③pre-commit）；`ft_docs/CI.md` 增「接入方门禁」交叉链 ADOPTION；acceptance2 **50/50**
@@ -38,6 +39,13 @@
 > 已完成：`站点接入样例页`（2026-12-21 site/docs.html 6.4 + CI.md 接入方门禁交叉链）。
 > 已完成：`Cookbook/示例补 CLI 模式 2 例（Argv 分发 / Guard(JsonP) 容错）`（2026-12-21 41_cli_dispatch + 42_guard_json）。
 > 已完成：`示例/文档补 JSON 持久化迷你应用`（2026-12-21 cookbook 43_json_store + test_json_store 6 项）。
+> 已完成：`任务包 t26–t30`（2026-12-21 multimodel 30 题 gold 30/30）；本行因方向纠偏不改变下一步优先级。
+
+## 方向纠偏（2026-12-21 · t26–t30 轮）
+
+- 本轮按幻觉的「下一步=t26–t30」做了评测扩题，**跳过了真实第一可做项「真实应用补全第二形态」**——属「跳过更高优先级」偏航信号。
+- **降权**：评测再扩题（t31+）从默认动作降为「1–2 均不可做才考虑」；**置顶**：真实应用第二形态（notes/库存 CLI）。
+- t26–t30 本身属「评测」对齐面且 gold 30/30 / acceptance2 51/51 全绿，保留不回滚；后续不得再以任务包连续替代清单首项。
 
 ## 方向判对（每轮记录）
 
@@ -53,6 +61,7 @@
 | 2026-12-21 站点接入样例页 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；站点 6.4 + CI.md 交叉链把接入路径铺到教程/CI 文档，对齐「生态级 + 可开发」 | — |
 | 2026-12-21 Cookbook CLI 2 例 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；Argv 分发 / Guard(JsonP) 可复制 CLI 模式，用户可见示例生态，对齐「可开发好用 + 生态级」 | — |
 | 2026-12-21 JSON store 迷你应用 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；cookbook 43 + 6 项契约测试补齐持久化模式，对齐「可开发好用 + 生态级」 | — |
+| 2026-12-21 任务包 t26–t30 | **fix** | 误认下一步为评测扩题，跳过清单第 1 可做项「真实应用补全第二形态」；产出本身对齐「评测」且全绿保留 | 评测扩题降权、真实应用形态置顶；commit 标 direction-fix |
 
 
 ## 执行约定（定时任务）

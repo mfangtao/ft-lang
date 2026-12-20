@@ -1,0 +1,40 @@
+F parse(ini){
+  lines=Sp(ini,Ch(10))
+  cur=""
+  m={}
+  V ln lines{
+    T Z(ln)>0{
+      T ln[0]=="["{
+        q=Sp(ln,"[")
+        r=Sp(q[1],"]")
+        cur=r[0]
+      }:{
+        p=Sp(ln,"=")
+        S(m,cur+"."+p[0],p[1])
+      }
+    }
+  }
+  m
+}
+F main(){
+  base=parse("[net]\nhost=a\nport=80\n\n[log]\nlevel=info")
+  over=parse("[log]\nlevel=debug\nfile=app.log\n\n[net]\nport=443")
+  merged={}
+  V k K(base){S(merged,k,G(base,k,""))}
+  V k K(over){S(merged,k,G(over,k,""))}
+  V k Srt(K(merged)){
+    O(k+"="+G(merged,k,""))
+  }
+  O("base_keys:"+Sv(Z(base)))
+  O("over_keys:"+Sv(Z(over)))
+  O("merged:"+Sv(Z(merged)))
+  ov=0
+  V k K(over){
+    T H(base,k){
+      T G(base,k,"")!=G(over,k,""){ov=ov+1}
+    }:{
+      ov=ov+1
+    }
+  }
+  O("overrides:"+Sv(ov))
+}

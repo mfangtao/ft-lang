@@ -1,0 +1,12 @@
+1:alice:90
+1:carol:90
+3:bob:80
+3:erin:80
+5:dave:70
+5:frank:70
+top:90
+median:80
+mean:80
+ge90:2
+80_89:2
+lt80:2

@@ -1,0 +1,11 @@
+app*:3
+apple
+app
+apply
+b*na:1
+banana
+a??le:1
+apple
+*y:2
+apply
+berry
