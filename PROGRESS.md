@@ -7,7 +7,20 @@
 - 版本：**1.4.7**，仓库 https://github.com/mfangtao/ft-lang
 - 门禁：`acceptance2` **48/48**（含 `test_pipeline_lint`）· `run_all_evals` 97 题族 · multimodel **20 题**协议（gold 20/20）
 - 后端：Python VM · JS · buildc C99 · wasm freestanding（**9 程序 + 短 ASCII 字符串切片**）· native ftvm（fib22 ~10ms）
-- **REPL 跨行 lambda 修复（本轮）**：`f=(a)=>a*2` 后下一行 `O(f(21))` 曾抛 `IndexError`。
+- **VM superop：`SP_CALL1_CALL1_BINOP_RETURN`（本轮）**——把 fib else 分支
+  `fib(n-1)+fib(n-2)` 的 12 条指令（call+call+binop+return）融合为**单条 superop**。
+  fib 函数体 fast ops 从 4 条降到 **3 条**（JIF / LOAD_NAME_RETURN / 融合双调用）：
+  - `call1_at()` 通用匹配单参调用三形态：`f(x OP c)` / `f(x)` / `f(c)`（c/arg=-1 哨兵）；
+    两段 call1 + BINOP + RETURN 即融合，左到右求值顺序与原字节码一致
+  - 处理器内联两次调用机械（depth 守卫 / `_fc` 快路径 / `param_slots`），
+    左值先算后右值，`left OP3 right` 直接 return（不再经 TOS push/pop）
+  - dispatch 链按热度重排：JIF → 双调用融合 → NAME_NAME_STORE / NAME_CONST_STORE
+    （sum1e5 热路径不动）→ LOAD_NAME_RETURN → 其余；`SP_CALL1_NAME_CONST_BINOP`
+    降位（单侧调用仍走它）
+  - **fib22 102.5 → 96.7ms（-5.7%）**；sum1e5 ~119ms（正常带）。回归探针覆盖：
+    非交换 `-`、`/` 整除、lambda 调用、三形态混合（f(x) OP g(y-c) 等）、
+    反序递归 `f(n-2)+f(n-1)`、TOS OP f(x OP c) 旧 7-op 路径
+- **REPL 跨行 lambda 修复（上轮）**：`f=(a)=>a*2` 后下一行 `O(f(21))` 曾抛 `IndexError`。
   根因是 `Function` 只存 `proto_idx`、调用时查 `self.mod.protos[proto_idx]`，而 REPL 每行
   重新编译出全新 module。现改为 **`Function._proto` 创建时直接绑定 Proto 对象**，
   调用路径不再依赖当前 module 的 proto 表（`proto_idx` 只剩兼容回退）：
@@ -26,13 +39,14 @@
   `self._ncache[proto._pi]` 更短，fib22 median 与改前持平（84.6→85.4ms，噪声带内）
 - **test_repl.py 补 `__main__` runner**——原先门禁里 `python -m ft_tests.test_repl`
   静默通过、**实际一个测试都没跑**；现 21 个用例真实进闸，含 4 个本轮回归用例
-- **VM 性能（上轮二次压缩）**：fib22 **145.7ms → 102–105ms**（9 次采样 best 102.25 / median 102.91），
-  达成并越过 <120ms 目标；sum1e5 保持 ~118–121ms。手段：
+- **VM 性能（多轮压缩）**：fib22 **145.7ms → 96.7ms**（本轮双调用融合后）；
+  sum1e5 保持 ~118–121ms。手段：
   - **JUMP→RETURN 窥孔**：无条件 `JUMP` 指向 `RETURN` 时改写为 `RETURN`（栈上值已在），
     解锁后续 `BINOP+RETURN` / `LOAD_NAME+RETURN` 融合（原先被 jump-target 挡住）
   - **新增 superops**：`SP_LOAD_NAME_RETURN`（叶子返回）、`SP_CALL1_RETURN`、
-    `SP_CALL1_BINOP_RETURN`（`f(n-2)+return`）；fib 热路径 6 op → **4 op**
-    （JIF / LOAD_NAME_RETURN / CALL1 / CALL1_BINOP_RETURN）
+    `SP_CALL1_BINOP_RETURN`（`f(n-2)+return`）、本轮 `SP_CALL1_CALL1_BINOP_RETURN`
+    （else 分支 12 op → **1 op**）；fib 热路径 6 op → **3 op**
+    （JIF / LOAD_NAME_RETURN / CALL1_CALL1_BINOP_RETURN）
   - **调用路径收紧**：`Function._fc` 缓存 `_Fast`；`exec_proto(proto, frame, fc)` 免二次
     `_fast_code`；`_bind_args` 用 `param_slots` 整数下标并返回 fc；1 参调用直接
     `sl[param_slots[0]]=arg`（免 zip/临时 list）
@@ -56,8 +70,8 @@
 
 1. **N≥20 多次采样**评测（Pro 档首稿率均值与方差）——需 `DEEPSEEK_API_KEY` / `ARK_API_KEY`
    （本轮环境未配置）
-2. **VM 继续压性能（可选）**：fib22 已 102–105ms；若还要再压可试
-   「SP_CALL1_CALL1_BINOP_RETURN」整段 else 分支融合，或 native 默认后端推广
+2. **VM 继续压性能（可选）**：fib22 已 96.7ms；剩余热点是 Frame 创建与 exec_proto
+   序言（`len`/槽位检查），可试复用 Frame、或 native 默认后端推广
 3. （可选）L005 对 `V x in a..b` 进一步收成 `V x Rg(a,b)`——现输出 `V x a..b` 语法不合法
 4. （既有）语句位裸列表字面量 `[a,b,c]` 解析失败（`expected ], got ','`）——
    `return [a,b,c]` / `r=[a,b,c]` 正常；可修 parser 或加 lint 规则
@@ -74,6 +88,7 @@
 
 ## 最近提交
 
+- `auto: SP_CALL1_CALL1_BINOP_RETURN 融合 else 分支 12 op → 1，fib22 102.5→96.7ms`
 - `auto: 修复 REPL 跨行 lambda proto_idx 越界 + 嵌套 lambda MAKE_LAMBDA 索引 + fc.name_cache/_dyn`
 - `auto: VM superop 融合再压缩 fib22 102–105ms（JUMP→RETURN + CALL1_BINOP_RETURN）+ Frame __slots__`
 - `auto: VM Frame 槽位化 + 常量/调度下沉，fib22 145.7ms；修复 name_cache 陈旧缓存`
