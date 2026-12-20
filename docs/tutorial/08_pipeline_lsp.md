@@ -28,4 +28,5 @@ F main(){
 验收：`python -m ft test ft_docs/tutorial/snippets/08_pipeline.ft` → ok。
 
 **下一步**：完整小项目 [`examples/wordtool/`](../../examples/wordtool/)——读文本/文件、词频 Top-N、
-`-n/-f` 旗标、`Assert` 测试，约 70 行 FT。
+`-n/-f` 旗标、`Assert` 测试，约 70 行 FT；
+或走官方 [生成流水线](../GEN_PIPELINE.md)（AGENT_CARD + `prompt.md` → 评分 → 修复）。

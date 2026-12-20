@@ -15,19 +15,21 @@
 - **CLI 真实示例**：`ft_examples/cli/todo.ft` 完整 todo 工具（Argv 分发 / `Guard(JsonP)` 容错 / `Exit(n)` 状态码 / JSON 持久化）；`ft_tests/test_cli_todo.py` 6 项契约测试；AGENT_CARD 增「CLI tool pattern」
 - **生成流水线 5 步上手**：README / README.en 增「生成流水线：5 步上手」；GEN_PIPELINE.md 增 §0 Five steps（备任务→只给卡→一条命令→读三数→本地收尾）
 - **任务包 t21–t25**：Vigenère 密码 / INI 解析 / Morse 编解码 / CSV 引号状态机 / 表达式词法分析（字符串/解析/状态机类）；multimodel 扩至 25 题，gold 25/25 全绿
+- **站点生成流水线专章**：`site/docs.html` 第 6 章（generate→lint→grade→repair 四阶段表 / 任务目录 / 一条命令 / 本地收尾）；index 文档链补 GEN_PIPELINE；tutorial 8 课 README 与第 8 课「下一步」接入协议入口
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **优先做 1–3；没有依赖或环境限制就不要跳去 VM 微优化。**
 
 1. **N≥20 采样评测**（Pro 档首稿均值/方差）— 若本机仍无 `DEEPSEEK_API_KEY`/`ARK_API_KEY`，跳到 2
-2. **文档/采用**：站点或 tutorial 补生成流水线一节（或 ADOPTION 接入样例）— 生态可见
+2. **ADOPTION 接入样例补全**（可复制 `gen_pipeline` 任务目录 + CI 片段）— 生态可见
 3. （可选，低于以上）VM 微雕 / wasm Sp/J / native 默认叙事再润色
 4. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
 > 已完成：`任务包再 +2–5 题（t21–t25）`（2026-12-20）。
+> 已完成：`站点/tutorial 补生成流水线一节`（2026-12-20 site/docs.html 第 6 章）。
 
 ## 方向判对（每轮记录）
 
@@ -38,6 +40,7 @@
 | 2026-12-20 CLI todo.ft | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；用户可见真实示例 + AGENT_CARD CLI 模式，对齐「生态级/可开发/AI 好用」 | — |
 | 2026-12-20 生成流水线 5 步文档 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；README/GEN_PIPELINE 上手文档，对齐「AI 生成好用 + 生态级」 | — |
 | 2026-12-20 任务包 t21–t25 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；字符串/解析/状态机 5 题扩评测面，对齐「AI 生成好用 + 生态级」 | — |
+| 2026-12-20 站点生成流水线专章 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；站点第 6 章 + tutorial 路径，生态可见文档，对齐「生态级 + AI 生成好用」 | — |
 
 ## 执行约定（定时任务）
 

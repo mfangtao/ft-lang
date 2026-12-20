@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FT 教程 / Tutorial — 5 章可跟做</title>
+<title>FT 教程 / Tutorial — 6 章可跟做</title>
 <style>
   :root { --bg:#0f1115; --fg:#e8e8ea; --dim:#9aa0aa; --acc:#6ea8fe; --code:#161a22; --border:#2a2f3a; --ok:#3dd68c; --warn:#f0b429; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -41,7 +41,7 @@
 <div class="wrap">
 
 <h1>FT 教程 / Tutorial</h1>
-<p class="sub">5 章可跟做 · 每个示例均可 <code>python -m ft run</code> 运行 / five hands-on chapters</p>
+<p class="sub">6 章可跟做 · 每个示例均可 <code>python -m ft run</code> 运行 / six hands-on chapters</p>
 
 <nav>
   <a href="index.html">首页 Home</a>
@@ -250,9 +250,50 @@ python -m pytest ft_tests/test_lsp.py -q</pre>
 <p class="tag run">可运行 RUN（命令）</p>
 
 <!-- ============================================================ -->
+<h2 id="ch6">第 6 章 · 生成流水线 / AI codegen pipeline</h2>
+
+<h3>6.1 官方协议：generate → lint → grade → repair</h3>
+<p>让模型（或人 + LLM）从 prompt 产出<strong>可验收</strong> FT。模型只看
+<code>prompt.md</code> + <a href="../ft_docs/AGENT_CARD.md">AGENT_CARD</a>；
+<code>expected.txt</code> 是 stdout 金标准，生成阶段绝不露出。四阶段固定：</p>
+<table>
+  <tr><th>阶段</th><th>做什么</th><th>产物</th></tr>
+  <tr><td><b>1 generate</b></td><td>模型写完整 <code>.ft</code></td><td><code>solutions/<id>.ft</code>（首稿冻结）</td></tr>
+  <tr><td><b>2 lint</b></td><td><code>ft lint --fix</code>（L001–L013）机械规范化</td><td><code>solutions_lint/</code></td></tr>
+  <tr><td><b>3 grade</b></td><td>精确 stdout 对照 <code>expected.txt</code></td><td>first / lint 两组数</td></tr>
+  <tr><td><b>4 repair</b></td><td>仅 lint 关卡失败回喂一轮，再评</td><td><code>solutions_fix/</code></td></tr>
+</table>
+<p>报<strong>三个数</strong>，首稿永不洗分：<code>first 9/10 → lint 10/10 → after repair 10/10</code>。</p>
+
+<h3>6.2 任务目录与一条命令</h3>
+<pre>my_task/
+  prompt.md      # 契约（只给模型看这个 + AGENT_CARD）
+  expected.txt   # 精确 stdout 金标准
+  gold.ft        # 可选参考解</pre>
+<p>示意（目录布局，非 .ft）。一条命令跑完整协议（需 API key）：</p>
+<pre>$env:DEEPSEEK_API_KEY = "..."
+python scripts/gen_pipeline.py --vendor me --model MODEL
+# 读三数：first X/N → lint Y/N → after repair Z/N</pre>
+<p>20 题评测包在 <code>ft_bench/multimodel/</code>；任意自带
+<code>prompt.md</code>+<code>expected.txt</code> 的目录同样可用
+<code>--task-dir</code> / <code>--tasks-root</code>。</p>
+
+<h3>6.3 本地收尾（无 API 也能做）</h3>
+<pre>python -m ft lint --fix solutions/x.ft
+python -m ft gen solutions_fix/x.ft
+python -m ft buildx solutions_fix/x.ft</pre>
+<p class="tag run">可运行 RUN（命令）</p>
+<p>协议全文与评分口径：
+<a href="../docs/GEN_PIPELINE.md">docs/GEN_PIPELINE.md</a> ·
+入口 <a href="../scripts/gen_pipeline.py">scripts/gen_pipeline.py</a> ·
+团队接入 <a href="../docs/ADOPTION.md">docs/ADOPTION.md</a>。</p>
+
+<!-- ============================================================ -->
 <h2>下一步 / Next</h2>
 <ul>
   <li><a href="../docs/tutorial/README.md">8 课入门教程（setup → LSP）</a></li>
+  <li><a href="../docs/GEN_PIPELINE.md">生成流水线 GEN_PIPELINE（AI 生成 → 评分 → 修复）</a></li>
+  <li><a href="../docs/ADOPTION.md">团队接入 ADOPTION（prompt→check→fmt→gen→buildx）</a></li>
   <li><a href="../examples/wordtool/">示例项目 wordtool（词频 CLI）</a></li>
   <li><a href="api.html">API 一页权威表</a></li>
   <li><a href="migrate.html">Python → FT 迁移指南</a></li>

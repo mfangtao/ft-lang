@@ -20,4 +20,7 @@
 python -m ft run ft_docs/tutorial/snippets/01_hello.ft
 ```
 
-学完 8 课后，试试完整小项目 [`examples/wordtool/`](../../examples/wordtool/)（词频 Top-N CLI）。
+学完 8 课后，试试完整小项目 [`examples/wordtool/`](../../examples/wordtool/)（词频 Top-N CLI）；
+要让 AI 从 prompt 产出可验收 FT，走官方
+[生成流水线 GEN_PIPELINE](../GEN_PIPELINE.md)（generate → lint → grade → repair，
+站点第 6 章 [`site/docs.html`](../../site/docs.html) 有可跟做摘要）。
