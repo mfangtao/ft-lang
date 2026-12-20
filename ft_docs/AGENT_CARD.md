@@ -24,6 +24,8 @@ expr     := 1 | 1.5 | 1e-3 | 2.5E2 | "s" | true | false | null | [1,2] | {k:v} |
 ```
 
 - One line may hold several statements: `dx=a.x-b.x dy=a.y-b.y`
+- Whitespace before `(` or `[` starts a **new statement** — write `f(x)` / `x[i]` tightly.
+  `xs=[1,2,3]` then `[4,5,6]` is two statements (bare list literal is a valid stmt).
 - Multiple returns: return a list `[a,b]` or record `R`, then `a,b=f()` destructures
 - Ternary `c?a:b` is right-associative; 3 tokens — prefer it over `T` for value choice
 

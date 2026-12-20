@@ -3,6 +3,8 @@
 Covers:
   181. statement-level leading `(` must not glue to the previous call
        (pitfall #14). Adjacent `)(` still chains.
+  181b. bare list-literal statements: whitespace before `[` breaks index glue
+       (`xs=[1,2,3]` + `[4,5,6]` is two statements). Tight `x[i]` still indexes.
   182. empty list/dict truthiness: JS FT_truthy matches VM truthy()
        (empty collections falsy) at if/while/!/&&/||/?:/Bv/Flt.
 
@@ -75,6 +77,28 @@ def test_181_iife_lambda_chain():
 def test_181_newline_breaks_chain():
     # call on one line, `(`-led statement on the next must not glue
     _parity("F g(y)=y+1\nF main(){r=g(2)\n(r>2)?1:2\nO(r)}", "3")
+
+
+# ===========================================================================
+# 181b. bare list-literal statement (whitespace before `[` breaks index glue)
+# ===========================================================================
+
+def test_181b_list_lit_statement_after_assign():
+    # `xs=[1,2,3]` + next-line `[4,5,6]` is two statements, not `xs=[1,2,3][4`
+    _parity("F main(){xs=[1,2,3]\n[4,5,6]\nO(xs) O(\"done\")}", "[1,2,3]\ndone")
+
+
+def test_181b_list_lit_statement_same_line():
+    _parity("F main(){x=1 [2,3] O(x)}", "1")
+
+
+def test_181b_tight_index_still_works():
+    _parity("F main(){xs=[1,2,3] O(xs[0]) y=xs[1] O(y)}", "1\n2")
+
+
+def test_181b_spaced_index_is_juxtaposition():
+    # whitespace before `[` starts a new statement (list literal), like `(` (Item 181)
+    _parity("F main(){xs=[1,2,3] y=xs [0] O(y)}", "[1,2,3]")
 
 
 # ===========================================================================

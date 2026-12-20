@@ -410,6 +410,10 @@ class Parser:
                 self.expect("op", ")")
                 node = A.Call(fn=node, args=args, line=node.line, col=node.col)
             elif self.check("op", "["):
+                # Item 181/181b: whitespace before `[` starts a NEW statement
+                # (bare list literal), it does not index. Tight `x[i]` still indexes.
+                if self.peek().ws:
+                    break
                 self.next()
                 idx = self.parse_expr()
                 self.expect("op", "]")
