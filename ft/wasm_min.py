@@ -1,25 +1,26 @@
-"""Freestanding wasm32 backend: FT (compute + lists) -> C (no libc) -> .wasm.
+"""Freestanding wasm32 backend: FT (compute + lists + short ASCII strings)
+-> C (no libc) -> .wasm.
 
 Supports a practical subset used by cookbook-style programs:
   int arith, vars, if/ternary, while/for, calls, break/return,
   lists as tagged values in linear memory (nested lists ok),
-  builtins: O Z G P Sm Mn Mx Ab Iv Srt Rv Sl Lo Rg.
+  short ASCII strings (literals, ``Sv``/``to_str``, ``C``/``+`` concat,
+  ``O`` print, ``Z`` len, ``==``),
+  builtins: O Z G P Sm Mn Mx Ab Iv Srt Rv Sl Lo Rg Sv C.
 
-  Values are limited to null / bool / int / list (tags T_NUL/T_BOO/
-  T_INT/T_LST).  Freestanding deliberately EXCLUDES floats, strings,
-  maps and records so the module needs no libc and only two host
-  imports.  Consequently the string builtins Sp (split) / J (join) /
-  Sv (str) and every string-literal expression are NOT in this subset
-  (``WasmMinError: strings not in freestanding subset``); use the full
-  C path (``ft buildc``) or the JS backend when strings are required.
+  Values are null / bool / int / list / str (tags T_NUL/T_BOO/
+  T_INT/T_LST/T_STR).  Freestanding deliberately EXCLUDES floats, maps
+  and records so the module needs no libc and only two host imports.
 
-  DECISION (strings): not landed this pass — kept out on purpose. A real
-  string value would need a heap string header + ``to_str`` rendering +
-  UTF-8-vs-codepoint byte-exact ``Sp/J/Z/==`` to match the VM reference
-  (e.g. ``len("中") == 1`` but UTF-8 is 3 bytes), i.e. half a string lib
-  while preserving the no-libc / 2-import / i32-cell contract. Hard limit
-  and a scoped minimal follow-up (literals + ``O`` print + ``Sv`` + ``C``
-  concat, ASCII-only) are recorded in ``ft_docs/WASM.md``.
+  STRING SLICE (landed, ASCII-only): heap string header (len + pool
+  offset) + byte pool; ``A.Str`` literals, ``ft_fmt`` T_STR, ``Sv(x)``
+  = VM ``to_str``, ``C``/``+`` concat with ``to_str`` on both sides
+  when either side is a string, ``Z``/``==`` on strings.  Non-ASCII
+  string literals are rejected (``WasmMinError``) so ``Z`` cannot
+  silently diverge from the VM's codepoint length
+  (``len("中") == 1`` vs UTF-8 3 bytes).  ``Sp``/``J``/UTF-8 length
+  stay out of subset — use the full C path (``ft buildc``) or the JS
+  backend for those.
 
 Produced .wasm is imported into Node (env.print / env.print_str) or
 any host that provides those two imports.  Used to produce REAL .wasm
@@ -45,6 +46,7 @@ T_NUL = 0
 T_BOO = 1
 T_INT = 2
 T_LST = 3
+T_STR = 4
 
 # Minimal C runtime.  All FT values are `V {tag, val}`; lists live in a
 # static heap of i32 cells so the module is freestanding (no libc).
@@ -61,15 +63,21 @@ void ft_print_str(const char* p, int n);
 #define T_BOO 1
 #define T_INT 2
 #define T_LST 3
+#define T_STR 4
 
 #define FT_HEAP 65536
 static int ft_heap[FT_HEAP];
 static int ft_hp = 1;          /* 0 reserved = null handle */
 
+#define FT_SBUF 8192
+static char ft_sbuf[FT_SBUF];  /* string byte pool (ASCII) */
+static int ft_sp = 0;
+
 static V ft_vn(void) { V r; r.t = T_NUL; r.v = 0; return r; }
 static V ft_vi(int x) { V r; r.t = T_INT; r.v = x; return r; }
 static V ft_vb(int b) { V r; r.t = T_BOO; r.v = b ? 1 : 0; return r; }
 static V ft_vl(int p) { V r; r.t = T_LST; r.v = p; return r; }
+static V ft_vs(int p) { V r; r.t = T_STR; r.v = p; return r; }
 
 static int ft_as_int(V x) {
   if (x.t == T_INT) return x.v;
@@ -85,6 +93,22 @@ static int ft_alloc(int n) {
   }
   return p;
 }
+
+/* ---- strings (ASCII byte pool) ---- */
+/* handle p: heap[p]=len, heap[p+1]=byte offset into ft_sbuf */
+static int ft_str_from(const char* s, int n) {
+  int p = ft_alloc(2);
+  int off = ft_sp;
+  for (int i = 0; i < n; i++) {
+    if (ft_sp < FT_SBUF) ft_sbuf[ft_sp++] = s[i];
+    else { ft_print(-99999); break; }
+  }
+  ft_heap[p] = n;
+  ft_heap[p + 1] = off;
+  return p;
+}
+static int ft_str_len(int p) { return ft_heap[p]; }
+static const char* ft_str_ptr(int p) { return ft_sbuf + ft_heap[p + 1]; }
 
 /* list handle: heap[p]=len, heap[p+1]=cap, heap[p+2]=data
    element i = two cells at data+2*i : (tag, val) */
@@ -160,6 +184,7 @@ static void ft_fmt(V x, int depth) {
     return;
   }
   if (x.t == T_NUL) { ft_puts("null", 4); return; }
+  if (x.t == T_STR) { ft_puts(ft_str_ptr(x.v), ft_str_len(x.v)); return; }
   /* list */
   if (depth > 6) { ft_puts("[...]", 5); return; }
   int p = x.v;
@@ -182,8 +207,33 @@ static void ft_show(V x) {
   ft_print_str(ft_buf, ft_bn);
 }
 
+/* to_str(x) -> heap string (identity on T_STR) */
+static V ft_to_str(V x) {
+  if (x.t == T_STR) return x;
+  int save = ft_bn;
+  ft_bn = 0;
+  ft_fmt(x, 0);
+  int n = ft_bn;
+  V s = ft_vs(ft_str_from(ft_buf, n));
+  ft_bn = save;
+  return s;
+}
+
+static V ft_str_cat2(V a, V b) {
+  V sa = ft_to_str(a), sb = ft_to_str(b);
+  int la = ft_str_len(sa.v), lb = ft_str_len(sb.v);
+  char tmp[512];
+  int n = 0;
+  const char* pa = ft_str_ptr(sa.v);
+  const char* pb = ft_str_ptr(sb.v);
+  for (int i = 0; i < la && n < (int)sizeof(tmp); i++) tmp[n++] = pa[i];
+  for (int i = 0; i < lb && n < (int)sizeof(tmp); i++) tmp[n++] = pb[i];
+  return ft_vs(ft_str_from(tmp, n));
+}
+
 /* ---- numeric helpers ---- */
 static V ft_add(V a, V b) {
+  if (a.t == T_STR || b.t == T_STR) return ft_str_cat2(a, b);
   if (a.t == T_LST || b.t == T_LST) {
     /* list concat */
     if (a.t != T_LST || b.t != T_LST) return ft_vn();
@@ -194,6 +244,22 @@ static V ft_add(V a, V b) {
     return ft_vl(out);
   }
   return ft_vi(ft_as_int(a) + ft_as_int(b));
+}
+static V ft_cat(V a, V b) {
+  if (a.t == T_STR || b.t == T_STR) return ft_str_cat2(a, b);
+  if (a.t == T_LST || b.t == T_LST) {
+    if (a.t != T_LST || b.t != T_LST) return ft_vn();
+    int la = ft_list_len(a.v), lb = ft_list_len(b.v);
+    int out = ft_list_new(la + lb + 1);
+    for (int i = 0; i < la; i++) ft_list_push(out, ft_list_get(a.v, i));
+    for (int i = 0; i < lb; i++) ft_list_push(out, ft_list_get(b.v, i));
+    return ft_vl(out);
+  }
+  return ft_vn();
+}
+static V ft_len(V x) {
+  if (x.t == T_STR) return ft_vi(ft_str_len(x.v));
+  return ft_vi(ft_list_len(x.v));
 }
 static V ft_sub(V a, V b) { return ft_vi(ft_as_int(a) - ft_as_int(b)); }
 static V ft_mul(V a, V b) { return ft_vi(ft_as_int(a) * ft_as_int(b)); }
@@ -213,24 +279,26 @@ static V ft_mod(V a, V b) {
   return ft_vi(r);
 }
 static V ft_neg(V a) { return ft_vi(-ft_as_int(a)); }
-static V ft_not(V a) {
-  int t = 0;
-  if (a.t == T_BOO) t = a.v;
-  else if (a.t == T_INT) t = a.v != 0;
-  else if (a.t == T_LST) t = ft_list_len(a.v) != 0;
-  else t = 0;
-  return ft_vb(!t);
-}
 
 static int ft_truthy(V a) {
   if (a.t == T_BOO) return a.v;
   if (a.t == T_INT) return a.v != 0;
+  if (a.t == T_STR) return ft_str_len(a.v) != 0;
   if (a.t == T_LST) return ft_list_len(a.v) != 0;
   return 0;
 }
+static V ft_not(V a) { return ft_vb(!ft_truthy(a)); }
 
 static V ft_eq(V a, V b) {
   if (a.t != b.t) return ft_vb(0);
+  if (a.t == T_STR) {
+    int la = ft_str_len(a.v), lb = ft_str_len(b.v);
+    if (la != lb) return ft_vb(0);
+    const char* pa = ft_str_ptr(a.v);
+    const char* pb = ft_str_ptr(b.v);
+    for (int i = 0; i < la; i++) if (pa[i] != pb[i]) return ft_vb(0);
+    return ft_vb(1);
+  }
   if (a.t == T_LST) {
     int la = ft_list_len(a.v), lb = ft_list_len(b.v);
     if (la != lb) return ft_vb(0);
@@ -544,7 +612,7 @@ class WasmMinGen:
                 return f"ft_vi({int(n.value)})"
             raise WasmMinError("floats not in freestanding subset")
         if isinstance(n, A.Str):
-            raise WasmMinError("strings not in freestanding subset")
+            return self._str_lit(n.value)
         if isinstance(n, A.Bool):
             return f"ft_vb({1 if n.value else 0})"
         if isinstance(n, A.Null):
@@ -616,6 +684,32 @@ class WasmMinGen:
             return f"ft_list_get(({self.expr(n.obj)}).v, ft_as_int({self.expr(n.index)}))"
         raise WasmMinError(f"expr not in freestanding subset: {type(n).__name__}")
 
+    def _str_lit(self, s: str) -> str:
+        """Emit a short ASCII string literal as a heap string value."""
+        for ch in s:
+            o = ord(ch)
+            if o > 126 or (o < 32 and ch not in "\n\t\r"):
+                raise WasmMinError(
+                    "non-ASCII string literal not in freestanding subset "
+                    "(ASCII-only; Sp/J/UTF-8 length deferred)"
+                )
+        out: List[str] = []
+        for ch in s:
+            if ch == "\\":
+                out.append("\\\\")
+            elif ch == '"':
+                out.append('\\"')
+            elif ch == "\n":
+                out.append("\\n")
+            elif ch == "\t":
+                out.append("\\t")
+            elif ch == "\r":
+                out.append("\\r")
+            else:
+                out.append(ch)
+        body = "".join(out)
+        return f'ft_vs(ft_str_from("{body}", {len(s)}))'
+
     def _list_lit(self, n: A.ListLit) -> str:
         """Emit a list literal as an expression using a helper call with args.
 
@@ -650,8 +744,14 @@ class WasmMinGen:
             if len(args) != 1:
                 raise WasmMinError("O() one arg in subset")
             return f"(ft_show({self.expr(args[0])}), ft_vn())"
-        if name == "Z":  # len
-            return f"ft_vi(ft_list_len(({self.expr(args[0])}).v))"
+        if name == "Z":  # len (list or string)
+            return f"ft_len({self.expr(args[0])})"
+        if name in ("Sv", "str"):
+            return f"ft_to_str({self.expr(args[0])})"
+        if name in ("C", "concat"):
+            if len(args) != 2:
+                raise WasmMinError("C() two args in subset")
+            return f"ft_cat({self.expr(args[0])}, {self.expr(args[1])})"
         if name == "G":  # get
             return f"ft_list_get(({self.expr(args[0])}).v, ft_as_int({self.expr(args[1])}))"
         if name == "P":  # push (mutates, returns list)

@@ -11,15 +11,21 @@ void ft_print_str(const char* p, int n);
 #define T_BOO 1
 #define T_INT 2
 #define T_LST 3
+#define T_STR 4
 
 #define FT_HEAP 65536
 static int ft_heap[FT_HEAP];
 static int ft_hp = 1;          /* 0 reserved = null handle */
 
+#define FT_SBUF 8192
+static char ft_sbuf[FT_SBUF];  /* string byte pool (ASCII) */
+static int ft_sp = 0;
+
 static V ft_vn(void) { V r; r.t = T_NUL; r.v = 0; return r; }
 static V ft_vi(int x) { V r; r.t = T_INT; r.v = x; return r; }
 static V ft_vb(int b) { V r; r.t = T_BOO; r.v = b ? 1 : 0; return r; }
 static V ft_vl(int p) { V r; r.t = T_LST; r.v = p; return r; }
+static V ft_vs(int p) { V r; r.t = T_STR; r.v = p; return r; }
 
 static int ft_as_int(V x) {
   if (x.t == T_INT) return x.v;
@@ -35,6 +41,22 @@ static int ft_alloc(int n) {
   }
   return p;
 }
+
+/* ---- strings (ASCII byte pool) ---- */
+/* handle p: heap[p]=len, heap[p+1]=byte offset into ft_sbuf */
+static int ft_str_from(const char* s, int n) {
+  int p = ft_alloc(2);
+  int off = ft_sp;
+  for (int i = 0; i < n; i++) {
+    if (ft_sp < FT_SBUF) ft_sbuf[ft_sp++] = s[i];
+    else { ft_print(-99999); break; }
+  }
+  ft_heap[p] = n;
+  ft_heap[p + 1] = off;
+  return p;
+}
+static int ft_str_len(int p) { return ft_heap[p]; }
+static const char* ft_str_ptr(int p) { return ft_sbuf + ft_heap[p + 1]; }
 
 /* list handle: heap[p]=len, heap[p+1]=cap, heap[p+2]=data
    element i = two cells at data+2*i : (tag, val) */
@@ -110,6 +132,7 @@ static void ft_fmt(V x, int depth) {
     return;
   }
   if (x.t == T_NUL) { ft_puts("null", 4); return; }
+  if (x.t == T_STR) { ft_puts(ft_str_ptr(x.v), ft_str_len(x.v)); return; }
   /* list */
   if (depth > 6) { ft_puts("[...]", 5); return; }
   int p = x.v;
@@ -132,8 +155,33 @@ static void ft_show(V x) {
   ft_print_str(ft_buf, ft_bn);
 }
 
+/* to_str(x) -> heap string (identity on T_STR) */
+static V ft_to_str(V x) {
+  if (x.t == T_STR) return x;
+  int save = ft_bn;
+  ft_bn = 0;
+  ft_fmt(x, 0);
+  int n = ft_bn;
+  V s = ft_vs(ft_str_from(ft_buf, n));
+  ft_bn = save;
+  return s;
+}
+
+static V ft_str_cat2(V a, V b) {
+  V sa = ft_to_str(a), sb = ft_to_str(b);
+  int la = ft_str_len(sa.v), lb = ft_str_len(sb.v);
+  char tmp[512];
+  int n = 0;
+  const char* pa = ft_str_ptr(sa.v);
+  const char* pb = ft_str_ptr(sb.v);
+  for (int i = 0; i < la && n < (int)sizeof(tmp); i++) tmp[n++] = pa[i];
+  for (int i = 0; i < lb && n < (int)sizeof(tmp); i++) tmp[n++] = pb[i];
+  return ft_vs(ft_str_from(tmp, n));
+}
+
 /* ---- numeric helpers ---- */
 static V ft_add(V a, V b) {
+  if (a.t == T_STR || b.t == T_STR) return ft_str_cat2(a, b);
   if (a.t == T_LST || b.t == T_LST) {
     /* list concat */
     if (a.t != T_LST || b.t != T_LST) return ft_vn();
@@ -144,6 +192,22 @@ static V ft_add(V a, V b) {
     return ft_vl(out);
   }
   return ft_vi(ft_as_int(a) + ft_as_int(b));
+}
+static V ft_cat(V a, V b) {
+  if (a.t == T_STR || b.t == T_STR) return ft_str_cat2(a, b);
+  if (a.t == T_LST || b.t == T_LST) {
+    if (a.t != T_LST || b.t != T_LST) return ft_vn();
+    int la = ft_list_len(a.v), lb = ft_list_len(b.v);
+    int out = ft_list_new(la + lb + 1);
+    for (int i = 0; i < la; i++) ft_list_push(out, ft_list_get(a.v, i));
+    for (int i = 0; i < lb; i++) ft_list_push(out, ft_list_get(b.v, i));
+    return ft_vl(out);
+  }
+  return ft_vn();
+}
+static V ft_len(V x) {
+  if (x.t == T_STR) return ft_vi(ft_str_len(x.v));
+  return ft_vi(ft_list_len(x.v));
 }
 static V ft_sub(V a, V b) { return ft_vi(ft_as_int(a) - ft_as_int(b)); }
 static V ft_mul(V a, V b) { return ft_vi(ft_as_int(a) * ft_as_int(b)); }
@@ -163,24 +227,26 @@ static V ft_mod(V a, V b) {
   return ft_vi(r);
 }
 static V ft_neg(V a) { return ft_vi(-ft_as_int(a)); }
-static V ft_not(V a) {
-  int t = 0;
-  if (a.t == T_BOO) t = a.v;
-  else if (a.t == T_INT) t = a.v != 0;
-  else if (a.t == T_LST) t = ft_list_len(a.v) != 0;
-  else t = 0;
-  return ft_vb(!t);
-}
 
 static int ft_truthy(V a) {
   if (a.t == T_BOO) return a.v;
   if (a.t == T_INT) return a.v != 0;
+  if (a.t == T_STR) return ft_str_len(a.v) != 0;
   if (a.t == T_LST) return ft_list_len(a.v) != 0;
   return 0;
 }
+static V ft_not(V a) { return ft_vb(!ft_truthy(a)); }
 
 static V ft_eq(V a, V b) {
   if (a.t != b.t) return ft_vb(0);
+  if (a.t == T_STR) {
+    int la = ft_str_len(a.v), lb = ft_str_len(b.v);
+    if (la != lb) return ft_vb(0);
+    const char* pa = ft_str_ptr(a.v);
+    const char* pb = ft_str_ptr(b.v);
+    for (int i = 0; i < la; i++) if (pa[i] != pb[i]) return ft_vb(0);
+    return ft_vb(1);
+  }
   if (a.t == T_LST) {
     int la = ft_list_len(a.v), lb = ft_list_len(b.v);
     if (la != lb) return ft_vb(0);
@@ -286,7 +352,7 @@ V f_bsearch(V xs, V target) {
   V mid = ft_vn();
   V v = ft_vn();
   lo = ft_vi(0);
-  hi = ft_sub(ft_vi(ft_list_len((xs).v)), ft_vi(1));
+  hi = ft_sub(ft_len(xs), ft_vi(1));
   if (ft_truthy(ft_lt(hi, ft_vi(0)))) {
     return ft_sub(ft_vi(0), ft_vi(1));
   }

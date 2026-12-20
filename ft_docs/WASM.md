@@ -48,9 +48,11 @@ node ft_examples/run_wasm.js p.wasm
 | 列表字面量 / 嵌套列表 | ✅（≤8 元素/字面量） | ✅ | 之后 `P` 扩容 |
 | `P/Z/G/Sm/Mn/Mx/Ab/Iv` | ✅ | ✅ | |
 | `Srt/Rv/Sl` | ✅ | ✅ | 整数排序（插入排序） |
-| `O(...)` 打印 int / list | ✅ | ✅ | 格式与 VM 一致 |
-| float / 字符串 / map / record | ❌ | ✅（完整 C runtime） | freestanding 刻意排除 |
-| 字符串内置 `Sp`/`J`/`Sv` | ❌ | ✅ | 依赖字符串，freestanding 无字符串故排除 |
+| `O(...)` 打印 int / list / str | ✅ | ✅ | 格式与 VM 一致 |
+| 短 ASCII 字符串字面量 | ✅ | ✅ | 非 ASCII 字面量拒绝（见下） |
+| `Sv` / `to_str` · `C`/`+` 字符串拼接 | ✅ | ✅ | `to_str` 两侧；`Z`/`==` 支持 str |
+| float / map / record | ❌ | ✅（完整 C runtime） | freestanding 刻意排除 |
+| 字符串内置 `Sp`/`J` · UTF-8 长度 | ❌ | ✅ | 码点 vs 字节对齐另立阶段 |
 | lambda / `Mp`/`Flt` | ❌ | ✅ | 需闭包 |
 | import 多文件 | ❌ | ✅ | |
 | WASI fd/文件 | ❌ | 需 wasi-sdk | |
@@ -70,31 +72,27 @@ node ft_examples/run_wasm.js p.wasm
 | two-sum | `cb_two_sum.ft` | ✅ | ✅ | 嵌套 while + 早退 return |
 
 以上 9 个由 `ft_tests/test_wasm_more.py` 覆盖（无 clang/node 时 skip）。
-Freestanding 子集只有 int/bool/null/list，故 cookbook 程序不使用字符串/浮点/map。
-字符串内置 `Sp`/`J`/`Sv` 与字符串字面量**不在** freestanding 子集内（见 `ft/wasm_min.py`
-docstring 与下表）；需要字符串时走完整 C 路径（`ft buildc`）或 JS 后端。
+Freestanding 子集有 int/bool/null/list + **短 ASCII 字符串**（字面量、`Sv`、`C`/`+`、`O`、`Z`、`==`），
+cookbook 程序本身仍不依赖字符串/浮点/map。`Sp`/`J` 与 UTF-8 长度语义**不在** freestanding 子集内；
+需要完整字符串库时走 `ft buildc` 或 JS 后端。
 
-### 字符串子集 — 决策（hard limit）
+### 字符串子集 — 决策（已落地最小切片 + 仍保留的硬上限）
 
-**决策**：本轮**不**把字符串塞进 freestanding 子集，维持上表的 ❌，并在此记录硬上限与原因，
-以便后续按范围落地最小可用子集。
-
-**为什么「太大」**（不做的理由）：
-- 现值模型是 `V {t, v}`（两个 `int`），freestanding 依赖「无 libc、只 2 个 host import」。
-  真正的字符串值需要：堆上字符串头 + 长度、`to_str` 语义（int/bool/null/list→文本）的
-  渲染、以及 `Sp`/`J`/`==`/`Z` 对 **UTF-8 字节 vs 码点** 的字节级一致（VM `len("中")=1`
-  但 UTF-8 是 3 字节），任何一项对齐不上都会让 wasm 输出与 VM 参考逐字节不等，直接翻红
-  `test_wasm_more`（acceptance2 单测行）。
-- 为保持「无 libc / 仅 2 import / 堆只用 i32 cell」的契约，字符串必须走手写分配器 + 逐字节
-  拷贝，等价于在子集里重做半个字符串库——这超出一次收尾改动的安全范围。
-
-**最小可落地子集（follow-up 范围，按此实现即可翻绿）**：
-1. `A.Str` 字面量 → `ft_str_from(bytes, len)`（堆上字符串，字节/ASCII 口径）。
-2. `ft_fmt` 增加 `T_STR`：`O("hi")` 原样打印。
+**已落地（follow-up 完成）**：
+1. `A.Str` 字面量 → `ft_str_from(bytes, len)`（堆上字符串头 + 字节池，ASCII 口径）。
+2. `ft_fmt` 支持 `T_STR`：`O("hi")` 原样打印；列表内嵌字符串同样按 `to_str` 渲染。
 3. `Sv(x)` = `to_str(x)` 渲染成字符串；`C`/`+` 对字符串做 concat（`to_str` 两侧）。
-4. 仅保证**短 ASCII 串**；`Sp`/`J`/UTF-8 长度另立阶段。
+4. `Z`/`==`/真值（非空）支持 `T_STR`。测试：`ft_tests/test_wasm_more.py::test_wasm_strings_slice`
+   （与 VM 参考逐字节对齐）。
 
-在此之前的取舍：需要字符串请用 `ft buildc`（完整 C runtime）或 JS 后端。
+**仍排除（硬上限，原因如下）**：
+- 真正完整的字符串库需要 UTF-8-vs-码点字节级一致（VM `len("中")=1` 但 UTF-8 是 3 字节）、
+  `Sp`/`J` 切分拼接、以及与 VM 相同的 `to_str` 边角（float 尾零、map/record）。任何一项对齐不上
+  都会让 wasm 输出与 VM 参考逐字节不等，直接翻红 `test_wasm_more`（acceptance2 单测行）。
+- 为保持「无 libc / 仅 2 import / 堆只用 i32 cell」的契约，字符串走手写分配器 + 逐字节拷贝。
+- 因此：**非 ASCII 字符串字面量在编译期拒绝**（`WasmMinError`），`Sp`/`J`/UTF-8 长度另立阶段。
+
+在此之前的取舍：需要完整字符串语义请用 `ft buildc`（完整 C runtime）或 JS 后端。
 
 ### 工具链（本机 2026-12）
 

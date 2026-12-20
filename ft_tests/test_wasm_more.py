@@ -117,6 +117,59 @@ def test_freestanding_lists_runtime():
     assert got == expect, f"wasm={got!r} vm={expect!r}"
 
 
+def test_wasm_strings_slice():
+    """Minimal ASCII string slice: literals, Sv, C/+, O, Z, ==."""
+    from ft.wasm_min import WasmMinError
+
+    src = (
+        "F main(){\n"
+        '  O("hi")\n'
+        "  O(Sv(12))\n"
+        "  O(Sv(true))\n"
+        "  O(Sv(null))\n"
+        '  O(C("a","b"))\n'
+        '  O("x"+1)\n'
+        "  O(Sv([1,2]))\n"
+        '  O(Z("hello"))\n'
+        '  O("ab"=="a"+"b")\n'
+        '  O(C("ab",[1]))\n'
+        '  O(Sv([1,"a"]))\n'
+        '  s="hey"\n'
+        '  O(s+"!")\n'
+        "  O(!\"\")\n"
+        "}\n"
+    )
+    expect = _vm_output(src)
+    c = emit_freestanding_c(src)
+    assert "ft_str_from" in c and "ft_to_str" in c
+
+    # non-ASCII literal stays out of subset
+    try:
+        emit_freestanding_c('F main(){O("中")}')
+        raise AssertionError("non-ASCII literal should be rejected")
+    except WasmMinError:
+        pass
+
+    clang = find_clang()
+    if not clang:
+        return _skip("no clang")
+    node = shutil.which("node")
+    if not node:
+        return _skip("no node")
+    c_path = ROOT / "ft_examples" / "_wsm_str.c"
+    w_path = ROOT / "ft_examples" / "_wsm_str.wasm"
+    c_path.write_text(c, encoding="utf-8")
+    ok, msg = compile_wasm(str(c_path), str(w_path), clang)
+    if not ok:
+        return _skip(f"compile failed: {msg[:120]}")
+    r = subprocess.run(
+        [node, str(RUNNER), str(w_path)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    got = (r.stdout or "").strip()
+    assert got == expect, f"wasm={got!r} vm={expect!r} err={r.stderr!r}"
+
+
 if __name__ == "__main__":
     for n, fn in list(globals().items()):
         if n.startswith("test_") and callable(fn):
