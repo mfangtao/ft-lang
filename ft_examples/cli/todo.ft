@@ -1,0 +1,208 @@
+// todo.ft — a tiny persistent todo CLI written in FT.
+//
+// usage:
+//   python -m ft run ft_examples/cli/todo.ft <command> [args]
+//
+// commands:
+//   add <text>    add a new pending todo
+//   list          list all todos
+//   done <id>     mark a todo done
+//   rm <id>       remove a todo
+//   stats         show counts
+//   clear         remove all done todos
+//
+// state lives in ./todo.json (created on first write).
+
+F usage(){
+  O("todo — persistent todo CLI")
+  O("usage: ft run todo.ft <command> [args]")
+  O("  add <text>    add a new pending todo")
+  O("  list          list all todos")
+  O("  done <id>     mark a todo done")
+  O("  rm <id>       remove a todo")
+  O("  stats         show counts")
+  O("  clear         remove all done todos")
+}
+
+F blank(){
+  {"items":[],"next":1}
+}
+
+F load(p){
+  T Exist(p)==false{
+    return blank()
+  }
+  raw=Read(p)
+  T raw==null{
+    return blank()
+  }
+  d=Guard(JsonP(raw),null)
+  T d==null{
+    return blank()
+  }
+  T Y(d)!="m"{
+    return blank()
+  }
+  T H(d,"items")==false{
+    return blank()
+  }
+  T Y(d["items"])!="l"{
+    return blank()
+  }
+  T H(d,"next")==false{
+    return blank()
+  }
+  T Y(d["next"])!="n"{
+    return blank()
+  }
+  d
+}
+
+F save(p,d){
+  Write(p,JsonS(d))
+}
+
+F find(items,id){
+  V it items{
+    T it["id"]==id{
+      return it
+    }
+  }
+  null
+}
+
+F mark(items,id,done){
+  V it items{
+    T it["id"]==id{
+      it["done"]=done
+      return true
+    }
+  }
+  false
+}
+
+F drop(items,id){
+  out=[]
+  V it items{
+    T it["id"]!=id{
+      P(out,it)
+    }
+  }
+  out
+}
+
+F need(args,n,cmd){
+  T Z(args)<n{
+    O("error: "+cmd+" needs more arguments")
+    Exit(2)
+  }
+}
+
+F parseId(args,cmd){
+  T Z(args)<2{
+    O("error: "+cmd+" needs <id>")
+    Exit(2)
+  }
+  id=Guard(Iv(args[1]),-1)
+  T id<1{
+    O("error: bad id "+args[1])
+    Exit(2)
+  }
+  id
+}
+
+F main(){
+  a=Argv()
+  T Z(a)==0{
+    usage()
+    return
+  }
+  cmd=a[0]
+  p="todo.json"
+  d=load(p)
+  items=d["items"]
+
+  T cmd=="add"{
+    need(a,2,"add")
+    id=d["next"]
+    P(items,{"id":id,"text":a[1],"done":false})
+    d["items"]=items
+    d["next"]=id+1
+    save(p,d)
+    O("added:"+Sv(id))
+    return
+  }
+
+  T cmd=="list"{
+    T Z(items)==0{
+      O("(empty)")
+      return
+    }
+    V it items{
+      box="[ ]"
+      T it["done"]{
+        box="[x]"
+      }
+      O(box+" "+Sv(it["id"])+" "+it["text"])
+    }
+    return
+  }
+
+  T cmd=="done"{
+    id=parseId(a,"done")
+    T mark(items,id,true)==false{
+      O("error: no todo "+Sv(id))
+      Exit(1)
+    }
+    d["items"]=items
+    save(p,d)
+    O("done:"+Sv(id))
+    return
+  }
+
+  T cmd=="rm"{
+    id=parseId(a,"rm")
+    T find(items,id)==null{
+      O("error: no todo "+Sv(id))
+      Exit(1)
+    }
+    items=drop(items,id)
+    d["items"]=items
+    save(p,d)
+    O("rm:"+Sv(id))
+    return
+  }
+
+  T cmd=="stats"{
+    dn=0
+    V it items{
+      T it["done"]{
+        dn=dn+1
+      }
+    }
+    O("total:"+Sv(Z(items)))
+    O("done:"+Sv(dn))
+    O("pending:"+Sv(Z(items)-dn))
+    return
+  }
+
+  T cmd=="clear"{
+    kept=[]
+    nrm=0
+    V it items{
+      T it["done"]{
+        nrm=nrm+1
+      }:{
+        P(kept,it)
+      }
+    }
+    d["items"]=kept
+    save(p,d)
+    O("cleared:"+Sv(nrm))
+    return
+  }
+
+  O("error: unknown command "+cmd)
+  usage()
+  Exit(2)
+}

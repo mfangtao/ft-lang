@@ -150,6 +150,19 @@ F main(){
 }
 ```
 
+CLI tool pattern — `Argv()` dispatch, `Guard(JsonP)` recovery, `Exit(n)`
+status (full app: [`ft_examples/cli/todo.ft`](../ft_examples/cli/todo.ft)):
+
+```text
+F main(){
+  a=Argv()
+  T Z(a)==0{O("usage: prog <cmd> [args]") return}
+  T a[0]=="hi"{O("hi") return}
+  O("error: unknown "+a[0])
+  Exit(2)
+}
+```
+
 ## Score this card on a model
 
 To measure how well a model generates FT from this card's surface, use the

@@ -85,6 +85,7 @@ for _mod in (
     "ft_tests.test_wasm_min",
     "ft_tests.test_wasm_more",
     "ft_tests.test_native_vm",
+    "ft_tests.test_cli_todo",
 ):
     add(_mod.replace("ft_tests.", ""), [PY, "-m", _mod])
 

@@ -5,23 +5,26 @@
 ## 当前进度（截至 2026-12-20）
 
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
-- 门禁：`acceptance2` **48/48** · multimodel **20 题** · 生成流水线 **卡→lint→评分→修复**
+- 门禁：`acceptance2` **49/49** · multimodel **20 题** · 生成流水线 **卡→lint→评分→修复**
 - 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~10ms）
 - VM 已多轮优化至 fib22 **~76ms**（superop、Frame 复用、`_exec_tern` 等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
 - `ft lint --fix` L001–L013；发版自动 bump Scoop/Homebrew
 - **语句位裸列表字面量**：`[a,b,c]` 可作语句（parser 对 `[` 同 `(` 打断粘连）；AGENT_CARD 已注明
 - **L005 范围形态**：`V x in a..b` → `V x Rg(a,b)`（`0..b`→`Rg(b)`），不再输出非法 `V x a..b`；parse-oracle 门控
+- **CLI 真实示例**：`ft_examples/cli/todo.ft` 完整 todo 工具（Argv 分发 / `Guard(JsonP)` 容错 / `Exit(n)` 状态码 / JSON 持久化）；`ft_tests/test_cli_todo.py` 6 项契约测试；AGENT_CARD 增「CLI tool pattern」
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **优先做 1–3；没有依赖或环境限制就不要跳去 VM 微优化。**
 
 1. **N≥20 采样评测**（Pro 档首稿均值/方差）— 若本机仍无 `DEEPSEEK_API_KEY`/`ARK_API_KEY`，跳到 2
-2. **任务包/真实示例**再 +2–5 题或 1 个 CLI 应用（优先用户可见）
-3. **文档**：把「生成流水线」写成 5 步上手（README 摘要级）
+2. **文档**：把「生成流水线」写成 5 步上手（README 摘要级）
+3. **任务包再 +2–5 题**（t21–t25，字符串/解析/状态机类）— 扩评测面
 4. （可选，低于以上）VM 微雕 / wasm Sp/J / native 默认叙事再润色
 5. （可选）REPL `_seen` 性能、native 20ms 边界调优
+
+> 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 
 ## 方向判对（每轮记录）
 
@@ -29,6 +32,7 @@
 |---|---|---|---|
 | 2026-12-20 parser list-stmt | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；解析/语句位可用性，对齐「AI 生成好用」 | — |
 | 2026-12-20 L005 range | OK | 按优先级做 lint 修复（第 1 项无 API key 顺延）；生成流水线 lint 关卡产出合法 FT，对齐「AI 生成好用」 | — |
+| 2026-12-20 CLI todo.ft | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；用户可见真实示例 + AGENT_CARD CLI 模式，对齐「生态级/可开发/AI 好用」 | — |
 
 ## 执行约定（定时任务）
 
