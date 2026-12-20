@@ -1,0 +1,28 @@
+F main(){
+  tpl="Hello {{name}}, you have {{n}} new messages. Visit {{url}}!"
+  data={"name":"Ada","n":3,"topic":"FT"}
+  out=tpl
+  V k Srt(K(data)){
+    out=Rep(out,"{{"+k+"}}",Sv(data[k]))
+  }
+  O("render:"+out)
+  subs=0
+  V k Srt(K(data)){
+    T Cn(tpl,"{{"+k+"}}"){
+      subs=subs+1
+    }
+  }
+  O("subs:"+Sv(subs))
+  pieces=Sp(out,"{{")
+  missing=0
+  fixed=pieces[0]
+  i=1
+  ~ i<Z(pieces){
+    q=Sp(pieces[i],"}}")
+    missing=missing+1
+    fixed=fixed+"??"+G(q,1,"")
+    i=i+1
+  }
+  O("missing:"+Sv(missing))
+  O("filled:"+fixed)
+}

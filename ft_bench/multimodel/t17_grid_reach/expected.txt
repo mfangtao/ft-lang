@@ -1,0 +1,5 @@
+reach:28
+max_dist:10
+open:28
+walls:8
+unreach:0

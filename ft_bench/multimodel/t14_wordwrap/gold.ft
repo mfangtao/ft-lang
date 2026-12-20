@@ -1,0 +1,41 @@
+F main(){
+  words=Sp("the quick brown fox jumps over the lazy dog"," ")
+  w=8
+  lines=[]
+  cur=""
+  V x words{
+    T cur==""{
+      cur=x
+    }:{
+      T Z(cur)+1+Z(x)<=w{
+        cur=cur+" "+x
+      }:{
+        P(lines,cur)
+        cur=x
+      }
+    }
+  }
+  T cur!=""{
+    P(lines,cur)
+  }
+  O("n_lines:"+Sv(Z(lines)))
+  i=0
+  V l lines{
+    i=i+1
+    O("L"+Sv(i)+":"+l)
+  }
+  ml=0
+  V l lines{
+    T Z(l)>ml{
+      ml=Z(l)
+    }
+  }
+  O("max_width:"+Sv(ml))
+  wide=""
+  V l lines{
+    T Z(l)==ml&&wide==""{
+      wide=l
+    }
+  }
+  O("widest:"+wide)
+}

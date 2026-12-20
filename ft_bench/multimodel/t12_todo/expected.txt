@@ -1,0 +1,9 @@
+n:4
+done:2
+pending:2
+todo:write docs
+todo:add tests
+done_after:3
+pending_after:1
+first_pending:add tests
+last_done:refactor

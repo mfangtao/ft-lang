@@ -66,7 +66,7 @@ $env:DEEPSEEK_API_KEY = "..."          # or ARK_API_KEY via --api-key-env
 $env:DEEPSEEK_BASE    = "https://api.deepseek.com"
 # Ark: https://ark.cn-beijing.volces.com/api/v3
 
-# A) multimodel kit (10 tasks)
+# A) multimodel kit (20 tasks)
 python scripts/gen_pipeline.py --vendor my_model --model deepseek-v4-pro-ga-260813
 
 # B) a single custom task dir

@@ -1,8 +1,8 @@
 {
   "summary": {
     "ft": {
-      "ok": 10,
-      "total": 10
+      "ok": 20,
+      "total": 20
     }
   },
   "rows": [
@@ -75,6 +75,76 @@
       "error": "",
       "chars": 868,
       "lines": 32
+    },
+    {
+      "id": "t11_csv_sales",
+      "ok": true,
+      "error": "",
+      "chars": 558,
+      "lines": 30
+    },
+    {
+      "id": "t12_todo",
+      "ok": true,
+      "error": "",
+      "chars": 754,
+      "lines": 40
+    },
+    {
+      "id": "t13_roman",
+      "ok": true,
+      "error": "",
+      "chars": 863,
+      "lines": 50
+    },
+    {
+      "id": "t14_wordwrap",
+      "ok": true,
+      "error": "",
+      "chars": 554,
+      "lines": 41
+    },
+    {
+      "id": "t15_ledger",
+      "ok": true,
+      "error": "",
+      "chars": 604,
+      "lines": 40
+    },
+    {
+      "id": "t16_rpn",
+      "ok": true,
+      "error": "",
+      "chars": 449,
+      "lines": 24
+    },
+    {
+      "id": "t17_grid_reach",
+      "ok": true,
+      "error": "",
+      "chars": 896,
+      "lines": 52
+    },
+    {
+      "id": "t18_template",
+      "ok": true,
+      "error": "",
+      "chars": 537,
+      "lines": 28
+    },
+    {
+      "id": "t19_cal",
+      "ok": true,
+      "error": "",
+      "chars": 1061,
+      "lines": 58
+    },
+    {
+      "id": "t20_records",
+      "ok": true,
+      "error": "",
+      "chars": 754,
+      "lines": 40
     }
   ]
 }

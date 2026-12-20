@@ -1,0 +1,50 @@
+F vals(){
+  [1000,900,500,400,100,90,50,40,10,9,5,4,1]
+}
+F syms(){
+  ["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"]
+}
+F roman(n){
+  out=""
+  vv=vals()
+  ss=syms()
+  i=0
+  ~ i<Z(vv){
+    ~ n>=vv[i]{
+      out=out+ss[i]
+      n=n-vv[i]
+    }
+    i=i+1
+  }
+  out
+}
+F decode(s){
+  vals={"M":1000,"D":500,"C":100,"L":50,"X":10,"V":5,"I":1}
+  total=0
+  prev=0
+  i=Z(s)-1
+  ~ i>=0{
+    v=G(vals,s[i],0)
+    T v<prev{
+      total=total-v
+    }:{
+      total=total+v
+      prev=v
+    }
+    i=i-1
+  }
+  total
+}
+F main(){
+  O("roman_4:"+roman(4))
+  O("roman_9:"+roman(9))
+  O("roman_40:"+roman(40))
+  O("roman_44:"+roman(44))
+  O("roman_90:"+roman(90))
+  O("roman_99:"+roman(99))
+  O("roman_444:"+roman(444))
+  O("roman_999:"+roman(999))
+  O("roman_1987:"+roman(1987))
+  O("decode_MCMLXXXVII:"+Sv(decode("MCMLXXXVII")))
+  O("decode_XLIV:"+Sv(decode("XLIV")))
+}

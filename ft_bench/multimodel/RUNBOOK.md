@@ -71,6 +71,16 @@ Task list (id → prompt file):
 | t08_brackets | `ft_bench/multimodel/t08_brackets/prompt.md` |
 | t09_gradebook | `ft_bench/multimodel/t09_gradebook/prompt.md` |
 | t10_json_roundtrip | `ft_bench/multimodel/t10_json_roundtrip/prompt.md` |
+| t11_csv_sales | `ft_bench/multimodel/t11_csv_sales/prompt.md` |
+| t12_todo | `ft_bench/multimodel/t12_todo/prompt.md` |
+| t13_roman | `ft_bench/multimodel/t13_roman/prompt.md` |
+| t14_wordwrap | `ft_bench/multimodel/t14_wordwrap/prompt.md` |
+| t15_ledger | `ft_bench/multimodel/t15_ledger/prompt.md` |
+| t16_rpn | `ft_bench/multimodel/t16_rpn/prompt.md` |
+| t17_grid_reach | `ft_bench/multimodel/t17_grid_reach/prompt.md` |
+| t18_template | `ft_bench/multimodel/t18_template/prompt.md` |
+| t19_cal | `ft_bench/multimodel/t19_cal/prompt.md` |
+| t20_records | `ft_bench/multimodel/t20_records/prompt.md` |
 
 **Temperature:** report whatever you used. `temperature=0` (or the vendor's
 "default deterministic") is the most reproducible; a non-zero sample is fine
@@ -95,13 +105,14 @@ ft_bench/multimodel/vendors/<vendor>/
     t02_inventory.ft
     …
     t10_json_roundtrip.ft
+    … t20_records.ft
   <vendor>_results.json      # written by the grader
   <vendor>_payload.json      # written by the grader
   <vendor>_tokens.json       # written by the counter
   <vendor>_report.md         # your narrative (see §6)
 ```
 
-Quick check — 10 files, names match the ids above:
+Quick check — 20 files, names match the ids above:
 
 ```powershell
 Get-ChildItem ft_bench/multimodel/vendors/<vendor>/solutions -Name

@@ -1,0 +1,8 @@
+rec0:ok
+rec1:name
+rec2:email
+rec3:qty
+rec4:email,qty
+n_ok:1
+n_bad:4
+ok_rate:0.2

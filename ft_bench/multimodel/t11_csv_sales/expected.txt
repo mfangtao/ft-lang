@@ -1,0 +1,7 @@
+region_east:12.5
+region_north:27.5
+region_south:12.5
+n_rows:5
+grand:52.5
+top:north
+avg:10.5

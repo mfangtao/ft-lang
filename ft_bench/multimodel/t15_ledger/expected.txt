@@ -1,0 +1,12 @@
+row_1:100
+row_2:70
+row_3:80
+row_4:35
+row_5:30
+row_6:110
+final:110
+min:30
+min_at:5
+max:110
+max_at:6
+n_negative:0

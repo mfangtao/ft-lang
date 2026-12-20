@@ -1,0 +1,10 @@
+n_lines:7
+L1:the
+L2:quick
+L3:brown
+L4:fox
+L5:jumps
+L6:over the
+L7:lazy dog
+max_width:8
+widest:over the

@@ -1,0 +1,40 @@
+F main(){
+  items=[{"id":1,"text":"write docs","done":false},{"id":2,"text":"fix bug","done":true},{"id":3,"text":"add tests","done":false},{"id":4,"text":"refactor","done":true}]
+  O("n:"+Sv(Z(items)))
+  dn=0
+  V it items{
+    T it["done"]{
+      dn=dn+1
+    }
+  }
+  O("done:"+Sv(dn))
+  O("pending:"+Sv(Z(items)-dn))
+  V it items{
+    T it["done"]==false{
+      O("todo:"+it["text"])
+    }
+  }
+  items[0]["done"]=true
+  dn2=0
+  V it items{
+    T it["done"]{
+      dn2=dn2+1
+    }
+  }
+  O("done_after:"+Sv(dn2))
+  O("pending_after:"+Sv(Z(items)-dn2))
+  fp=""
+  V it items{
+    T it["done"]==false&&fp==""{
+      fp=it["text"]
+    }
+  }
+  O("first_pending:"+fp)
+  ld=""
+  V it items{
+    T it["done"]{
+      ld=it["text"]
+    }
+  }
+  O("last_done:"+ld)
+}

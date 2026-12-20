@@ -1,0 +1,7 @@
+leap_2024:true
+leap_1900:false
+leap_2000:true
+dow_2026_12_20:Sun
+days_2026:353
+plus_100:2027-03-30
+dow_plus_100:Tue

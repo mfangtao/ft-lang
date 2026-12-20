@@ -11,7 +11,7 @@ A task dir is:
 
 Examples
 --------
-# 1) Multimodel kit (10 built-in tasks)
+# 1) Multimodel kit (20 built-in tasks)
 $env:DEEPSEEK_API_KEY = "..."
 $env:DEEPSEEK_BASE    = "https://ark.cn-beijing.volces.com/api/v3"   # or DeepSeek
 python scripts/gen_pipeline.py --vendor my_model --model deepseek-v4-pro-ga-260813

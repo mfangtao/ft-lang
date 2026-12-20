@@ -2,7 +2,7 @@
 
 Official generate→lint→grade→repair pipeline (see docs/GEN_PIPELINE.md).
 
-Usage (multimodel kit, default 10 tasks):
+Usage (multimodel kit, default 20 tasks):
   DEEPSEEK_API_KEY=... DEEPSEEK_BASE=... \
     python ft_bench/multimodel/pipeline_fix.py --vendor name --model MODEL
 

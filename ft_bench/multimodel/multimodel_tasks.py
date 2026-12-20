@@ -1,4 +1,4 @@
-"""Multi-model generation eval kit — task index (10 medium tasks).
+"""Multi-model generation eval kit — task index (20 medium tasks).
 
 Each task lives in `ft_bench/multimodel/<id>/` with:
   prompt.md    — the prompt handed to the model (task contract)
@@ -61,5 +61,55 @@ TASKS = [
         "id": "t10_json_roundtrip",
         "title": "JsonS/JsonP + file round-trip field verification",
         "features": ["JsonS/JsonP", "Write/Read", "nested maps/lists", "type checks"],
+    },
+    {
+        "id": "t11_csv_sales",
+        "title": "CSV sales aggregation by region (revenue/top/avg)",
+        "features": ["Sp/Iv/Fv", "maps accumulate", "float money", "Srt(K)", "true div"],
+    },
+    {
+        "id": "t12_todo",
+        "title": "todo list status report + nested-index toggle",
+        "features": ["list-of-maps", "bool strictness", "x[i][j]=", "ordered output"],
+    },
+    {
+        "id": "t13_roman",
+        "title": "Roman numeral encode/decode (subtractive form)",
+        "features": ["while", "greedy table walk", "s[i] char read", "right-to-left scan"],
+    },
+    {
+        "id": "t14_wordwrap",
+        "title": "greedy word wrap at width 8",
+        "features": ["nested T/else", "string build", "Z", "first-max walk"],
+    },
+    {
+        "id": "t15_ledger",
+        "title": "running balance + min/max tracking with first-occurrence",
+        "features": ["Fv parse", "float balance", "i==1 init branch", "multi-stmt blocks"],
+    },
+    {
+        "id": "t16_rpn",
+        "title": "RPN evaluator stack + Guard error path",
+        "features": ["list-as-stack", "Sl pop", "Guard", "ternary chain", "Iv"],
+    },
+    {
+        "id": "t17_grid_reach",
+        "title": "BFS flood fill over a char grid",
+        "features": ["nested lists", "grid[r][c]", "queue via Sl", "H/S visit map", "&& bounds"],
+    },
+    {
+        "id": "t18_template",
+        "title": "{{key}} template render + missing-key policy",
+        "features": ["Rep", "Cn", "Sp multi-char delim", "Srt(K)", "string scan"],
+    },
+    {
+        "id": "t19_cal",
+        "title": "leap years, day-of-week, date arithmetic",
+        "features": ["floor div algorithm", "return [..]", "p2 zero-pad", "T-tail bool print"],
+    },
+    {
+        "id": "t20_records",
+        "title": "record validation report with multi-error rows",
+        "features": ["Cn validation", "J join", "error accumulation", "true div rate"],
     },
 ]

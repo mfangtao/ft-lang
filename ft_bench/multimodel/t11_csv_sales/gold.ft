@@ -1,0 +1,30 @@
+F main(){
+  rows=["north,widget,3,2.5","south,gadget,1,10","north,gadget,2,10","east,widget,5,2.5","south,widget,1,2.5"]
+  rev={}
+  V r rows{
+    p=Sp(r,",")
+    region=p[0]
+    qty=Iv(p[2])
+    price=Fv(p[3])
+    S(rev,region,G(rev,region,0.0)+qty*price)
+  }
+  V k Srt(K(rev)){
+    O("region_"+k+":"+Sv(rev[k]))
+  }
+  O("n_rows:"+Sv(Z(rows)))
+  tot=0.0
+  V kv rev{
+    tot=tot+kv[1]
+  }
+  O("grand:"+Sv(tot))
+  top=""
+  best=0.0
+  V k Srt(K(rev)){
+    T rev[k]>best{
+      best=rev[k]
+      top=k
+    }
+  }
+  O("top:"+top)
+  O("avg:"+Sv(tot/Fv(Z(rows))))
+}

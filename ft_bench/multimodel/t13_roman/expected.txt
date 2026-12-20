@@ -1,0 +1,11 @@
+roman_4:IV
+roman_9:IX
+roman_40:XL
+roman_44:XLIV
+roman_90:XC
+roman_99:XCIX
+roman_444:CDXLIV
+roman_999:CMXCIX
+roman_1987:MCMLXXXVII
+decode_MCMLXXXVII:1987
+decode_XLIV:44

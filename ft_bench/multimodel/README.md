@@ -1,6 +1,6 @@
 # Multi-model generation eval kit (FT)
 
-Ten **medium** FT generation tasks for comparing models (GPT / Claude / MiMo /
+Twenty **medium** FT generation tasks for comparing models (GPT / Claude / MiMo /
 …) on one-shot FT synthesis. Same prompts to every vendor, grade the same way,
 record first-pass rate, tokens, and diffs.
 
@@ -23,7 +23,7 @@ ft_bench/multimodel/
     prompt.md                # what you hand the model (task contract)
     gold.ft                  # gold solution — runs green vs expected.txt
     expected.txt             # the oracle: exact stdout
-  t02_inventory/  …  t10_json_roundtrip/
+  t02_inventory/  …  t20_records/
   gold_firstpass/            # frozen one-shot self-eval drafts (see report)
   multimodel_results_firstpass.json
   multimodel_results.json
@@ -35,12 +35,16 @@ ft_bench/multimodel/
 > → `count_multimodel.mjs` o200k). This README is the protocol rationale;
 > the RUNBOOK is the operating procedure.
 
-Tasks cover: maps + `Srt(K)` + true division, CSV parse + `Guard(Iv,…)`,
+Tasks cover: maps + `Srt(K)` + true division, CSV parse + `Guard(Iv,…)``,
 Caesar (`Od`/`Ch`, `%`, brute force), 2D nested lists, run-length
 encode/decode with multi-digit counts, float stats + `Round` half-away,
 `Write`/`Read`/`Lines` file round-trip, a bracket stack matcher, list-of-lists
 grading with a T-tail letter chain, and `JsonS`/`JsonP` round-trip
-verification. Scale is ~30–40 lines of FT per solution.
+verification. The second block (t11–t20) adds real-dev shapes: CSV revenue
+aggregation, todo toggle reports, Roman encode/decode, greedy word wrap,
+ledger min/max tracking, an RPN evaluator with `Guard`, BFS flood fill,
+`{{key}}` template fill, calendar arithmetic on floor division, and a record
+validation report. Scale is ~30–50 lines of FT per solution.
 
 ## Running one vendor (the whole loop)
 
