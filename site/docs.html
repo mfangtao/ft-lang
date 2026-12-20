@@ -288,6 +288,44 @@ python -m ft buildx solutions_fix/x.ft</pre>
 入口 <a href="../scripts/gen_pipeline.py">scripts/gen_pipeline.py</a> ·
 团队接入 <a href="../docs/ADOPTION.md">docs/ADOPTION.md</a>。</p>
 
+<h3>6.4 接入样例：starter kit + CI 片段</h3>
+<p>第一天就能抄进自己仓库的两件套（全文
+<a href="../docs/ADOPTION.md">docs/ADOPTION.md · Copy-paste starter kit</a>）：
+可复制任务目录 + PR 门禁 CI。</p>
+
+<p><b>① 任务目录</b> — 抄
+<a href="../examples/gentask/">examples/gentask/</a>
+三个文件（<code>prompt.md</code> 契约 / <code>expected.txt</code> 金标准 /
+<code>gold.ft</code> 参考解），改内容即得新任务。契约测试已挂进门禁：</p>
+<pre>python -m pytest ft_tests/test_gentask.py -q    # gold == expected（3 项）</pre>
+<p class="tag run">可运行 RUN（命令）</p>
+
+<p><b>② CI 片段</b> — GitHub Actions 门禁（<code>ft gen</code> = check → fmt --check → run）：</p>
+<pre># .github/workflows/ft.yml
+jobs:
+  ft-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: ft check tools/*.ft
+      - run: ft fmt --check tools/*.ft
+      - run: ft gen tools/*.ft
+      - run: ft test tools/</pre>
+<p>示意（workflow 片段，非 .ft）。免安装可用发布页 <code>ft.pyz</code> 替换 <code>ft</code>。</p>
+
+<p><b>③ pre-commit 同款</b> — 任一门失败即拒绝提交：</p>
+<pre># .git/hooks/pre-commit  (chmod +x)
+#!/usr/bin/env bash
+set -euo pipefail
+ft fmt --check tools/*.ft
+ft gen tools/*.ft
+ft test tools/</pre>
+<p>完整版（含 Option B <code>ft.pyz</code> 与三场景案例）：
+<a href="../docs/ADOPTION.md">docs/ADOPTION.md</a> ·
+契约 <a href="../ft_tests/test_gentask.py">ft_tests/test_gentask.py</a>。</p>
+
 <!-- ============================================================ -->
 <h2>下一步 / Next</h2>
 <ul>

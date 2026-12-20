@@ -107,3 +107,10 @@ python ft_bench/fuzz_small.py --seed 50 --n 50
 ```
 
 本机（Windows）验证状态见 `ft_docs/ACCEPTANCE_ECOSYSTEM.md` E1 行。
+
+## 接入方门禁 · Adopter gates
+
+上面是 FT 仓库自身的矩阵。**下游仓库**接入 FT 的最小 CI（`ft check` /
+`fmt --check` / `gen` / `test`）与 pre-commit 片段见
+[`docs/ADOPTION.md`](../docs/ADOPTION.md) 的 *Copy-paste starter kit*，
+任务目录模板 [`examples/gentask/`](../examples/gentask/)。
