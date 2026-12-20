@@ -7,18 +7,22 @@
 - 版本：**1.4.7**，仓库 https://github.com/mfangtao/ft-lang
 - 门禁：`acceptance2` **48/48**（含 `test_pipeline_lint`）· `run_all_evals` 97 题族 · multimodel **20 题**协议（gold 20/20）
 - 后端：Python VM · JS · buildc C99 · wasm freestanding（**9 程序 + 短 ASCII 字符串切片**）· native ftvm（fib22 ~10ms）
-- **VM 性能（本轮落地）**：fib22 **199ms → 145.7ms**（best，7 次采样 median 147.1）达成 <150ms 目标；
-  sum1e5 best 116.9ms。手段：
-  - **Frame 槽位化**：每个调用帧按 proto 布局建 `slots`（params 在 0..n-1，STORE 目标随后），
-    名字读写走整数下标；globals/REPL 帧保持 dict 语义（布局不匹配时 `name_slot` 全 -1 回退）
-  - **常量下沉**：44 个 opcode/BOP 常量改为模块级 `_OPS/_SPS/_BOPS` 元组一次性解包（替代每调用
-    ~44 次全局绑定）；`_fast_code` 返回 `_Fast` 载体（含 per-op `syncs` 标志，替代 4 次比较）
-  - **调度链重排**：`o >= 64` 先分流 superops，按 fib 热度排序（SP_CALL1 最先）
-  - **惰性 iter 列表**、`apply_binop` 上提为模块函数、删除死代码 `lookup`
-- **修复正确性 bug**：`name_cache` 陈旧缓存——`apply(f,x)=f(x-1)` 两次调用不同 `f` 时第二次
-  错误复用首个 `f`；`make(k)=(x)=>k(x-1)` 同理。现改为：槽名直读不进缓存 + 仅缓存
+- **VM 性能（本轮二次压缩）**：fib22 **145.7ms → 102–105ms**（9 次采样 best 102.25 / median 102.91），
+  达成并越过 <120ms 目标；sum1e5 保持 ~118–121ms。手段：
+  - **JUMP→RETURN 窥孔**：无条件 `JUMP` 指向 `RETURN` 时改写为 `RETURN`（栈上值已在），
+    解锁后续 `BINOP+RETURN` / `LOAD_NAME+RETURN` 融合（原先被 jump-target 挡住）
+  - **新增 superops**：`SP_LOAD_NAME_RETURN`（叶子返回）、`SP_CALL1_RETURN`、
+    `SP_CALL1_BINOP_RETURN`（`f(n-2)+return`）；fib 热路径 6 op → **4 op**
+    （JIF / LOAD_NAME_RETURN / CALL1 / CALL1_BINOP_RETURN）
+  - **调用路径收紧**：`Function._fc` 缓存 `_Fast`；`exec_proto(proto, frame, fc)` 免二次
+    `_fast_code`；`_bind_args` 用 `param_slots` 整数下标并返回 fc；1 参调用直接
+    `sl[param_slots[0]]=arg`（免 zip/临时 list）
+  - **Frame 槽位化 `__slots__`**（去掉 dataclass 生成 `__init__` 开销）
+  - superop 分派按热度排序（JIF → CALL1 → NAME_NAME_STORE → …）
+- **修复正确性 bug**（上轮）：`name_cache` 陈旧缓存——`apply(f,x)=f(x-1)` 两次调用不同 `f` 时
+  第二次错误复用首个 `f`；`make(k)=(x)=>k(x-1)` 同理。现改为：槽名直读不进缓存 + 仅缓存
   「模块内永不当作 per-call 绑定的名字」（params ∪ STORE 目标之外），回归测试覆盖两者
-- wasm 字符串最小切片（上轮落地）：`A.Str` 字面量 / `Sv`(`to_str`) / `C`·`+` 拼接 / `O` 打印 /
+- wasm 字符串最小切片（上上轮落地）：`A.Str` 字面量 / `Sv`(`to_str`) / `C`·`+` 拼接 / `O` 打印 /
   `Z`·`==`·`真值`；堆字符串头 + 字节池，与 VM 参考逐字节对齐（`test_wasm_strings_slice`）；
   **非 ASCII 字面量编译期拒绝**（码点 vs UTF-8 长度硬上限仍在，`Sp`/`J` 另立阶段）
 - 任务包：`ft_bench/multimodel` 20 题（t11–t20 更接近真实开发）；prompt/expected/gold 齐备
@@ -33,11 +37,11 @@
 
 1. **N≥20 多次采样**评测（Pro 档首稿率均值与方差）——需 `DEEPSEEK_API_KEY` / `ARK_API_KEY`
    （本轮环境未配置）
-2. **VM 继续压性能**：fib22 已 145.7ms，可试「superops 再融合」（LOAD_NAME+CALL 融合）或
-   native 默认后端推广；目标 fib22 <120ms
-3. **REPL 跨行 lambda 的 proto_idx 越界**（既有 bug，本轮确认）：`f=(a)=>a*2` 后下一行
+2. **REPL 跨行 lambda 的 proto_idx 越界**（既有 bug）：`f=(a)=>a*2` 后下一行
    `O(f(21))` 抛 `IndexError`——lambda 的 proto_idx 指向上一行模块；需在 repl 拷贝
    globals 时重建 Function 或按名字重绑。单独一轮修
+3. **VM 继续压性能（可选）**：fib22 已 102–105ms；若还要再压可试
+   「SP_CALL1_CALL1_BINOP_RETURN」整段 else 分支融合，或 native 默认后端推广
 4. （可选）L005 对 `V x in a..b` 进一步收成 `V x Rg(a,b)`——现输出 `V x a..b` 语法不合法
 5. （新发现）语句位裸列表字面量 `[a,b,c]` 解析失败（`expected ], got ','`）——
    `return [a,b,c]` / `r=[a,b,c]` 正常；可修 parser 或加 lint 规则
@@ -53,6 +57,7 @@
 
 ## 最近提交
 
+- `auto: VM superop 融合再压缩 fib22 102–105ms（JUMP→RETURN + CALL1_BINOP_RETURN）+ Frame __slots__`
 - `auto: VM Frame 槽位化 + 常量/调度下沉，fib22 145.7ms；修复 name_cache 陈旧缓存`
 - `e4077d6` auto: wasm 字符串最小切片（字面量+Sv+C/++O/Z/==）+ acceptance2 48/48
 - `ebb4f31` auto: multimodel 任务包扩到 20 题（t11–t20）+ acceptance2 48/48
