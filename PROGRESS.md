@@ -18,13 +18,14 @@
 - **站点生成流水线专章**：`site/docs.html` 第 6 章（generate→lint→grade→repair 四阶段表 / 任务目录 / 一条命令 / 本地收尾）；index 文档链补 GEN_PIPELINE；tutorial 8 课 README 与第 8 课「下一步」接入协议入口
 - **ADOPTION 接入样例**：可复制任务目录 `examples/gentask/`（prompt/expected/gold/README）；`docs/ADOPTION.md` 增「Copy-paste starter kit」（任务目录 + GitHub Actions CI 片段 + pre-commit）；`ft_tests/test_gentask.py` 3 项契约测试挂进 acceptance2
 - **站点接入样例页**：`site/docs.html` 增 6.4「starter kit + CI 片段」（①任务目录 `examples/gentask` ②GitHub Actions 门禁 ③pre-commit）；`ft_docs/CI.md` 增「接入方门禁」交叉链 ADOPTION；acceptance2 **50/50**
+- **Cookbook CLI 模式 2 例**：`41_cli_dispatch.ft`（Argv 子命令分发 + rc）/ `42_guard_json.ft`（`Guard(JsonP)` 容错 + loadCfg 形状校验）；cookbook **42/42**；CI/site/ROADMAP/ACCEPTANCE/CONTRIBUTING 口径同步 42
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **优先做 1–3；没有依赖或环境限制就不要跳去 VM 微优化。**
 
 1. **N≥20 采样评测**（Pro 档首稿均值/方差）— 若本机仍无 `DEEPSEEK_API_KEY`/`ARK_API_KEY`，跳到 2
-2. **Cookbook/示例补 CLI 模式 2 例**（Argv 分发 / `Guard(JsonP)` 容错，挂 run_cookbook）— 可开发好用、示例生态
+2. **示例/文档补 JSON 持久化迷你应用**（Read/Write + `Guard(JsonP)` + 形状校验，挂 run_cookbook 或 test）— 可开发好用
 3. （可选，低于以上）VM 微雕 / wasm Sp/J / native 默认叙事再润色
 4. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
@@ -34,6 +35,7 @@
 > 已完成：`站点/tutorial 补生成流水线一节`（2026-12-20 site/docs.html 第 6 章）。
 > 已完成：`ADOPTION 接入样例补全（gen_pipeline 任务目录 + CI 片段）`（2026-12-20 examples/gentask + ADOPTION starter kit）。
 > 已完成：`站点接入样例页`（2026-12-21 site/docs.html 6.4 + CI.md 接入方门禁交叉链）。
+> 已完成：`Cookbook/示例补 CLI 模式 2 例（Argv 分发 / Guard(JsonP) 容错）`（2026-12-21 41_cli_dispatch + 42_guard_json）。
 
 ## 方向判对（每轮记录）
 
@@ -47,6 +49,7 @@
 | 2026-12-20 站点生成流水线专章 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；站点第 6 章 + tutorial 路径，生态可见文档，对齐「生态级 + AI 生成好用」 | — |
 | 2026-12-20 ADOPTION starter kit | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；可复制任务目录 + CI 片段，生态接入成本直接可见，对齐「生态级 + 可开发」 | — |
 | 2026-12-21 站点接入样例页 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；站点 6.4 + CI.md 交叉链把接入路径铺到教程/CI 文档，对齐「生态级 + 可开发」 | — |
+| 2026-12-21 Cookbook CLI 2 例 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；Argv 分发 / Guard(JsonP) 可复制 CLI 模式，用户可见示例生态，对齐「可开发好用 + 生态级」 | — |
 
 
 ## 执行约定（定时任务）

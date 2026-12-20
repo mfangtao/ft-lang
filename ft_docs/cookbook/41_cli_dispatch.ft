@@ -1,0 +1,55 @@
+// 41_cli_dispatch.ft — Argv() subcommand dispatch (CLI tool pattern).
+// Real use:  python -m ft run 41_cli_dispatch.ft add 1 2
+// Cookbook harness passes no argv, so we replay sample command lines first,
+// then wire the same dispatch() to Argv() at the end.
+
+F dispatch(args){
+  T Z(args)==0{
+    O("usage: calc <add|mul|hi> [args]")
+    return 2
+  }
+  cmd=args[0]
+  T cmd=="add"{
+    t=0
+    V x Sl(args,1){t=t+Iv(x)}
+    O(C("add:",Sv(t)))
+    return 0
+  }
+  T cmd=="mul"{
+    p=1
+    V x Sl(args,1){p=p*Iv(x)}
+    O(C("mul:",Sv(p)))
+    return 0
+  }
+  T cmd=="hi"{
+    name="world"
+    T Z(args)>1{
+      name=args[1]
+    }
+    O(C("hi ",name))
+    return 0
+  }
+  O(C("error: unknown command ",cmd))
+  1
+}
+
+F main(){
+  V args [["add","2","3","4"],["mul","5","6"],["hi"],["hi","ft"],["bogus"],[]]{
+    O(C("rc:",Sv(dispatch(args))))
+  }
+  O(C("argv-rc:",Sv(dispatch(Argv()))))
+}
+// expect: add:9
+// expect: rc:0
+// expect: mul:30
+// expect: rc:0
+// expect: hi world
+// expect: rc:0
+// expect: hi ft
+// expect: rc:0
+// expect: error: unknown command bogus
+// expect: rc:1
+// expect: usage: calc <add|mul|hi> [args]
+// expect: rc:2
+// expect: usage: calc <add|mul|hi> [args]
+// expect: argv-rc:2

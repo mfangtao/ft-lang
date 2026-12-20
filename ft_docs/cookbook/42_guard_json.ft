@@ -1,0 +1,67 @@
+// 42_guard_json.ft — Guard(JsonP) tolerance for untrusted text.
+// Pattern from the CLI load() helper: never trust external JSON.
+
+F parse(raw){
+  d=Guard(JsonP(raw),null)
+  T d==null{
+    O("parse: bad json -> fallback")
+    return {"ok":false}
+  }
+  T Y(d)!="m"{
+    O("parse: not a map -> fallback")
+    return {"ok":false}
+  }
+  O("parse: ok")
+  {"ok":true,"d":d}
+}
+
+F loadCfg(raw){
+  d=Guard(JsonP(raw),null)
+  T d==null{return null}
+  T Y(d)!="m"{return null}
+  T H(d,"host")==false{return null}
+  T H(d,"port")==false{return null}
+  d
+}
+
+F main(){
+  r=parse("{\"name\":\"ft\",\"n\":3}")
+  T r["ok"]{
+    O(C("name:",r["d"]["name"]))
+    O(Fmt("n={}",r["d"]["n"]))
+  }
+  r=parse("{not json")
+  T r["ok"]==false{
+    O("handled without crash")
+  }
+  r=parse("[1,2,3]")
+  T r["ok"]==false{
+    O("list root rejected")
+  }
+  d=Guard(JsonP("{\"a\":1}"),{})
+  O(Fmt("miss={}",Guard(d["b"],-1)))
+  O(Fmt("bad-int={}",Guard(Iv("x"),0)))
+  c=loadCfg("{\"host\":\"local\",\"port\":8080}")
+  T c==null{
+    O("cfg:missing")
+  }:{
+    O(Fmt("cfg={}:{}",c["host"],c["port"]))
+  }
+  c=loadCfg("{\"host\":\"x\"}")
+  T c==null{
+    O("cfg:missing")
+  }:{
+    O("cfg:present")
+  }
+}
+// expect: parse: ok
+// expect: name:ft
+// expect: n=3
+// expect: parse: bad json -> fallback
+// expect: handled without crash
+// expect: parse: not a map -> fallback
+// expect: list root rejected
+// expect: miss=-1
+// expect: bad-int=0
+// expect: cfg=local:8080
+// expect: cfg:missing

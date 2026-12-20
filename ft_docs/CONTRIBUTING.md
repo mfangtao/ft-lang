@@ -56,7 +56,7 @@ Also check:
 ```bash
 python -m ft_tests.test_ft          # single suite
 python ft_bench/acceptance2.py      # full release gate
-python ft_bench/run_cookbook.py     # 30 cookbook examples
+python ft_bench/run_cookbook.py     # 42 cookbook examples
 python ft_bench/run_diff.py         # 30 differential programs on the VM
 python ft_bench/build_dist.py       # rebuild ft/dist/ft.pyz
 python ft_bench/build_portable.py   # rebuild dist/ft-portable.zip

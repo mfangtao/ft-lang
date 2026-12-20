@@ -13,7 +13,7 @@ Public status for **FT 1.4.6** (2026-12-19). Internal planning lives in `ft_docs
 | **Native VM** | `ft_native/ftvm.c` — `fib(22)` ~10 ms vs ~380 ms on the Python VM |
 | **Concurrency** | `Go/Wait/Sleep`, `Chan/Put/Take`, `Par` on real OS threads (native ftvm **and** `ft buildc`) |
 | **Install** | Scoop (`ft-scoop`) · Homebrew (`homebrew-ft`) · zipapp; release tags auto-bump both taps |
-| **Examples** | 4 apps: `wordtool` `logtool` `csvq` `mdstats` · 82 runnable samples (cookbook 40 + golden 30 + root 12) |
+| **Examples** | 4 apps: `wordtool` `logtool` `csvq` `mdstats` · 84 runnable samples (cookbook 42 + golden 30 + root 12) |
 | **Quality** | 1000+ tests · acceptance2 **46/46** · `run_all_evals` **97/97** · fuzz (0 crashes) · golden 30/30 |
 | **Ecosystem gates** | E1–E10 green ([ft_docs/ACCEPTANCE_ECOSYSTEM.md](../ft_docs/ACCEPTANCE_ECOSYSTEM.md)) |
 | **Docs / site** | 8-lesson tutorial · API + Py/JS→FT migrate pages · AGENT_CARD · SHOWCASE · ADOPTION · blog |
