@@ -1,6 +1,6 @@
 # Multi-model generation eval kit (FT)
 
-Twenty **medium** FT generation tasks for comparing models (GPT / Claude / MiMo /
+Twenty-five **medium** FT generation tasks for comparing models (GPT / Claude / MiMo /
 …) on one-shot FT synthesis. Same prompts to every vendor, grade the same way,
 record first-pass rate, tokens, and diffs.
 
@@ -23,7 +23,7 @@ ft_bench/multimodel/
     prompt.md                # what you hand the model (task contract)
     gold.ft                  # gold solution — runs green vs expected.txt
     expected.txt             # the oracle: exact stdout
-  t02_inventory/  …  t20_records/
+  t02_inventory/  …  t25_tokenize/
   gold_firstpass/            # frozen one-shot self-eval drafts (see report)
   multimodel_results_firstpass.json
   multimodel_results.json
@@ -44,7 +44,11 @@ verification. The second block (t11–t20) adds real-dev shapes: CSV revenue
 aggregation, todo toggle reports, Roman encode/decode, greedy word wrap,
 ledger min/max tracking, an RPN evaluator with `Guard`, BFS flood fill,
 `{{key}}` template fill, calendar arithmetic on floor division, and a record
-validation report. Scale is ~30–50 lines of FT per solution.
+validation report. The third block (t21–t25) covers string/parsing/state-machine
+shapes: Vigenère cipher with key cycling, an INI config parser with section
+tracking, Morse encode/decode with two maps, a CSV parser with quoted fields
+and escaped quotes, and an arithmetic expression tokenizer. Scale is ~30–50
+lines of FT per solution.
 
 ## Running one vendor (the whole loop)
 

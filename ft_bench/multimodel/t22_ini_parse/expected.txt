@@ -1,0 +1,6 @@
+sections:2
+server.host:localhost
+server.port:8080
+db.name:mydb
+db.user:admin
+keys_total:4

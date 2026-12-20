@@ -1,0 +1,43 @@
+F csvparse(line){
+  fields=[]
+  cur=""
+  inq=0
+  i=0
+  n=Z(line)
+  ~i<n{
+    c=line[i]
+    T c=="\""{
+      T inq{
+        T i+1<n&&line[i+1]=="\""{
+          cur=cur+"\""
+          i=i+1
+        }:{
+          inq=0
+        }
+      }:{
+        inq=1
+      }
+    }:{
+      T c==","&&inq==0{
+        P(fields,cur)
+        cur=""
+      }:{
+        cur=cur+c
+      }
+    }
+    i=i+1
+  }
+  P(fields,cur)
+  return fields
+}
+F main(){
+  line="\"Smith, John\",42,\"New York\",\"He said \"\"hi\"\" today\""
+  fields=csvparse(line)
+  O("nfields:"+Sv(Z(fields)))
+  V f fields{
+    O("f:"+f)
+  }
+  T fields[0]=="Smith, John"{O("comma:ok")}:{O("comma:bad")}
+  T fields[1]=="42"{O("plain:ok")}:{O("plain:bad")}
+  T fields[3]=="He said \"hi\" today"{O("escaped:ok")}:{O("escaped:bad")}
+}

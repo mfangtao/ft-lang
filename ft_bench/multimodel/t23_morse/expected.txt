@@ -1,0 +1,4 @@
+enc:... --- ... / .... . .-.. .--.
+dec:sos help
+roundtrip:ok
+single:ok

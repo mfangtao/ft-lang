@@ -1,0 +1,10 @@
+t0:num:3
+t1:op:+
+t2:num:42
+t3:op:*
+t4:lparen:(
+t5:num:7
+t6:op:-
+t7:num:1
+t8:rparen:)
+count:9

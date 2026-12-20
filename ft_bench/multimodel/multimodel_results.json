@@ -1,8 +1,8 @@
 {
   "summary": {
     "ft": {
-      "ok": 20,
-      "total": 20
+      "ok": 25,
+      "total": 25
     }
   },
   "rows": [
@@ -145,6 +145,41 @@
       "error": "",
       "chars": 754,
       "lines": 40
+    },
+    {
+      "id": "t21_vigenere",
+      "ok": true,
+      "error": "",
+      "chars": 694,
+      "lines": 41
+    },
+    {
+      "id": "t22_ini_parse",
+      "ok": true,
+      "error": "",
+      "chars": 459,
+      "lines": 25
+    },
+    {
+      "id": "t23_morse",
+      "ok": true,
+      "error": "",
+      "chars": 1106,
+      "lines": 36
+    },
+    {
+      "id": "t24_csv_quoted",
+      "ok": true,
+      "error": "",
+      "chars": 772,
+      "lines": 43
+    },
+    {
+      "id": "t25_tokenize",
+      "ok": true,
+      "error": "",
+      "chars": 727,
+      "lines": 46
     }
   ]
 }

@@ -1,0 +1,8 @@
+nfields:4
+f:Smith, John
+f:42
+f:New York
+f:He said "hi" today
+comma:ok
+plain:ok
+escaped:ok

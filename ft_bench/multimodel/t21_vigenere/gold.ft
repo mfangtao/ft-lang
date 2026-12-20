@@ -1,0 +1,41 @@
+F shc(c,sh){
+  o=Od(c)
+  T o>=97&&o<=122{
+    return Ch(97+(o-97+sh)%26)
+  }
+  T o>=65&&o<=90{
+    return Ch(65+(o-65+sh)%26)
+  }
+  return c
+}
+F vigenere(s,key,dec){
+  r=""
+  ki=0
+  n=Z(key)
+  V c Sp(s,""){
+    o=Od(c)
+    T (o>=97&&o<=122)||(o>=65&&o<=90){
+      ko=Od(key[ki])
+      k=ko>=97?ko-97:ko-65
+      T dec{
+        r=r+shc(c,26-k)
+      }:{
+        r=r+shc(c,k)
+      }
+      ki=(ki+1)%n
+    }:{
+      r=r+c
+    }
+  }
+  return r
+}
+F main(){
+  key="key"
+  plain="Attack At Dawn!"
+  ct=vigenere(plain,key,0)
+  pt=vigenere(ct,key,1)
+  O("enc:"+ct)
+  O("dec:"+pt)
+  T pt==plain{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  T vigenere("Hi!","ab",0)=="Hj!"{O("punct:ok")}:{O("punct:bad")}
+}

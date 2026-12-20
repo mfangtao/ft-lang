@@ -1,0 +1,46 @@
+F tokenize(s){
+  tokens=[]
+  cur=""
+  i=0
+  n=Z(s)
+  ~i<n{
+    c=s[i]
+    T c==" "{
+      T Z(cur)>0{
+        P(tokens,cur)
+        cur=""
+      }
+    }:{
+      T c=="+"||c=="-"||c=="*"||c=="/"||c=="("||c==")"{
+        T Z(cur)>0{
+          P(tokens,cur)
+          cur=""
+        }
+        P(tokens,c)
+      }:{
+        cur=cur+c
+      }
+    }
+    i=i+1
+  }
+  T Z(cur)>0{
+    P(tokens,cur)
+  }
+  return tokens
+}
+F toktype(t){
+  T t=="("{return "lparen"}
+  T t==")"{return "rparen"}
+  T t=="+"||t=="-"||t=="*"||t=="/"{return "op"}
+  return "num"
+}
+F main(){
+  expr="3 + 42 * (7 - 1)"
+  tokens=tokenize(expr)
+  i=0
+  ~i<Z(tokens){
+    O("t"+Sv(i)+":"+toktype(tokens[i])+":"+tokens[i])
+    i=i+1
+  }
+  O("count:"+Sv(Z(tokens)))
+}

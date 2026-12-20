@@ -1,4 +1,4 @@
-"""Multi-model generation eval kit — task index (20 medium tasks).
+"""Multi-model generation eval kit — task index (25 medium tasks).
 
 Each task lives in `ft_bench/multimodel/<id>/` with:
   prompt.md    — the prompt handed to the model (task contract)
@@ -111,5 +111,30 @@ TASKS = [
         "id": "t20_records",
         "title": "record validation report with multi-error rows",
         "features": ["Cn validation", "J join", "error accumulation", "true div rate"],
+    },
+    {
+        "id": "t21_vigenere",
+        "title": "Vigenère cipher encode/decode with key cycling",
+        "features": ["Od/Ch", "% wrap", "key index advance on letters only", "case preservation"],
+    },
+    {
+        "id": "t22_ini_parse",
+        "title": "INI config parser with section tracking (state machine)",
+        "features": ["Sp split", "section state", "key=value parse", "ordered accumulation"],
+    },
+    {
+        "id": "t23_morse",
+        "title": "Morse code encode/decode with two maps",
+        "features": ["two maps (forward/reverse)", "G default", "Sp/J join", "word separator"],
+    },
+    {
+        "id": "t24_csv_quoted",
+        "title": "CSV parser with quoted fields and escaped quotes",
+        "features": ["state machine (in_quotes)", "escaped quotes", "comma-in-quote", "while scan"],
+    },
+    {
+        "id": "t25_tokenize",
+        "title": "arithmetic expression tokenizer (state machine)",
+        "features": ["digit accumulation", "flush on delimiter", "type classify", "while scan"],
     },
 ]

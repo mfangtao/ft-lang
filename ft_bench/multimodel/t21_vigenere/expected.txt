@@ -1,0 +1,4 @@
+enc:Kxrkgi Kx Bkal!
+dec:Attack At Dawn!
+roundtrip:ok
+punct:ok

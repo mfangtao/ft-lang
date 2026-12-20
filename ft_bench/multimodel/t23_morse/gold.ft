@@ -1,0 +1,36 @@
+F menc(s){
+  mc={"a":".-","b":"-...","c":"-.-.","d":"-..","e":".","f":"..-.","g":"--.","h":"....","i":"..","j":".---","k":"-.-","l":".-..","m":"--","n":"-.","o":"---","p":".--.","q":"--.-","r":".-.","s":"...","t":"-","u":"..-","v":"...-","w":".--","x":"-..-","y":"-.--","z":"--.."}
+  words=Sp(s," ")
+  out=[]
+  V w words{
+    letters=[]
+    V c Sp(w,""){
+      P(letters,G(mc,c,"?"))
+    }
+    P(out,J(letters," "))
+  }
+  return J(out," / ")
+}
+F mdec(s){
+  rm={".-":"a","-...":"b","-.-.":"c","-..":"d",".":"e","..-.":"f","--.":"g","....":"h","..":"i",".---":"j","-.-":"k",".-..":"l","--":"m","-.":"n","---":"o",".--.":"p","--.-":"q",".-.":"r","...":"s","-":"t","..-":"u","...-":"v",".--":"w","-..-":"x","-.--":"y","--..":"z"}
+  words=Sp(s," / ")
+  out=[]
+  V w words{
+    letters=Sp(w," ")
+    word=""
+    V l letters{
+      word=word+G(rm,l,"?")
+    }
+    P(out,word)
+  }
+  return J(out," ")
+}
+F main(){
+  plain="sos help"
+  enc=menc(plain)
+  dec=mdec(enc)
+  O("enc:"+enc)
+  O("dec:"+dec)
+  T dec==plain{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  T mdec(menc("a"))=="a"{O("single:ok")}:{O("single:bad")}
+}
