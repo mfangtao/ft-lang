@@ -50,7 +50,7 @@
 
 ## 最近提交
 
-- auto: wasm 字符串最小切片（字面量+Sv+C/++O/Z/==）+ acceptance2 48/48
+- `e4077d6` auto: wasm 字符串最小切片（字面量+Sv+C/++O/Z/==）+ acceptance2 48/48
 - `ebb4f31` auto: multimodel 任务包扩到 20 题（t11–t20）+ acceptance2 48/48
 - `43b078a` auto: lint --fix 扩规则 L010–L013 + acceptance2 48/48
 - `42724c7` auto: lint --fix 接入生成流水线 + acceptance2 48  
