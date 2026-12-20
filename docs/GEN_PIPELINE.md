@@ -75,6 +75,10 @@ my_task/
 The ten kit tasks live in [`ft_bench/multimodel/t01_…/`](../ft_bench/multimodel/)
 and follow this layout exactly. Your own tools can too.
 
+**Copy-paste starter kit:** [`examples/gentask/`](../examples/gentask/) is a
+complete single-task dir (prompt + expected + gold) you can clone and edit;
+`ft_tests/test_gentask.py` pins that it stays valid.
+
 ---
 
 ## 3. One command (official wrapper)
@@ -92,8 +96,8 @@ $env:DEEPSEEK_BASE    = "https://api.deepseek.com"
 # A) multimodel kit (20 tasks)
 python scripts/gen_pipeline.py --vendor my_model --model deepseek-v4-pro-ga-260813
 
-# B) a single custom task dir
-python scripts/gen_pipeline.py --task-dir examples/mytask --vendor me --model MODEL
+# B) a single custom task dir (copy examples/gentask/ and edit)
+python scripts/gen_pipeline.py --task-dir examples/gentask --vendor me --model MODEL
 
 # C) a root of many task dirs
 python scripts/gen_pipeline.py --tasks-root path/to/tasks --vendor me --model MODEL

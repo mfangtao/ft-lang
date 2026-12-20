@@ -1,0 +1,31 @@
+F main(){
+  rows=["pen,2,30","book,1,120","pen,1,30","mug,3,40"]
+  rev={}
+  units=0
+  total=0
+  V r rows{
+    p=Sp(r,",")
+    nm=p[0]
+    q=Iv(p[1])
+    pr=Iv(p[2])
+    line=q*pr
+    S(rev,nm,G(rev,nm,0)+line)
+    units=units+q
+    total=total+line
+  }
+  V k Srt(K(rev)){
+    O("rev_"+k+":"+Sv(rev[k]))
+  }
+  O("lines:"+Sv(Z(rows)))
+  O("units:"+Sv(units))
+  O("total:"+Sv(total))
+  top=""
+  best=-1
+  V k Srt(K(rev)){
+    T rev[k]>best{
+      best=rev[k]
+      top=k
+    }
+  }
+  O("top:"+top)
+}

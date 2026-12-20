@@ -16,8 +16,8 @@ $env:DEEPSEEK_API_KEY = "..."
 $env:DEEPSEEK_BASE    = "https://ark.cn-beijing.volces.com/api/v3"   # or DeepSeek
 python scripts/gen_pipeline.py --vendor my_model --model deepseek-v4-pro-ga-260813
 
-# 2) Your own task folder (one task)
-python scripts/gen_pipeline.py --task-dir examples/mytask --vendor me --model MODEL
+# 2) Your own task folder (one task; copy examples/gentask/ and edit)
+python scripts/gen_pipeline.py --task-dir examples/gentask --vendor me --model MODEL
 
 # 3) A root of many task folders + 2 repair passes (default)
 python scripts/gen_pipeline.py --tasks-root ft_bench/multimodel --vendor me --model MODEL

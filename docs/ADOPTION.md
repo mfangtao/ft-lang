@@ -63,6 +63,98 @@ Benchmarks: [ft_docs/PERF.md](../ft_docs/PERF.md) · [docs/AUDIT.md](AUDIT.md).
 
 ---
 
+## Copy-paste starter kit — task dir + CI snippets
+
+Two files you can lift into a repo on day one: a **gen_pipeline task dir**
+(contract + oracle + gold) and a **CI job** that re-runs the gates on every PR.
+
+### 1. gen_pipeline task dir
+
+Clone [`examples/gentask/`](../examples/gentask/) and edit the three files.
+Layout (same as every multimodel kit task):
+
+```text
+examples/gentask/
+  prompt.md      # contract handed to the model (only this + AGENT_CARD)
+  expected.txt   # exact stdout oracle (CRLF→LF, one trailing newline stripped)
+  gold.ft        # reference solution — must print exactly expected.txt
+```
+
+Local check that gold still matches the oracle (also pinned in CI by
+`ft_tests/test_gentask.py`):
+
+```bash
+python -m ft run examples/gentask/gold.ft | diff - examples/gentask/expected.txt
+```
+
+Official generate → lint → grade → repair on that dir:
+
+```bash
+# needs DEEPSEEK_API_KEY (or --api-key-env) + model id
+python scripts/gen_pipeline.py --task-dir examples/gentask --vendor me --model MODEL
+```
+
+Artifacts land under `ft_bench/multimodel/vendors/<vendor>/`
+(`solutions/` frozen first-pass, `solutions_lint/`, `solutions_fix/`,
+`results_*.json`). Full protocol: [docs/GEN_PIPELINE.md](GEN_PIPELINE.md).
+
+### 2. CI snippet (GitHub Actions)
+
+Drop-in job for a repo that keeps `.ft` sources under `tools/`. Gates match
+stage 4 (`ft gen` = check → fmt --check → run) plus `ft test` for asserts:
+
+```yaml
+# .github/workflows/ft.yml
+name: ft
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ft-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Option A — FT already installed on the runner (scoop/brew/ft.pyz):
+      - name: check
+        run: ft check tools/*.ft
+      - name: fmt --check
+        run: ft fmt --check tools/*.ft
+      - name: gen (check → fmt → run)
+        run: ft gen tools/*.ft
+      - name: test
+        run: ft test tools/
+
+      # Option B — no global install: use the zipapp from the release
+      # - run: curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/latest/download/ft.pyz
+      # - run: python ft.pyz check tools/*.ft
+      # - run: python ft.pyz fmt --check tools/*.ft
+      # - run: python ft.pyz gen tools/*.ft
+      # - run: python ft.pyz test tools/
+```
+
+Pre-commit equivalent (fail the commit on any gate):
+
+```bash
+# .git/hooks/pre-commit  (chmod +x)
+#!/usr/bin/env bash
+set -euo pipefail
+ft fmt --check tools/*.ft
+ft gen tools/*.ft
+ft test tools/
+```
+
+`fmt --check` exits 1 and prints a diff when source is not canonical, so the
+style gate needs no human review. `ft gen` re-runs the whole chain in one
+command — that is the single check you want in CI.
+
+---
+
 ## Use case 1 — Log triage on a server box / 日志排查
 
 **When:** a service misbehaves, you have a log file, and you want the shape of

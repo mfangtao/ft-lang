@@ -1,0 +1,7 @@
+rev_book:120
+rev_mug:120
+rev_pen:90
+lines:4
+units:7
+total:330
+top:book
