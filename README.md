@@ -98,6 +98,28 @@ add=(a,b)=>a+b                       # lambda
 
 Token 经济（6 等价算法，o200k）：**FT 293** · JS 305 · Lua 338 · Python 377。
 
+## 生成流水线：5 步上手
+
+让模型（或人 + LLM）从 prompt 产出**可验收** FT。协议细节 / 评分口径见 [docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md)。
+
+1. **备任务** — 任务目录放 `prompt.md`（给模型的契约）+ `expected.txt`（期望 stdout）；也可直接用内置 20 题 `ft_bench/multimodel/`
+2. **只给卡** — 生成输入 = `prompt.md` + [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md)；**不要**把 expected / gold 给模型
+3. **跑流水线** — 需 API key，一条命令走完 **generate → `lint --fix` → grade → repair**：
+
+   ```powershell
+   $env:DEEPSEEK_API_KEY = "..."   # 或 ARK_API_KEY / OPENAI_API_KEY
+   python scripts/gen_pipeline.py --vendor me --model MODEL
+   ```
+
+4. **读三个数** — `first X/N → lint Y/N → after repair Z/N`（first = 首稿诚实分；after repair = 交付分；勿把 9/10 洗成 10/10）
+5. **本地收尾** — `python -m ft gen .../solutions_fix/x.ft`（check → fmt → run），再 `buildx` / `nativevm` 出货
+
+```text
+prompt.md ──generate──▶ 首稿 .ft ──lint --fix──▶ 评分 ──失败?──▶ repair ──▶ 交付
+                         (冻结)                  │
+                                    python -m ft gen  ◀─────────────┘
+```
+
 ## 文档与路线图
 
 - 站点 https://mfangtao.github.io/ft-lang/ · 教程 [docs/tutorial/](docs/tutorial/)（8 课）

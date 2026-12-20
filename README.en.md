@@ -100,6 +100,35 @@ add=(a,b)=>a+b                       # lambda
 
 Token economy (6 equivalent algos, o200k): **FT 293** · JS 305 · Lua 338 · Python 377.
 
+## Generation pipeline: 5-step start
+
+Turn a prompt into **gradeable** FT with a model (or human + LLM). Full
+protocol / scoring rules: [docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md).
+
+1. **Task dir** — `prompt.md` (contract) + `expected.txt` (stdout oracle);
+   or reuse the 20-task kit under `ft_bench/multimodel/`.
+2. **Prompt surface** — model sees `prompt.md` +
+   [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) **only**. Never show
+   `expected.txt` / `gold.ft` during generate.
+3. **One command** — needs an API key; stages are fixed
+   **generate → `lint --fix` → grade → repair**:
+
+   ```powershell
+   $env:DEEPSEEK_API_KEY = "..."   # or ARK_API_KEY / OPENAI_API_KEY
+   python scripts/gen_pipeline.py --vendor me --model MODEL
+   ```
+
+4. **Read three numbers** — `first X/N → lint Y/N → after repair Z/N`
+   (`first` = honest first-pass; `after repair` = what you ship; never wash 9/10 into 10/10).
+5. **Local handoff** — `python -m ft gen .../solutions_fix/x.ft`
+   (check → fmt → run), then `buildx` / `nativevm` to ship.
+
+```text
+prompt.md ──generate──▶ first .ft ──lint --fix──▶ grade ──fail?──▶ repair ──▶ ship
+                         (frozen)                   │
+                                    python -m ft gen  ◀─────────────┘
+```
+
 ## Docs & roadmap
 
 - Site: https://mfangtao.github.io/ft-lang/ · tutorial [docs/tutorial/](docs/tutorial/) (8 lessons)

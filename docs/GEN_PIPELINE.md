@@ -13,6 +13,29 @@ numbers) · [ADOPTION](ADOPTION.md) (team pipeline) ·
 
 ---
 
+## 0. Five steps (README-level quick start)
+
+1. **Task dir** — `prompt.md` (contract) + `expected.txt` (stdout oracle);
+   or reuse the 20-task kit under `ft_bench/multimodel/`.
+2. **Prompt surface** — model sees `prompt.md` + [AGENT_CARD](../ft_docs/AGENT_CARD.md) **only**.
+   Never show `expected.txt` / `gold.ft` during generate.
+3. **One command** — needs an API key; stages are fixed
+   **generate → `lint --fix` → grade → repair**:
+
+   ```powershell
+   $env:DEEPSEEK_API_KEY = "..."
+   python scripts/gen_pipeline.py --vendor me --model MODEL
+   ```
+
+4. **Read three numbers** — `first X/N → lint Y/N → after repair Z/N`.
+   `first` is the honest model signal; `after repair` is what you ship.
+5. **Local handoff** — `python -m ft gen …/solutions_fix/x.ft`
+   (check → fmt → run), then `buildx` / `nativevm` to ship.
+
+Full rules, freeze discipline, and score tables follow.
+
+---
+
 ## 1. What the protocol is
 
 Four stages, always in this order:
