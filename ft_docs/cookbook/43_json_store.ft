@@ -1,0 +1,82 @@
+// 43_json_store.ft — JSON persistence mini-app.
+// Pattern: Read/Write + Guard(JsonP) + shape validation for a tiny on-disk store.
+// Store file: _tmp_cb43.json (scratch; matches gitignore `_tmp_*`).
+// Recovery rules match `ft_examples/cli/todo.ft` load(): never trust disk.
+// main() is idempotent — it always rebuilds known states so reruns stay green.
+// First-run (file missing) is the same `Exist==false` path as empty/corrupt;
+// covered by `ft_tests/test_json_store.py` in a temp dir.
+
+F blank(){
+  {"v":1,"notes":[],"next":1}
+}
+
+F load(p){
+  T Exist(p)==false{return blank()}
+  raw=Read(p)
+  T raw==null{return blank()}
+  d=Guard(JsonP(raw),null)
+  T d==null{return blank()}
+  T Y(d)!="m"{return blank()}
+  T H(d,"v")==false{return blank()}
+  T Y(d["v"])!="n"{return blank()}
+  T H(d,"notes")==false{return blank()}
+  T Y(d["notes"])!="l"{return blank()}
+  T H(d,"next")==false{return blank()}
+  T Y(d["next"])!="n"{return blank()}
+  d
+}
+
+F save(p,d){
+  Write(p,JsonS(d))
+}
+
+F add(d,text){
+  id=d["next"]
+  notes=d["notes"]
+  P(notes,{"id":id,"text":text})
+  d["notes"]=notes
+  d["next"]=id+1
+  id
+}
+
+F main(){
+  p="_tmp_cb43.json"
+  Write(p,"")
+  d=load(p)
+  O(Fmt("empty notes={}",Z(d["notes"])))
+  id=add(d,"ship 1.4.8")
+  O(Fmt("added id={}",id))
+  id=add(d,"write docs")
+  save(p,d)
+  O("saved")
+  d2=load(p)
+  O(Fmt("reloaded notes={}",Z(d2["notes"])))
+  O(Fmt("first text={}",d2["notes"][0]["text"]))
+  O(Fmt("next after two={}",d2["next"]))
+  Write(p,"{not json")
+  d3=load(p)
+  O(Fmt("corrupt notes={}",Z(d3["notes"])))
+  Write(p,"{\"v\":1,\"notes\":\"oops\",\"next\":1}")
+  d4=load(p)
+  O(Fmt("badshape notes={}",Z(d4["notes"])))
+  Write(p,"{\"v\":1,\"next\":1}")
+  d5=load(p)
+  O(Fmt("nokey notes={}",Z(d5["notes"])))
+  d6=blank()
+  add(d6,"ok")
+  save(p,d6)
+  d7=load(p)
+  O(Fmt("final notes={}",Z(d7["notes"])))
+  O(Fmt("final next={}",d7["next"]))
+}
+// expect: empty notes=0
+// expect: added id=1
+// expect: saved
+// expect: reloaded notes=2
+// expect: first text=ship 1.4.8
+// expect: next after two=3
+// expect: corrupt notes=0
+// expect: badshape notes=0
+// expect: nokey notes=0
+// expect: final notes=1
+// expect: final next=2

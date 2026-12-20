@@ -2,7 +2,7 @@
 
 **Version:** `ft/version.py` = `1.3.1`（CHANGELOG 记 1.4.0-dev 面向生态批次）
 · **Scope:** `ft_docs/ROADMAP_ECOSYSTEM.md` 成功标准 E1–E10 + 批次 X1–X5
-· **Primary gate:** `python ft_bench/acceptance2.py` = **42/42 PASS**（本表生成后重跑保持全绿）
+· **Primary gate:** `python ft_bench/acceptance2.py` = **51/51 PASS**（本表生成后重跑保持全绿）
 
 状态图例：✅ 达标 green · ⚠️ 部分达标 / 有 blocker · ❌ 未达标 blocked
 
@@ -10,7 +10,7 @@
 
 | 门 | 标准 | 状态 | 证据 / Blocker |
 |---|---|---|---|
-| **E1 跨平台** | Win/Linux/macOS 可构建可跑（CI 矩阵说明 + 本机 Win 已验） | ✅ | **本机 Win 全链路已验**（acceptance2 42/42）。CI 矩阵文档 `ft_docs/CI.md`（Win/Linux/macOS × unit、acceptance2、cookbook、pkg、diff/fuzz）+ 样例 workflow `ci/ci.yml`（未推 GitHub 前不激活，本地命令等价）。跨平台路径规范测试在 acceptance2（CRLF/路径项）。 |
+| **E1 跨平台** | Win/Linux/macOS 可构建可跑（CI 矩阵说明 + 本机 Win 已验） | ✅ | **本机 Win 全链路已验**（acceptance2 51/51）。CI 矩阵文档 `ft_docs/CI.md`（Win/Linux/macOS × unit、acceptance2、cookbook、pkg、diff/fuzz）+ 样例 workflow `ci/ci.yml`（未推 GitHub 前不激活，本地命令等价）。跨平台路径规范测试在 acceptance2（CRLF/路径项）。 |
 | **E2 包管理** | `ft pkg` 发布/安装依赖（本地注册表即可） | ✅ | `ft/pkg.py` + `ft_docs/PKG.md`：`pkg init/publish/install/list`、`build --pkg`、semver 子集、路径依赖、`ft.lock` sha256。Gate: `python -m pytest ft_tests/test_pkg.py -q`；示例包 `ft_packages_examples/{math,text,jsonx,stat,timefmt}`（5 个）。 |
 | **E3 IDE** | LSP：诊断+补全+跳转 | ✅ | `ft/lsp.py`（stdio JSON-RPC）：诊断（与 `ft check` 同源 E001+/W102+）、补全、跳转定义、悬停元数。Gate: `python -m pytest ft_tests/test_lsp.py -q`；接入说明 `site/docs.html` §5、`ft_docs/LSP.md`。 |
 | **E4 运行时** | WASM 或等价可嵌入目标 | ✅ | `ft buildw`：C→wasm 路径 + **JS-as-portable 回退始终可用且已验证**（浏览器/node 跑 fib）。⚠️ **本机 C→wasm 工具链（emcc/clang-wasm32/wasi-sdk）探测不到时 `.wasm` 不产出**——`buildw` 不失败，打印精确 blocker。嵌入 API（C 宿主）见 `ft_docs/FFI.md` / `ft_embed/`。见 `ft_docs/WASM.md`。 |
@@ -18,8 +18,8 @@
 | **E6 性能** | 同类脚本不显著慢于 Python（或有 JIT/编译选项） | ✅ | `ft_docs/PERF.md`（fib(20)）：VM 131 ms（含编译、in-process）· Node JS 70 ms · 原生 C 4 ms。VM 即 Python 宿主故与 Python 同量级；`ft buildc`/`ft native` 提供编译选项。基准数据 `ft_bench/*results*.json`，`ft stats` 汇总。⚠️ 性能回归 CI 门（X3 #420）尚未自动化。 |
 | **E7 并发** | 至少一种并发/并行原语 | ✅ | `Go/Wait/Sleep/Chan/Put/Take/Par`（VM 真线程；native ftvm 真线程 Win32/pthreads；`buildc` C99 真线程 Win32/pthreads（wasm 顺序回退）；JS 顺序）。Gate: `python -m pytest ft_tests/test_concurrency.py -q`（14 项）+ `python -m ft_tests.test_native_vm` + `test_c_codegen` 并发差分 + cookbook 31–34。文档 `ft_docs/CONCURRENCY.md`。 |
 | **E8 文档站** | 教程 + API + 迁移指南 | ✅ | `site/docs.html`（5 章教程，示例可跑）· `site/api.html`（builtins 短码/别名/元数 + Result + 并发 + pkg 命令）· `site/migrate.html`（Python→FT / JS→FT 对照 + PITFALLS 高频陷阱）。三页互链，`site/index.html` 顶部导航可达。 |
-| **E9 质量** | 1000+ 自动化测试、覆盖率表、fuzz 入门禁 | ✅ | 自动化测试 **1199 collected**（\python -m pytest ft_tests --collect-only -q\；1159 passed + 40 skip 本机无 C 编译器）→ **已达 1000+**。新增矩阵套件：\	est_ops_matrix\（230）· \	est_stdlib_more\（165）· \	est_errors_matrix\（58，含 line:col）· \	est_parse_matrix\（60）· \	est_backends_more\（31，JS 对等）。覆盖率表 ✅（\t_docs/COVERAGE.md\）；fuzz ✅（\t_bench/fuzz_small.py\ 100 代 0 crash）。主 gate acceptance2 42/42。 |
-| **E10 社区** | 贡献指南、行为准则、示例库 50+ | ✅ | 贡献指南 ✅ \t_docs/CONTRIBUTING.md\（含 checklist、六 AST 触点）。行为准则 ✅ \CODE_OF_CONDUCT.md\（Contributor Covenant 2.1 改编，中英双语）。示例库 ✅ **54 个**（cookbook 42 + \t_examples/\ 12）。 |
+| **E9 质量** | 1000+ 自动化测试、覆盖率表、fuzz 入门禁 | ✅ | 自动化测试 **1199 collected**（\python -m pytest ft_tests --collect-only -q\；1159 passed + 40 skip 本机无 C 编译器）→ **已达 1000+**。新增矩阵套件：\	est_ops_matrix\（230）· \	est_stdlib_more\（165）· \	est_errors_matrix\（58，含 line:col）· \	est_parse_matrix\（60）· \	est_backends_more\（31，JS 对等）。覆盖率表 ✅（\t_docs/COVERAGE.md\）；fuzz ✅（\t_bench/fuzz_small.py\ 100 代 0 crash）。主 gate acceptance2 51/51。 |
+| **E10 社区** | 贡献指南、行为准则、示例库 50+ | ✅ | 贡献指南 ✅ \t_docs/CONTRIBUTING.md\（含 checklist、六 AST 触点）。行为准则 ✅ \CODE_OF_CONDUCT.md\（Contributor Covenant 2.1 改编，中英双语）。示例库 ✅ **55 个**（cookbook 43 + \t_examples/\ 12）。 |
 
 **汇总：✅ 10 / ⚠️ 0 / ❌ 0** — 仅剩 E4（C→wasm 工具链依赖）为条件性 blocker；E1/E9/E10 已达标（CI 矩阵文档 + 1199 collected + CoC）。
 
@@ -27,8 +27,8 @@
 
 | Gate | 命令 | 最近结果 |
 |---|---|---|
-| acceptance2 总验收（unit + cookbook + examples + toolchain + diff） | `python ft_bench/acceptance2.py` | **42/42 PASS** |
-| Cookbook 42 | `python ft_bench/run_cookbook.py` | 42/42 |
+| acceptance2 总验收（unit + cookbook + examples + toolchain + diff） | `python ft_bench/acceptance2.py` | **51/51 PASS** |
+| Cookbook 43 | `python ft_bench/run_cookbook.py` | 43/43 |
 | pkg 测试 | `python -m pytest ft_tests/test_pkg.py -q` | green |
 | LSP 测试 | `python -m pytest ft_tests/test_lsp.py -q` | green |
 | REPL 测试 | `python -m pytest ft_tests/test_repl.py -q` | green |

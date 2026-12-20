@@ -12,7 +12,7 @@
 | `unit-linux` | `ubuntu-latest` | 3.11 | `python -m pytest ft_tests -q` |
 | `unit-macos` | `macos-latest` | 3.11 | `python -m pytest ft_tests -q` |
 | `acceptance` | `ubuntu-latest` | 3.11 | `python ft_bench/acceptance2.py`（含 unit、acceptance2 全套） |
-| `cookbook` | `ubuntu-latest` | 3.11 | `python ft_bench/run_cookbook.py`（cookbook 42/42） |
+| `cookbook` | `ubuntu-latest` | 3.11 | `python ft_bench/run_cookbook.py`（cookbook 43/43） |
 | `pkg` | `ubuntu-latest` | 3.11 | `python -m pytest ft_tests/test_pkg.py -q` |
 | `diff-fuzz` | `ubuntu-latest` | 3.11 | `python ft_bench/run_diff.py` + `python ft_bench/fuzz_small.py --seed 50 --n 50` |
 
@@ -53,7 +53,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Unit suites (ft_tests)
         run: python -m pytest ft_tests -q
-      - name: Cookbook 42
+      - name: Cookbook 43
         run: python ft_bench/run_cookbook.py
 
   acceptance:
@@ -100,7 +100,7 @@ jobs:
 ```bash
 python -m pytest ft_tests -q              # unit matrix (all suites)
 python ft_bench/acceptance2.py            # full acceptance gate
-python ft_bench/run_cookbook.py           # cookbook 42
+python ft_bench/run_cookbook.py           # cookbook 43
 python -m pytest ft_tests/test_pkg.py -q  # pkg
 python ft_bench/run_diff.py               # differential
 python ft_bench/fuzz_small.py --seed 50 --n 50

@@ -19,7 +19,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Unit suites (ft_tests)
         run: python -m pytest ft_tests -q
-      - name: Cookbook 42
+      - name: Cookbook 43
         run: python ft_bench/run_cookbook.py
 
   acceptance:

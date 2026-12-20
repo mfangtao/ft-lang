@@ -163,6 +163,24 @@ F main(){
 }
 ```
 
+JSON store pattern — `Read`/`Write` + `Guard(JsonP)` + shape checks
+(recipe: [`ft_docs/cookbook/43_json_store.ft`](../ft_docs/cookbook/43_json_store.ft)):
+
+```text
+F load(p){
+  T Exist(p)==false{return {"v":1,"notes":[],"next":1}}
+  d=Guard(JsonP(Read(p)),null)
+  T d==null{return {"v":1,"notes":[],"next":1}}
+  T Y(d)!="m"{return {"v":1,"notes":[],"next":1}}
+  T H(d,"notes")==false{return {"v":1,"notes":[],"next":1}}
+  T Y(d["notes"])!="l"{return {"v":1,"notes":[],"next":1}}
+  d
+}
+F save(p,d){Write(p,JsonS(d))}
+```
+
+Never trust disk: missing file, bad JSON, wrong type, missing key → blank store.
+
 ## Score this card on a model
 
 To measure how well a model generates FT from this card's surface, use the
