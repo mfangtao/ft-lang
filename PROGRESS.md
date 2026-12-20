@@ -7,7 +7,25 @@
 - 版本：**1.4.7**，仓库 https://github.com/mfangtao/ft-lang
 - 门禁：`acceptance2` **48/48**（含 `test_pipeline_lint`）· `run_all_evals` 97 题族 · multimodel **20 题**协议（gold 20/20）
 - 后端：Python VM · JS · buildc C99 · wasm freestanding（**9 程序 + 短 ASCII 字符串切片**）· native ftvm（fib22 ~10ms）
-- **VM superop：`SP_CALL1_CALL1_BINOP_RETURN`（本轮）**——把 fib else 分支
+- **VM 调用路径再压缩（本轮）**——fib22 **98.5 → ~76ms（-23%）**，sum1e5 ~121ms 不变；
+  三件套（都通用、线程安全）：
+  - **exec_proto 序言瘦身**：`_Fast` 新增 consts/names/ncode/nparams/shape 与
+    `u_*` 标志（按融合后 op 集合判断是否需要 binop/unop/index/field/call）——
+    按需绑定省 4–6 次 bound-method 构造；`needs_stack` 为假时不分配操作数栈；
+    `len()` 调用（`ncode`/`nparams` 预存）清零；`_dyn` 仍按 proto 读（REPL 可重绑）
+  - **Frame 激活内复用**：每个 exec_proto 激活自带 `free` 子帧 LIFO 复用
+    （激活局部 ⇒ 天然线程安全，Go 并发无忧）；仅回收 `fc.makes_closure == False`
+    的 callee 帧（含 MAKE_LAMBDA/BUILD_FN 的原型不回收，闭包捕获不踩复用）；
+    泛型 CALL 与 5 处 superop 内联调用点同策略，fib22 每激活只分配 1 个 Frame
+  - **`_exec_tern`（`fc.shape==1`）**：整函数体识别 `c ? r : f1(x OP c) OP3 f2(y OP c2)`
+    （fib/分治三元的 3 条融合 op），走直线代码免 opcode 循环；递归直调
+    `_exec_tern` 免 dispatch 层（曾用 `_call1` 助手多套一层 Python 调用帧，反而慢 8%，已弃）；
+    cond 真路径（叶子）零 Frame 分配。语义与泛型三 handler 逐分支对齐
+    （int 快路径 / `apply_binop` 回退 / name_cache pin / `_dyn` 守卫 / 递归上限）
+  - 回归：`test_ft` 新增 **7 用例**（fib22 金样、左右异 callee 帧重绑、三种 call1
+    形态混合、非 int 条件+字符串拼接回退、闭包 callee 不回收、递归上限、
+    泛型路径复用不泄漏 slots）+ 手工探针 23 项全过
+- **VM superop：`SP_CALL1_CALL1_BINOP_RETURN`（上轮）**——把 fib else 分支
   `fib(n-1)+fib(n-2)` 的 12 条指令（call+call+binop+return）融合为**单条 superop**。
   fib 函数体 fast ops 从 4 条降到 **3 条**（JIF / LOAD_NAME_RETURN / 融合双调用）：
   - `call1_at()` 通用匹配单参调用三形态：`f(x OP c)` / `f(x)` / `f(c)`（c/arg=-1 哨兵）；
@@ -39,12 +57,12 @@
   `self._ncache[proto._pi]` 更短，fib22 median 与改前持平（84.6→85.4ms，噪声带内）
 - **test_repl.py 补 `__main__` runner**——原先门禁里 `python -m ft_tests.test_repl`
   静默通过、**实际一个测试都没跑**；现 21 个用例真实进闸，含 4 个本轮回归用例
-- **VM 性能（多轮压缩）**：fib22 **145.7ms → 96.7ms**（本轮双调用融合后）；
-  sum1e5 保持 ~118–121ms。手段：
+- **VM 性能（多轮压缩）**：fib22 **145.7ms → 96.7ms**（上轮双调用融合后）→
+  **本轮 ~76ms**；sum1e5 保持 ~118–121ms。手段：
   - **JUMP→RETURN 窥孔**：无条件 `JUMP` 指向 `RETURN` 时改写为 `RETURN`（栈上值已在），
     解锁后续 `BINOP+RETURN` / `LOAD_NAME+RETURN` 融合（原先被 jump-target 挡住）
   - **新增 superops**：`SP_LOAD_NAME_RETURN`（叶子返回）、`SP_CALL1_RETURN`、
-    `SP_CALL1_BINOP_RETURN`（`f(n-2)+return`）、本轮 `SP_CALL1_CALL1_BINOP_RETURN`
+    `SP_CALL1_BINOP_RETURN`（`f(n-2)+return`）、上轮 `SP_CALL1_CALL1_BINOP_RETURN`
     （else 分支 12 op → **1 op**）；fib 热路径 6 op → **3 op**
     （JIF / LOAD_NAME_RETURN / CALL1_CALL1_BINOP_RETURN）
   - **调用路径收紧**：`Function._fc` 缓存 `_Fast`；`exec_proto(proto, frame, fc)` 免二次
@@ -70,8 +88,10 @@
 
 1. **N≥20 多次采样**评测（Pro 档首稿率均值与方差）——需 `DEEPSEEK_API_KEY` / `ARK_API_KEY`
    （本轮环境未配置）
-2. **VM 继续压性能（可选）**：fib22 已 96.7ms；剩余热点是 Frame 创建与 exec_proto
-   序言（`len`/槽位检查），可试复用 Frame、或 native 默认后端推广
+2. （可选）VM 继续：`_exec_tern` 扩形态（无三元的 `f(n-1)+f(n-2)` 尾返回、单调用三元、
+   `TOS OP f(x OP c)` 等），或泛型调用点对 shape-1 callee 直调 `_exec_tern`；
+   fib22 已 ~76ms（Frame 复用 + 序言瘦身 + 整体特化落地），再往下是微雕
+   或 native 默认后端推广
 3. （可选）L005 对 `V x in a..b` 进一步收成 `V x Rg(a,b)`——现输出 `V x a..b` 语法不合法
 4. （既有）语句位裸列表字面量 `[a,b,c]` 解析失败（`expected ], got ','`）——
    `return [a,b,c]` / `r=[a,b,c]` 正常；可修 parser 或加 lint 规则
@@ -88,6 +108,7 @@
 
 ## 最近提交
 
+- `auto: VM 调用路径压缩（序言瘦身+Frame 激活内复用+_exec_tern 整体特化）fib22 98.5→~76ms`
 - `auto: SP_CALL1_CALL1_BINOP_RETURN 融合 else 分支 12 op → 1，fib22 102.5→96.7ms`
 - `auto: 修复 REPL 跨行 lambda proto_idx 越界 + 嵌套 lambda MAKE_LAMBDA 索引 + fc.name_cache/_dyn`
 - `auto: VM superop 融合再压缩 fib22 102–105ms（JUMP→RETURN + CALL1_BINOP_RETURN）+ Frame __slots__`

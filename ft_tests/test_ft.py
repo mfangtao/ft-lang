@@ -93,6 +93,67 @@ def test_closure_capture_reuse():
     assert out == "10\n8\n"
 
 
+def test_tern_shape_fib():
+    # fc.shape == 1 whole-body path (fib / divide-and-conquer ternary).
+    out = run_capture("F fib(n)=n<2?n:fib(n-1)+fib(n-2)\nF main(){O(fib(22))}")
+    assert out == "17711\n"
+
+
+def test_tern_shape_mixed_calls():
+    # left/right callees differ — the recycled child frame must rebind layout.
+    out = run_capture(
+        "F a(n)=n*2\nF b(n)=n+1\nF f(n)=n<2?n:a(n-1)+b(n-2)\nF main(){O(f(4))}"
+    )
+    assert out == "9\n"
+
+
+def test_tern_shape_call_arg_forms():
+    # f(x OP c) / f(x) / f(c) — all three call1 shapes in the else-branch.
+    out = run_capture(
+        "F s(x)=x+1\nF t(x)=x*2\nF u(x)=x-1\n"
+        "F f(n)=n<2?n:s(n-1)+t(n-2)\n"
+        "F g(n)=n<2?n:s(n)+t(n-2)\n"
+        "F h(n)=n<2?n:s(3)+t(n-2)\n"
+        "F main(){O(f(4)) O(g(4)) O(h(4))}"
+    )
+    assert out == "8\n9\n8\n"
+
+
+def test_tern_shape_nonint():
+    # cond and combine fall back to apply_binop for non-int operands.
+    out = run_capture(
+        'F g(x)=x\nF f(n)=n=="a"?n:g(n)+g(n)\n'
+        "F h(n)=n<2.5?n:h(n-1)+h(n-2)\n"
+        'F main(){O(f("a")) O(f("b")) O(h(10))}'
+    )
+    assert out == "a\nbb\n89\n"
+
+
+def test_tern_shape_closure_callee():
+    # callee body captures its frame (MAKE_LAMBDA) — frame must not be reused.
+    out = run_capture(
+        "F g(x)=((y)=>y+x)(1)\nF f(n)=n<2?n:g(n-1)+g(n-2)\nF main(){O(f(4))}"
+    )
+    assert out == "7\n"
+
+
+def test_tern_shape_depth_limit():
+    try:
+        run_capture("F f(n)=n<2?n:f(n-1)+f(n-2)\nF main(){O(f(300))}")
+    except Exception as e:
+        assert "recursion limit" in str(e), e
+    else:
+        assert False, "expected recursion limit error"
+
+
+def test_generic_frame_reuse_locals():
+    # generic-path child frames are recycled too — slots/locals must reset.
+    out = run_capture(
+        "F f(n){x=n*10 T n<2{return x} return f(n-1)+f(n-2)}\nF main(){O(f(6))}"
+    )
+    assert out == "80\n"
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")

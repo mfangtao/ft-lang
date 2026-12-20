@@ -292,17 +292,74 @@ def _build_fast(proto: "Proto"):
             args[j] = (n, mt(t))
     # per-op: does this op need line/col sync (i.e. can it raise)?
     syncs = [o not in (op.LOAD_CONST, op.LOAD_NAME, op.POP, op.DUP) for o in ops]
+    # prologue-slimming flags: which interpreter resources this body touches.
+    # Handlers referencing a resource only run when the matching op exists, so
+    # exec_proto may leave the corresponding locals unbound (and skip the
+    # method-binding cost) when the flag is False.
+    u_binop = u_unop = u_index = u_field = u_call = u_iter = False
+    makes_closure = False
+    needs_stack = False
+    for o in ops:
+        if o == op.UNOP:
+            u_unop = True
+        elif o in (op.LOAD_INDEX, op.STORE_INDEX):
+            u_index = True
+        elif o == op.LOAD_FIELD:
+            u_field = True
+        elif o == op.ITER_NEW or o == op.ITER_NEXT or o == op.ITER_POP:
+            u_iter = True
+        if o == op.MAKE_LAMBDA or o == op.BUILD_FN:
+            makes_closure = True
+        if o == op.CALL or o in (SP_CALL1_NAME_CONST_BINOP, SP_CALL1_BINOP_RETURN,
+                                 SP_CALL1_RETURN, SP_CALL1_CALL1_BINOP_RETURN):
+            u_call = True
+        if o == op.BINOP or o in (SP_NAME_CONST_BINOP, SP_BINOP_RETURN,
+                                  SP_NAME_CONST_BINOP_JIF, SP_CALL1_NAME_CONST_BINOP,
+                                  SP_NAME_NAME_BINOP_STORE, SP_NAME_CONST_BINOP_STORE,
+                                  SP_CALL1_BINOP_RETURN, SP_CALL1_RETURN,
+                                  SP_CALL1_CALL1_BINOP_RETURN):
+            u_binop = True
+        if o not in _NO_STACK_OPS:
+            needs_stack = True
+    # Whole-body shape recognition (post-fusion): the fib / divide-and-conquer
+    # ternary `c ? r : f1(..) OP f2(..)` compiles to exactly
+    # [SP_NAME_CONST_BINOP_JIF, SP_LOAD_NAME_RETURN, SP_CALL1_CALL1_BINOP_RETURN]
+    # with the JIF falling through to the call. exec_proto dispatches shape 1
+    # to _exec_tern (no opcode loop).
+    shape = 0
+    if (len(ops) == 3 and ops[0] == SP_NAME_CONST_BINOP_JIF
+            and ops[1] == SP_LOAD_NAME_RETURN
+            and ops[2] == SP_CALL1_CALL1_BINOP_RETURN
+            and args[0][3] == 2):
+        shape = 1
     return _Fast(ops, args, alines, acols, syncs, name_cache, name_slot,
-                 slot_of, nslots, param_slots)
+                 slot_of, nslots, param_slots, proto.consts, proto.names,
+                 len(ops), len(proto.params),
+                 makes_closure, u_binop, u_unop, u_index, u_field, u_call,
+                 u_iter, needs_stack, shape)
+
+
+# Fast ops that never touch the operand stack — a proto whose ops are all in
+# this set can run without allocating the stack list.
+_NO_STACK_OPS = frozenset({
+    SP_NAME_CONST_BINOP_JIF, SP_CALL1_CALL1_BINOP_RETURN,
+    SP_NAME_NAME_BINOP_STORE, SP_NAME_CONST_BINOP_STORE,
+    SP_LOAD_NAME_RETURN, SP_CALL1_RETURN, op.JUMP, op.ITER_POP,
+})
 
 
 class _Fast:
     """Per-proto decoded interpreter program (built once, reused per call)."""
     __slots__ = ("ops", "args", "lines", "cols", "syncs", "name_cache",
-                 "name_slot", "name_slot_neg", "slot_of", "nslots", "param_slots")
+                 "name_slot", "name_slot_neg", "slot_of", "nslots", "param_slots",
+                 "consts", "names", "ncode", "nparams", "makes_closure",
+                 "u_binop", "u_unop", "u_index", "u_field", "u_call", "u_iter",
+                 "needs_stack", "shape")
 
     def __init__(self, ops, args, lines, cols, syncs, name_cache, name_slot,
-                 slot_of, nslots, param_slots):
+                 slot_of, nslots, param_slots, consts, names, ncode,
+                 nparams, makes_closure, u_binop, u_unop, u_index, u_field,
+                 u_call, u_iter, needs_stack, shape):
         self.ops = ops
         self.args = args
         self.lines = lines
@@ -314,6 +371,19 @@ class _Fast:
         self.slot_of = slot_of
         self.nslots = nslots
         self.param_slots = param_slots
+        self.consts = consts
+        self.names = names
+        self.ncode = ncode
+        self.nparams = nparams
+        self.makes_closure = makes_closure
+        self.u_binop = u_binop
+        self.u_unop = u_unop
+        self.u_index = u_index
+        self.u_field = u_field
+        self.u_call = u_call
+        self.u_iter = u_iter
+        self.needs_stack = needs_stack
+        self.shape = shape
 
 
 def _apply_binop(binop, s: int, a: Any, b: Any) -> Any:
@@ -574,26 +644,312 @@ class VM:
                 fl[pname] = val
         return fc
 
+    def _exec_tern(self, fc: Any, frame: Frame, proto: Proto) -> Any:
+        """Whole-body fast path for `cn OP c ? rn : f1(a1 OP1 c1) OP3 f2(a2
+        OP2 c2)` (fc.shape == 1 — the fib / divide-and-conquer ternary).
+        Runs the three fused ops as straight-line code with no opcode loop.
+        Semantics mirror the generic SP_NAME_CONST_BINOP_JIF /
+        SP_LOAD_NAME_RETURN / SP_CALL1_CALL1_BINOP_RETURN handlers exactly."""
+        args = fc.args
+        consts = fc.consts
+        names = fc.names
+        if frame.slot_of is fc.slot_of and frame.slots is not None:
+            slots = frame.slots
+            ns = fc.name_slot
+        else:
+            slots = None
+            ns = fc.name_slot_neg
+        frame_locals = frame.locals
+        frame_get = frame.get
+        name_cache = fc.name_cache
+        mutable = proto._dyn
+        binop = self.binop
+        call = self.call
+        exec_proto = self.exec_proto
+        apply_binop = _apply_binop
+        (BOP_ADD_, BOP_SUB_, BOP_MUL_, BOP_DIV_, BOP_MOD_, BOP_EQ_,
+         BOP_NE_, BOP_LT_, BOP_GT_, BOP_LE_, BOP_GE_) = _BOPS
+        lines = fc.lines
+        cols = fc.cols
+        cur_line = self.cur_line
+        cur_col = self.cur_col
+
+        # ---- op1: SP_NAME_CONST_BINOP_JIF — test `cn OP c` ----
+        ln = lines[0]
+        if ln != cur_line:
+            cur_line = ln
+            self.cur_line = ln
+        cn = cols[0]
+        if cn != cur_col:
+            cur_col = cn
+            self.cur_col = cn
+        n0, c0, s0 = args[0][0], args[0][1], args[0][2]
+        si = ns[n0]
+        if si >= 0:
+            v = slots[si]
+            if v is _MISSING:
+                v = frame_get(names[n0])
+        else:
+            nm = names[n0]
+            v = frame_locals.get(nm, _MISSING)
+            if v is _MISSING:
+                v = frame_get(nm)
+        b = consts[c0]
+        if type(v) is int and type(b) is int:
+            if s0 == BOP_LT_:
+                hit = v < b
+            elif s0 == BOP_LE_:
+                hit = v <= b
+            elif s0 == BOP_GT_:
+                hit = v > b
+            elif s0 == BOP_GE_:
+                hit = v >= b
+            elif s0 == BOP_EQ_:
+                hit = v == b
+            elif s0 == BOP_NE_:
+                hit = v != b
+            else:
+                hit = apply_binop(binop, s0, v, b)
+        else:
+            hit = apply_binop(binop, s0, v, b)
+        if hit:
+            # ---- op2: SP_LOAD_NAME_RETURN — return rn ----
+            ln = lines[1]
+            if ln != cur_line:
+                cur_line = ln
+                self.cur_line = ln
+            cn = cols[1]
+            if cn != cur_col:
+                cur_col = cn
+                self.cur_col = cn
+            nidx = args[1]
+            si = ns[nidx]
+            if si >= 0:
+                rv = slots[si]
+                if rv is not _MISSING:
+                    return rv
+            nm = names[nidx]
+            rv = frame_locals.get(nm, _MISSING)
+            if rv is _MISSING:
+                return frame_get(nm)
+            return rv
+        # ---- op3: SP_CALL1_CALL1_BINOP_RETURN — f1(..) OP3 f2(..) ----
+        ln = lines[2]
+        if ln != cur_line:
+            cur_line = ln
+            self.cur_line = ln
+        cn = cols[2]
+        if cn != cur_col:
+            cur_col = cn
+            self.cur_col = cn
+        f1, a1, c1, s1, f2, a2, c2, s2, s3 = args[2]
+        free: List[Any] = []
+        si = ns[f1]
+        if si >= 0:
+            fn = slots[si]
+            if fn is _MISSING:
+                fn = frame_get(names[f1])
+        else:
+            fn = name_cache[f1]
+            if fn is _MISSING:
+                nm = names[f1]
+                fn = frame_locals.get(nm, _MISSING)
+                if fn is _MISSING:
+                    fn = frame_get(nm)
+                if nm not in mutable and (
+                        fn.__class__ is Function or isinstance(fn, BuiltinFn)):
+                    name_cache[f1] = fn
+        if a1 >= 0:
+            si = ns[a1]
+            if si >= 0:
+                av = slots[si]
+                if av is _MISSING:
+                    av = frame_get(names[a1])
+            else:
+                nm = names[a1]
+                av = frame_locals.get(nm, _MISSING)
+                if av is _MISSING:
+                    av = frame_get(nm)
+            if c1 >= 0:
+                b = consts[c1]
+                if type(av) is int and type(b) is int and s1 == BOP_SUB_:
+                    av = av - b
+                elif type(av) is int and type(b) is int and s1 == BOP_ADD_:
+                    av = av + b
+                elif type(av) is int and type(b) is int and s1 == BOP_MUL_:
+                    av = av * b
+                elif type(av) is int and type(b) is int and s1 == BOP_LT_:
+                    av = av < b
+                else:
+                    av = apply_binop(binop, s1, av, b)
+        else:
+            av = consts[c1]
+        if fn.__class__ is Function:
+            tls = self._depth_tls
+            try:
+                d = tls.d + 1
+            except AttributeError:
+                tls.d = 0
+                d = 1
+            tls.d = d
+            if d > MAX_CALL_DEPTH:
+                tls.d = d - 1
+                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
+            ffc = fn._fc
+            if ffc is None:
+                fproto = fn._proto
+                if fproto is None:
+                    fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                ffc = fn._fc = _fast_code(fproto)
+            else:
+                fproto = fn._proto
+            if 1 != ffc.nparams:
+                tls.d = d - 1
+                raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+            if free and not ffc.makes_closure:
+                nframe = free.pop()
+                nframe.parent = fn.closure or self.globals
+            else:
+                nframe = Frame(parent=fn.closure or self.globals)
+            if ffc.nslots:
+                nframe.slot_of = ffc.slot_of
+                sl = [_MISSING] * ffc.nslots
+                nframe.slots = sl
+                sl[ffc.param_slots[0]] = av
+            else:
+                nframe.locals[fproto.params[0]] = av
+            try:
+                if ffc.shape:
+                    left = self._exec_tern(ffc, nframe, fproto)
+                else:
+                    left = exec_proto(fproto, nframe, ffc)
+            except RecursionError:
+                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
+            finally:
+                tls.d = d - 1
+                if not ffc.makes_closure:
+                    free.append(nframe)
+        else:
+            left = call(fn, [av])
+        si = ns[f2]
+        if si >= 0:
+            fn = slots[si]
+            if fn is _MISSING:
+                fn = frame_get(names[f2])
+        else:
+            fn = name_cache[f2]
+            if fn is _MISSING:
+                nm = names[f2]
+                fn = frame_locals.get(nm, _MISSING)
+                if fn is _MISSING:
+                    fn = frame_get(nm)
+                if nm not in mutable and (
+                        fn.__class__ is Function or isinstance(fn, BuiltinFn)):
+                    name_cache[f2] = fn
+        if a2 >= 0:
+            si = ns[a2]
+            if si >= 0:
+                av = slots[si]
+                if av is _MISSING:
+                    av = frame_get(names[a2])
+            else:
+                nm = names[a2]
+                av = frame_locals.get(nm, _MISSING)
+                if av is _MISSING:
+                    av = frame_get(nm)
+            if c2 >= 0:
+                b = consts[c2]
+                if type(av) is int and type(b) is int and s2 == BOP_SUB_:
+                    av = av - b
+                elif type(av) is int and type(b) is int and s2 == BOP_ADD_:
+                    av = av + b
+                elif type(av) is int and type(b) is int and s2 == BOP_MUL_:
+                    av = av * b
+                elif type(av) is int and type(b) is int and s2 == BOP_LT_:
+                    av = av < b
+                else:
+                    av = apply_binop(binop, s2, av, b)
+        else:
+            av = consts[c2]
+        if fn.__class__ is Function:
+            tls = self._depth_tls
+            try:
+                d = tls.d + 1
+            except AttributeError:
+                tls.d = 0
+                d = 1
+            tls.d = d
+            if d > MAX_CALL_DEPTH:
+                tls.d = d - 1
+                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
+            ffc = fn._fc
+            if ffc is None:
+                fproto = fn._proto
+                if fproto is None:
+                    fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                ffc = fn._fc = _fast_code(fproto)
+            else:
+                fproto = fn._proto
+            if 1 != ffc.nparams:
+                tls.d = d - 1
+                raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+            if free and not ffc.makes_closure:
+                nframe = free.pop()
+                nframe.parent = fn.closure or self.globals
+            else:
+                nframe = Frame(parent=fn.closure or self.globals)
+            if ffc.nslots:
+                nframe.slot_of = ffc.slot_of
+                sl = [_MISSING] * ffc.nslots
+                nframe.slots = sl
+                sl[ffc.param_slots[0]] = av
+            else:
+                nframe.locals[fproto.params[0]] = av
+            try:
+                if ffc.shape:
+                    right = self._exec_tern(ffc, nframe, fproto)
+                else:
+                    right = exec_proto(fproto, nframe, ffc)
+            except RecursionError:
+                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
+            finally:
+                tls.d = d - 1
+                if not ffc.makes_closure:
+                    free.append(nframe)
+        else:
+            right = call(fn, [av])
+        if type(left) is int and type(right) is int:
+            if s3 == BOP_ADD_:
+                return left + right
+            if s3 == BOP_SUB_:
+                return left - right
+            if s3 == BOP_MUL_:
+                return left * right
+            if s3 == BOP_DIV_:
+                if right == 0:
+                    raise FTError("div0")
+                return left // right
+            if s3 == BOP_MOD_:
+                if right == 0:
+                    raise FTError("mod0")
+                return left % right
+        return apply_binop(binop, s3, left, right)
+
     def exec_proto(self, proto: Proto, frame: Frame, fc: Any = None) -> Any:
-        stack: List[Any] = []
         if fc is None:
             fc = _fast_code(proto)
+        if fc.shape:
+            return self._exec_tern(fc, frame, proto)
         code_ops = fc.ops
         code_args = fc.args
         code_lines = fc.lines
         code_cols = fc.cols
         code_syncs = fc.syncs
-        consts = proto.consts
-        names = proto.names
-        ncode = len(code_ops)
+        consts = fc.consts
+        names = fc.names
+        ncode = fc.ncode
         frame_locals = frame.locals
         frame_get = frame.get
-        binop = self.binop
-        unop = self.unop
-        index_get = self.index_get
-        index_set = self.index_set
-        field_get = self.field_get
-        call = self.call
         iters = None
         iter_idx = None
         cur_line = self.cur_line
@@ -610,6 +966,25 @@ class VM:
             ns = fc.name_slot_neg
         name_cache = fc.name_cache
         mutable = proto._dyn
+        # Per-activation child-frame free list (LIFO). The inlined call paths
+        # below recycle frames of closure-free callees; activation-local, so
+        # no sharing across threads or recursion levels.
+        free: List[Any] = []
+        # Bind interpreters' helpers only when a matching op exists (u_* from
+        # the fused op set) — skips 4-6 bound-method creations per call.
+        if fc.u_binop:
+            binop = self.binop
+        if fc.u_unop:
+            unop = self.unop
+        if fc.u_index:
+            index_get = self.index_get
+            index_set = self.index_set
+        if fc.u_field:
+            field_get = self.field_get
+        if fc.u_call:
+            call = self.call
+            exec_proto = self.exec_proto
+        stack: Any = [] if fc.needs_stack else None
         (LOAD_CONST, LOAD_NAME, STORE_NAME, LOAD_INDEX, STORE_INDEX,
          LOAD_FIELD, BINOP, UNOP, CALL, MAKE_LIST, MAKE_MAP, MAKE_REC,
          MAKE_LAMBDA, BUILD_FN, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, RETURN,
@@ -739,9 +1114,13 @@ class VM:
                             ffc = fn._fc = _fast_code(fproto)
                         else:
                             fproto = fn._proto
-                        if 1 != len(fproto.params):
-                            raise FTError(f"{fn.name} expects {len(fproto.params)} args, got 1")
-                        nframe = Frame(parent=fn.closure or self.globals)
+                        if 1 != ffc.nparams:
+                            raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                        if free and not ffc.makes_closure:
+                            nframe = free.pop()
+                            nframe.parent = fn.closure or self.globals
+                        else:
+                            nframe = Frame(parent=fn.closure or self.globals)
                         sl = [_MISSING] * ffc.nslots
                         if ffc.nslots:
                             nframe.slot_of = ffc.slot_of
@@ -750,11 +1129,13 @@ class VM:
                         else:
                             nframe.locals[fproto.params[0]] = av
                         try:
-                            left = self.exec_proto(fproto, nframe, ffc)
+                            left = exec_proto(fproto, nframe, ffc)
                         except RecursionError:
                             raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
                         finally:
                             tls.d = d - 1
+                            if not ffc.makes_closure:
+                                free.append(nframe)
                     else:
                         left = call(fn, [av])
                     # ---- right call: f2(a2 OP2 c2) ----
@@ -817,9 +1198,13 @@ class VM:
                             ffc = fn._fc = _fast_code(fproto)
                         else:
                             fproto = fn._proto
-                        if 1 != len(fproto.params):
-                            raise FTError(f"{fn.name} expects {len(fproto.params)} args, got 1")
-                        nframe = Frame(parent=fn.closure or self.globals)
+                        if 1 != ffc.nparams:
+                            raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                        if free and not ffc.makes_closure:
+                            nframe = free.pop()
+                            nframe.parent = fn.closure or self.globals
+                        else:
+                            nframe = Frame(parent=fn.closure or self.globals)
                         sl = [_MISSING] * ffc.nslots
                         if ffc.nslots:
                             nframe.slot_of = ffc.slot_of
@@ -828,11 +1213,13 @@ class VM:
                         else:
                             nframe.locals[fproto.params[0]] = av
                         try:
-                            right = self.exec_proto(fproto, nframe, ffc)
+                            right = exec_proto(fproto, nframe, ffc)
                         except RecursionError:
                             raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
                         finally:
                             tls.d = d - 1
+                            if not ffc.makes_closure:
+                                free.append(nframe)
                     else:
                         right = call(fn, [av])
                     # ---- combine ----
@@ -978,9 +1365,13 @@ class VM:
                             ffc = fn._fc = _fast_code(fproto)
                         else:
                             fproto = fn._proto
-                        if 1 != len(fproto.params):
-                            raise FTError(f"{fn.name} expects {len(fproto.params)} args, got 1")
-                        nframe = Frame(parent=fn.closure or self.globals)
+                        if 1 != ffc.nparams:
+                            raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                        if free and not ffc.makes_closure:
+                            nframe = free.pop()
+                            nframe.parent = fn.closure or self.globals
+                        else:
+                            nframe = Frame(parent=fn.closure or self.globals)
                         sl = [_MISSING] * ffc.nslots
                         if ffc.nslots:
                             nframe.slot_of = ffc.slot_of
@@ -989,11 +1380,13 @@ class VM:
                         else:
                             nframe.locals[fproto.params[0]] = av
                         try:
-                            stack.append(self.exec_proto(fproto, nframe, ffc))
+                            stack.append(exec_proto(fproto, nframe, ffc))
                         except RecursionError:
                             raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
                         finally:
                             tls.d = d - 1
+                            if not ffc.makes_closure:
+                                free.append(nframe)
                     else:
                         stack.append(call(fn, [av]))
                 elif o == SP_CALL1_BINOP_RETURN_:
@@ -1053,9 +1446,13 @@ class VM:
                             ffc = fn._fc = _fast_code(fproto)
                         else:
                             fproto = fn._proto
-                        if 1 != len(fproto.params):
-                            raise FTError(f"{fn.name} expects {len(fproto.params)} args, got 1")
-                        nframe = Frame(parent=fn.closure or self.globals)
+                        if 1 != ffc.nparams:
+                            raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                        if free and not ffc.makes_closure:
+                            nframe = free.pop()
+                            nframe.parent = fn.closure or self.globals
+                        else:
+                            nframe = Frame(parent=fn.closure or self.globals)
                         sl = [_MISSING] * ffc.nslots
                         if ffc.nslots:
                             nframe.slot_of = ffc.slot_of
@@ -1064,11 +1461,13 @@ class VM:
                         else:
                             nframe.locals[fproto.params[0]] = av
                         try:
-                            right = self.exec_proto(fproto, nframe, ffc)
+                            right = exec_proto(fproto, nframe, ffc)
                         except RecursionError:
                             raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
                         finally:
                             tls.d = d - 1
+                            if not ffc.makes_closure:
+                                free.append(nframe)
                     else:
                         right = call(fn, [av])
                     left = stack.pop()
@@ -1145,9 +1544,13 @@ class VM:
                             ffc = fn._fc = _fast_code(fproto)
                         else:
                             fproto = fn._proto
-                        if 1 != len(fproto.params):
-                            raise FTError(f"{fn.name} expects {len(fproto.params)} args, got 1")
-                        nframe = Frame(parent=fn.closure or self.globals)
+                        if 1 != ffc.nparams:
+                            raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                        if free and not ffc.makes_closure:
+                            nframe = free.pop()
+                            nframe.parent = fn.closure or self.globals
+                        else:
+                            nframe = Frame(parent=fn.closure or self.globals)
                         sl = [_MISSING] * ffc.nslots
                         if ffc.nslots:
                             nframe.slot_of = ffc.slot_of
@@ -1156,11 +1559,13 @@ class VM:
                         else:
                             nframe.locals[fproto.params[0]] = av
                         try:
-                            return self.exec_proto(fproto, nframe, ffc)
+                            return exec_proto(fproto, nframe, ffc)
                         except RecursionError:
                             raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
                         finally:
                             tls.d = d - 1
+                            if not ffc.makes_closure:
+                                free.append(nframe)
                     else:
                         return call(fn, [av])
                 elif o == SP_LOAD_NAME_JUMP_:
@@ -1288,17 +1693,22 @@ class VM:
                         ffc = fn._fc = _fast_code(fproto)
                     else:
                         fproto = fn._proto
-                    fparams = fproto.params
-                    if len(args) != len(fparams):
-                        raise FTError(f"{fn.name} expects {len(fparams)} args, got {len(args)}")
-                    nframe = Frame(parent=fn.closure or self.globals)
+                    if len(args) != ffc.nparams:
+                        raise FTError(f"{fn.name} expects {ffc.nparams} args, got {len(args)}")
+                    if free and not ffc.makes_closure:
+                        nframe = free.pop()
+                        nframe.parent = fn.closure or self.globals
+                    else:
+                        nframe = Frame(parent=fn.closure or self.globals)
                     ffc = self._bind_args(nframe, fproto, args)
                     try:
-                        stack.append(self.exec_proto(fproto, nframe, ffc))
+                        stack.append(exec_proto(fproto, nframe, ffc))
                     except RecursionError:
                         raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
                     finally:
                         tls.d = d - 1
+                        if not ffc.makes_closure:
+                            free.append(nframe)
                 else:
                     stack.append(call(fn, args))
             elif o == BINOP:
