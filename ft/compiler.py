@@ -18,6 +18,17 @@ class Proto:
     lines: List[int] = field(default_factory=list)
     cols: List[int] = field(default_factory=list)
 
+    # Execution slots stamped by the compiler/VM (not dataclass fields):
+    #   _pi – index in the module proto list; _mp – that list itself, so
+    #         MAKE_LAMBDA/BUILD_FN args resolve against the module the proto
+    #         was compiled with even when it runs under a foreign VM (REPL).
+    #   _dyn – module-wide per-call binding names (params ∪ STORE targets);
+    #         the SP_CALL1 name cache must never pin them. Stamped at compile
+    #         time so foreign protos keep their birth module's guard set.
+    _pi = -1
+    _mp = None
+    _dyn = ()
+
     def const_idx(self, v: Any) -> int:
         for i, c in enumerate(self.consts):
             if type(c) is type(v) and c == v:
@@ -57,6 +68,17 @@ class Compiler:
         for d in prog.decls:
             if isinstance(d, A.FnDef):
                 self.add_fn(d)
+        mp = self.mod.protos
+        dyn: set = set()
+        for p in mp:
+            dyn.update(p.params)
+            for o, a in p.code:
+                if o == op.STORE_NAME:
+                    dyn.add(p.names[a])
+        for i, p in enumerate(mp):
+            p._pi = i
+            p._mp = mp
+            p._dyn = dyn
         return self.mod
 
     def add_fn(self, d: A.FnDef) -> int:
@@ -184,6 +206,7 @@ class Compiler:
         elif isinstance(n, A.Lambda):
             lp = Proto(name="<lambda>", params=[x[0] for x in n.params])
             self.mod.protos.append(lp)
+            lp_idx = len(self.mod.protos) - 1
             saved_loops = self.loops
             self.loops = []  # break/continue do not cross lambda boundaries
             try:
@@ -193,7 +216,7 @@ class Compiler:
             lp.code.append((op.RETURN, None))
             lp.lines.append(getattr(n, "line", 0))
             lp.cols.append(getattr(n, "col", 0))
-            self.emit(p, op.MAKE_LAMBDA, len(self.mod.protos) - 1)
+            self.emit(p, op.MAKE_LAMBDA, lp_idx)
         elif isinstance(n, A.IfExpr):
             self.compile_expr(p, n.cond)
             jf = self.emit(p, op.JUMP_IF_FALSE, None)

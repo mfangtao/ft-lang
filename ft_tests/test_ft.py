@@ -42,6 +42,15 @@ def test_lambda():
     assert "42" in out
 
 
+def test_nested_lambda():
+    # A lambda whose body is another lambda: MAKE_LAMBDA must reference the
+    # outer lambda's proto, not whatever proto was appended last.
+    out = run_capture(
+        "F main(){mk=(f)=>(x)=>f(x-1) sq=(n)=>n*n h=mk(sq) O(h(4))}"
+    )
+    assert "9" in out
+
+
 def test_list_map():
     out = run_capture('F main(){d={} d["a"]=1 d["a"]=d["a"]+1 O(d["a"]) O([1,2,3])}')
     assert "2" in out

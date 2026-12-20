@@ -107,6 +107,58 @@ def test_repl_list_mutation_persists():
     assert values[2] == [1, 2]
 
 
+def test_repl_lambda_persists():
+    # a lambda stored in a session variable must stay callable on later lines
+    values, errors, _ = eval_all(["f=(a)=>a*2", "f(21)"])
+    assert errors == [None, None]
+    assert values[1] == 42
+
+
+def test_repl_lambda_closure_factory_persists():
+    # nested lambda factory: each instance keeps its own captured callee
+    values, errors, _ = eval_all([
+        "mk=(f)=>(x)=>f(x-1)",
+        "sq=(n)=>n*n",
+        "cb=(n)=>n+100",
+        "h1=mk(sq)",
+        "h2=mk(cb)",
+        "h1(3)",
+        "h2(3)",
+    ])
+    assert errors == [None] * 7
+    assert values[5] == 4     # sq(2)
+    assert values[6] == 102   # cb(2)
+
+
+def test_repl_lambda_sees_redefined_function():
+    # a lambda defined before a redefinition must call the new function
+    values, errors, _ = eval_all([
+        "F g(x)=x+1",
+        "h=(x)=>g(x-1)",
+        "F g(x)=x+10",
+        "h(5)",
+        "h(6)",
+    ])
+    assert errors == [None] * 5
+    assert values[3] == 14    # new g(4)
+    assert values[4] == 15    # new g(5)
+
+
+def test_repl_failed_line_keeps_session():
+    # a line that fails midway must not leave its partial stores behind
+    s = ReplSession()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        v, e, _ = s.eval("x=1")
+        assert e is None
+        v, e, _ = s.eval("y=x z=nope_undefined")
+        assert e is not None
+    v2, e2, _ = s.eval("y")
+    assert e2 is not None            # y was rolled back
+    v3, e3, _ = s.eval("x+1")
+    assert e3 is None and v3 == 2    # x is intact
+
+
 # ---- commands ----------------------------------------------------------------
 
 def test_repl_help_command():
@@ -164,3 +216,13 @@ def test_repl_parse_error_stays_alive():
     assert e is not None
     v2, e2, _ = s.eval("1+1")
     assert e2 is None and v2 == 2
+
+
+if __name__ == "__main__":
+    import sys
+    sys.path.insert(0, ".")
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("OK", name)
+    print("all passed")

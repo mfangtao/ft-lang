@@ -7,7 +7,26 @@
 - 版本：**1.4.7**，仓库 https://github.com/mfangtao/ft-lang
 - 门禁：`acceptance2` **48/48**（含 `test_pipeline_lint`）· `run_all_evals` 97 题族 · multimodel **20 题**协议（gold 20/20）
 - 后端：Python VM · JS · buildc C99 · wasm freestanding（**9 程序 + 短 ASCII 字符串切片**）· native ftvm（fib22 ~10ms）
-- **VM 性能（本轮二次压缩）**：fib22 **145.7ms → 102–105ms**（9 次采样 best 102.25 / median 102.91），
+- **REPL 跨行 lambda 修复（本轮）**：`f=(a)=>a*2` 后下一行 `O(f(21))` 曾抛 `IndexError`。
+  根因是 `Function` 只存 `proto_idx`、调用时查 `self.mod.protos[proto_idx]`，而 REPL 每行
+  重新编译出全新 module。现改为 **`Function._proto` 创建时直接绑定 Proto 对象**，
+  调用路径不再依赖当前 module 的 proto 表（`proto_idx` 只剩兼容回退）：
+  - `MAKE_LAMBDA`/`BUILD_FN` 改查 `proto._mp`（编译期 stamp 的出生 module proto 表），
+    跨 VM 执行时也能取到正确的 lambda proto
+  - **附带修复编译器嵌套 lambda bug**：`mk=(f)=>(x)=>f(x-1)` 的外层 `MAKE_LAMBDA` 索引
+    原先在编译完 body 后取 `len(protos)-1`（嵌套时指向内层 proto）；现捕获 `lp_idx`
+    （与 `add_fn`/Guard thunk 一致）。单程序嵌套 lambda 此前同样报错，属既有 bug
+  - REPL 会话改为**共享 globals Frame**（`VM(mod, globals)`）：早期闭包经共享帧看到
+    重定义（`h=(x)=>g(x-1)` 后重定义 `g`，`h(5)` 走新 `g`）；失败行回滚 dict 保持
+    「失败语句不改变会话」承诺
+- **name cache 重构**：`name_cache` 改读 `_Fast.name_cache`（该字段本已存在但未用），
+  守卫集改为 **`proto._dyn`**（编译期 stamp 的模块级 params∪STORE 目标，foreign proto
+  自带出生模块的守卫集，闭包形参 `f` 不会被跨实例误 pin）；REPL 每行 `reset_name_cache`
+  清 pin（覆盖重定义），`VM.__init__` 对复用 module 清一次。热路径比旧
+  `self._ncache[proto._pi]` 更短，fib22 median 与改前持平（84.6→85.4ms，噪声带内）
+- **test_repl.py 补 `__main__` runner**——原先门禁里 `python -m ft_tests.test_repl`
+  静默通过、**实际一个测试都没跑**；现 21 个用例真实进闸，含 4 个本轮回归用例
+- **VM 性能（上轮二次压缩）**：fib22 **145.7ms → 102–105ms**（9 次采样 best 102.25 / median 102.91），
   达成并越过 <120ms 目标；sum1e5 保持 ~118–121ms。手段：
   - **JUMP→RETURN 窥孔**：无条件 `JUMP` 指向 `RETURN` 时改写为 `RETURN`（栈上值已在），
     解锁后续 `BINOP+RETURN` / `LOAD_NAME+RETURN` 融合（原先被 jump-target 挡住）
@@ -19,10 +38,10 @@
     `sl[param_slots[0]]=arg`（免 zip/临时 list）
   - **Frame 槽位化 `__slots__`**（去掉 dataclass 生成 `__init__` 开销）
   - superop 分派按热度排序（JIF → CALL1 → NAME_NAME_STORE → …）
-- **修复正确性 bug**（上轮）：`name_cache` 陈旧缓存——`apply(f,x)=f(x-1)` 两次调用不同 `f` 时
-  第二次错误复用首个 `f`；`make(k)=(x)=>k(x-1)` 同理。现改为：槽名直读不进缓存 + 仅缓存
-  「模块内永不当作 per-call 绑定的名字」（params ∪ STORE 目标之外），回归测试覆盖两者
-- wasm 字符串最小切片（上上轮落地）：`A.Str` 字面量 / `Sv`(`to_str`) / `C`·`+` 拼接 / `O` 打印 /
+- **修复正确性 bug**（上上轮）：`name_cache` 陈旧缓存——`apply(f,x)=f(x-1)` 两次调用不同 `f` 时
+  第二次错误复用首个 `f`；`make(k)=(x)=>k(x-1)` 同理。现由 `proto._dyn` 守卫
+  （params ∪ STORE 目标永不 pin）
+- wasm 字符串最小切片（更早落地）：`A.Str` 字面量 / `Sv`(`to_str`) / `C`·`+` 拼接 / `O` 打印 /
   `Z`·`==`·`真值`；堆字符串头 + 字节池，与 VM 参考逐字节对齐（`test_wasm_strings_slice`）；
   **非 ASCII 字面量编译期拒绝**（码点 vs UTF-8 长度硬上限仍在，`Sp`/`J` 另立阶段）
 - 任务包：`ft_bench/multimodel` 20 题（t11–t20 更接近真实开发）；prompt/expected/gold 齐备
@@ -37,15 +56,13 @@
 
 1. **N≥20 多次采样**评测（Pro 档首稿率均值与方差）——需 `DEEPSEEK_API_KEY` / `ARK_API_KEY`
    （本轮环境未配置）
-2. **REPL 跨行 lambda 的 proto_idx 越界**（既有 bug）：`f=(a)=>a*2` 后下一行
-   `O(f(21))` 抛 `IndexError`——lambda 的 proto_idx 指向上一行模块；需在 repl 拷贝
-   globals 时重建 Function 或按名字重绑。单独一轮修
-3. **VM 继续压性能（可选）**：fib22 已 102–105ms；若还要再压可试
+2. **VM 继续压性能（可选）**：fib22 已 102–105ms；若还要再压可试
    「SP_CALL1_CALL1_BINOP_RETURN」整段 else 分支融合，或 native 默认后端推广
-4. （可选）L005 对 `V x in a..b` 进一步收成 `V x Rg(a,b)`——现输出 `V x a..b` 语法不合法
-5. （新发现）语句位裸列表字面量 `[a,b,c]` 解析失败（`expected ], got ','`）——
+3. （可选）L005 对 `V x in a..b` 进一步收成 `V x Rg(a,b)`——现输出 `V x a..b` 语法不合法
+4. （既有）语句位裸列表字面量 `[a,b,c]` 解析失败（`expected ], got ','`）——
    `return [a,b,c]` / `r=[a,b,c]` 正常；可修 parser 或加 lint 规则
-6. （新）wasm 字符串后续：`Sp`/`J` 与 UTF-8 码点长度（需与 VM `len("中")=1` 对齐）——另立阶段
+5. （既有）wasm 字符串后续：`Sp`/`J` 与 UTF-8 码点长度（需与 VM `len("中")=1` 对齐）——另立阶段
+6. （小）REPL `_seen` 清缓存是 O(行数×protos)；长会话可换弱引用自清理（非紧急）
 
 ## 执行约定（定时任务）
 
@@ -57,9 +74,9 @@
 
 ## 最近提交
 
+- `auto: 修复 REPL 跨行 lambda proto_idx 越界 + 嵌套 lambda MAKE_LAMBDA 索引 + fc.name_cache/_dyn`
 - `auto: VM superop 融合再压缩 fib22 102–105ms（JUMP→RETURN + CALL1_BINOP_RETURN）+ Frame __slots__`
 - `auto: VM Frame 槽位化 + 常量/调度下沉，fib22 145.7ms；修复 name_cache 陈旧缓存`
 - `e4077d6` auto: wasm 字符串最小切片（字面量+Sv+C/++O/Z/==）+ acceptance2 48/48
 - `ebb4f31` auto: multimodel 任务包扩到 20 题（t11–t20）+ acceptance2 48/48
 - `43b078a` auto: lint --fix 扩规则 L010–L013 + acceptance2 48/48
-- `42724c7` auto: lint --fix 接入生成流水线 + acceptance2 48

@@ -319,6 +319,17 @@ def _fast_code(proto: "Proto"):
     return fc
 
 
+def reset_name_cache(proto: "Proto") -> None:
+    """Drop pinned name lookups (Function/BuiltinFn) for `proto`.
+
+    The SP_CALL1 cache lives on the proto's _Fast bundle and survives VM
+    boundaries; callers that rebind globals (REPL lines) or start a fresh VM
+    over a reused module must clear it so redefinitions are picked up."""
+    fc = getattr(proto, "_fast_code", None)
+    if fc is not None:
+        fc.name_cache[:] = [_MISSING] * len(fc.name_cache)
+
+
 @dataclass
 class Function:
     proto_idx: int
@@ -326,7 +337,7 @@ class Function:
     params: List[str]
     defaults: Dict[str, Any] = field(default_factory=dict)
     closure: Optional["Frame"] = None
-    _proto: Any = None  # cached Proto after first bind
+    _proto: Any = None  # Proto this function runs (bound at creation)
     _fc: Any = None     # cached _Fast bundle after first bind
 
     class Meta:
@@ -401,7 +412,7 @@ class Frame:
 
 
 class VM:
-    def __init__(self, mod: Module):
+    def __init__(self, mod: Module, globals: Optional[Frame] = None):
         self.mod = mod
         self.output: List[str] = []
         self.cur_line = 0
@@ -409,25 +420,26 @@ class VM:
         self.depth = 0
         self._depth_tls = threading.local()
         self._depth_tls.d = 0
-        self.globals = Frame()
+        self.globals = globals if globals is not None else Frame()
         # bind all named function protos as globals
         for i, p in enumerate(mod.protos):
             p._pi = i
             if p.name and not p.name.startswith("<"):
-                self.globals.define(p.name, Function(proto_idx=i, name=p.name, params=p.params, closure=self.globals))
+                self.globals.define(p.name, Function(proto_idx=i, name=p.name, params=p.params, closure=self.globals, _proto=p))
         # Names bound to per-call values anywhere in the module (params and
         # STORE_NAME targets) may resolve differently on every call — the
         # SP_CALL1 name cache must never pin them. Only names outside this set
         # (globals defined via F/define, builtins) are stable enough to cache.
+        # Stamped per proto so foreign protos (REPL) keep their birth guard.
         mutable: set = set()
         for p in mod.protos:
             mutable.update(p.params)
             for o, a in p.code:
                 if o == op.STORE_NAME:
                     mutable.add(p.names[a])
-        self._mutable = mutable
-        # Per-VM name caches (one list per proto, parallel to proto.names).
-        self._ncache = [[_MISSING] * len(p.names) for p in mod.protos]
+        for p in mod.protos:
+            p._dyn = mutable
+            reset_name_cache(p)  # reused modules: drop a previous VM's pins
 
     def run_main(self) -> Any:
         global _CUR_VM
@@ -435,7 +447,8 @@ class VM:
         if "main" not in names:
             raise FTError("no main()")
         idx = max(i for i, p in enumerate(self.mod.protos) if p.name == "main")
-        fn = Function(proto_idx=idx, name="main", params=self.mod.protos[idx].params, closure=self.globals)
+        fn = Function(proto_idx=idx, name="main", params=self.mod.protos[idx].params, closure=self.globals,
+                      _proto=self.mod.protos[idx])
         prev = _CUR_VM
         _CUR_VM = self
         try:
@@ -555,8 +568,8 @@ class VM:
         else:
             slots = None
             ns = fc.name_slot_neg
-        name_cache = self._ncache[proto._pi]
-        mutable = self._mutable
+        name_cache = fc.name_cache
+        mutable = proto._dyn
         (LOAD_CONST, LOAD_NAME, STORE_NAME, LOAD_INDEX, STORE_INDEX,
          LOAD_FIELD, BINOP, UNOP, CALL, MAKE_LIST, MAKE_MAP, MAKE_REC,
          MAKE_LAMBDA, BUILD_FN, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, RETURN,
@@ -676,10 +689,10 @@ class VM:
                             raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
                         ffc = fn._fc
                         if ffc is None:
-                            fproto = self.mod.protos[fn.proto_idx]
-                            ffc = _fast_code(fproto)
-                            fn._proto = fproto
-                            fn._fc = ffc
+                            fproto = fn._proto
+                            if fproto is None:
+                                fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                            ffc = fn._fc = _fast_code(fproto)
                         else:
                             fproto = fn._proto
                         if 1 != len(fproto.params):
@@ -818,10 +831,10 @@ class VM:
                             raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
                         ffc = fn._fc
                         if ffc is None:
-                            fproto = self.mod.protos[fn.proto_idx]
-                            ffc = _fast_code(fproto)
-                            fn._proto = fproto
-                            fn._fc = ffc
+                            fproto = fn._proto
+                            if fproto is None:
+                                fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                            ffc = fn._fc = _fast_code(fproto)
                         else:
                             fproto = fn._proto
                         if 1 != len(fproto.params):
@@ -910,10 +923,10 @@ class VM:
                             raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
                         ffc = fn._fc
                         if ffc is None:
-                            fproto = self.mod.protos[fn.proto_idx]
-                            ffc = _fast_code(fproto)
-                            fn._proto = fproto
-                            fn._fc = ffc
+                            fproto = fn._proto
+                            if fproto is None:
+                                fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                            ffc = fn._fc = _fast_code(fproto)
                         else:
                             fproto = fn._proto
                         if 1 != len(fproto.params):
@@ -1053,10 +1066,10 @@ class VM:
                         raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
                     ffc = fn._fc
                     if ffc is None:
-                        fproto = self.mod.protos[fn.proto_idx]
-                        ffc = _fast_code(fproto)
-                        fn._proto = fproto
-                        fn._fc = ffc
+                        fproto = fn._proto
+                        if fproto is None:
+                            fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                        ffc = fn._fc = _fast_code(fproto)
                     else:
                         fproto = fn._proto
                     fparams = fproto.params
@@ -1161,11 +1174,11 @@ class VM:
                 fields = {k: v for k, v in zip(keys, vals)}
                 stack.append(Record(type_name=names[name_idx], fields=fields))
             elif o == MAKE_LAMBDA:
-                lp = self.mod.protos[arg]
-                stack.append(Function(proto_idx=arg, name="<lambda>", params=lp.params, closure=frame))
+                lp = (proto._mp or self.mod.protos)[arg]
+                stack.append(Function(proto_idx=arg, name="<lambda>", params=lp.params, closure=frame, _proto=lp))
             elif o == BUILD_FN:
-                fp = self.mod.protos[arg]
-                stack.append(Function(proto_idx=arg, name=fp.name, params=fp.params, closure=frame))
+                fp = (proto._mp or self.mod.protos)[arg]
+                stack.append(Function(proto_idx=arg, name=fp.name, params=fp.params, closure=frame, _proto=fp))
             elif o == ITER_NEW:
                 it = stack.pop()
                 # maps yield [k,v] lists (parity with JS and C v_iter_list)
