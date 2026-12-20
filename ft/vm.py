@@ -45,8 +45,12 @@ SP_NAME_NAME_BINOP_STORE = 68  # (n1, n2, bop, dst_name)
 SP_NAME_CONST_BINOP_STORE = 69 # (n1, const_idx, bop, dst_name)
 SP_LOAD_NAME_JUMP = 70         # (name_idx, target)
 SP_LOAD_NAME_RETURN = 71       # (name_idx,) push name and return
-SP_CALL1_RETURN = 72           # (fn_name, arg_name, const_idx, bop) call 1-arg and return
-SP_CALL1_BINOP_RETURN = 73     # (fn, a1, c1, b1, b2) return TOS OP2 f(a1 OP1 c1)
+SP_CALL1_RETURN = 72           # (fn_name, arg_name, const_idx, bop, a_ln,
+                               # a_cn) call 1-arg and return; arg/const=-1
+                               # sentinels as call1_at; a_ln/a_cn = arg name's
+                               # own source position (undefined-name errors)
+SP_CALL1_BINOP_RETURN = 73     # (fn, a1, c1, b1, b2, a_ln, a_cn) return
+                               # TOS OP2 f(a1 OP1 c1)
 SP_CALL1_CALL1_BINOP_RETURN = 74  # (f1,a1,c1,b1, f2,a2,c2,b2, b3) return
                                  # f1(a1 OP1 c1) OP3 f2(a2 OP2 c2); c=-1 means
                                  # the arg is the plain name (no const binop)
@@ -173,30 +177,29 @@ def _build_fast(proto: "Proto"):
                      ln, cn, i, h2[0] + 1)
                 i = h2[0] + 2
                 continue
-        # SP_CALL1_BINOP_RETURN: f(x OP c) OP TOS  then return
-        if (i + 6 < ncode
-                and code[i][0] == op.LOAD_NAME and code[i + 1][0] == op.LOAD_NAME
-                and code[i + 2][0] == op.LOAD_CONST and code[i + 3][0] == op.BINOP
-                and code[i + 4][0] == op.CALL and code[i + 4][1] == 1
-                and code[i + 5][0] == op.BINOP and code[i + 6][0] == op.RETURN
-                and not blocked(i, i + 6)):
+        # SP_CALL1_BINOP_RETURN: return TOS OP2 f(a1 OP1 c1) — the call1 side
+        # covers all three call1_at arg forms (sentinels). Trailing (a_ln, a_cn)
+        # is the arg name's own source position for precise undefined-name
+        # errors (the fused op's single line/col is the group start).
+        h1 = call1_at(i)
+        if (h1 is not None and h1[0] + 1 < ncode
+                and code[h1[0]][0] == op.BINOP
+                and code[h1[0] + 1][0] == op.RETURN
+                and not blocked(i, h1[0] + 1)):
             emit(SP_CALL1_BINOP_RETURN,
-                 (code[i][1], code[i + 1][1], code[i + 2][1],
-                  bmap[code[i + 3][1]], bmap[code[i + 5][1]]),
-                 ln, cn, i, i + 6)
-            i += 7
+                 (h1[1], h1[2], h1[3], h1[4], bmap[code[h1[0]][1]],
+                  lines[i + 1], cols[i + 1]),
+                 ln, cn, i, h1[0] + 1)
+            i = h1[0] + 2
             continue
-        # SP_CALL1_RETURN: return f(x OP c)
-        if (i + 5 < ncode
-                and code[i][0] == op.LOAD_NAME and code[i + 1][0] == op.LOAD_NAME
-                and code[i + 2][0] == op.LOAD_CONST and code[i + 3][0] == op.BINOP
-                and code[i + 4][0] == op.CALL and code[i + 4][1] == 1
-                and code[i + 5][0] == op.RETURN
-                and not blocked(i, i + 5)):
+        # SP_CALL1_RETURN: return f(a1 OP1 c1) — all three call1_at arg forms.
+        if (h1 is not None and h1[0] < ncode
+                and code[h1[0]][0] == op.RETURN
+                and not blocked(i, h1[0])):
             emit(SP_CALL1_RETURN,
-                 (code[i][1], code[i + 1][1], code[i + 2][1], bmap[code[i + 3][1]]),
-                 ln, cn, i, i + 5)
-            i += 6
+                 (h1[1], h1[2], h1[3], h1[4], lines[i + 1], cols[i + 1]),
+                 ln, cn, i, h1[0])
+            i = h1[0] + 1
             continue
         # SP_NAME_CONST_BINOP_JIF
         if (i + 3 < ncode
@@ -215,7 +218,8 @@ def _build_fast(proto: "Proto"):
                 and code[i + 4][0] == op.CALL and code[i + 4][1] == 1
                 and not blocked(i, i + 4)):
             emit(SP_CALL1_NAME_CONST_BINOP,
-                 (code[i][1], code[i + 1][1], code[i + 2][1], bmap[code[i + 3][1]]),
+                 (code[i][1], code[i + 1][1], code[i + 2][1],
+                  bmap[code[i + 3][1]], lines[i + 1], cols[i + 1]),
                  ln, cn, i, i + 4)
             i += 5
             continue
@@ -325,13 +329,34 @@ def _build_fast(proto: "Proto"):
     # ternary `c ? r : f1(..) OP f2(..)` compiles to exactly
     # [SP_NAME_CONST_BINOP_JIF, SP_LOAD_NAME_RETURN, SP_CALL1_CALL1_BINOP_RETURN]
     # with the JIF falling through to the call. exec_proto dispatches shape 1
-    # to _exec_tern (no opcode loop).
+    # to _exec_tern (no opcode loop). Shapes 2-5 (see _exec_tern_s) extend the
+    # same straight-line treatment:
+    #   2: [CALL1_CALL1_BINOP_RETURN]        no-cond double-call tail
+    #   3: [JIF, LNR, CALL1_RETURN]          single-call ternary
+    #   4: [LOAD_NAME, CALL1_BINOP_RETURN]   no-cond `a OP f(..)` tail
+    #   5: [JIF, LNR, LOAD_NAME, CALL1_BINOP_RETURN] ternary + `a OP f(..)`
     shape = 0
     if (len(ops) == 3 and ops[0] == SP_NAME_CONST_BINOP_JIF
             and ops[1] == SP_LOAD_NAME_RETURN
             and ops[2] == SP_CALL1_CALL1_BINOP_RETURN
             and args[0][3] == 2):
         shape = 1
+    elif (len(ops) == 1 and ops[0] == SP_CALL1_CALL1_BINOP_RETURN):
+        shape = 2
+    elif (len(ops) == 3 and ops[0] == SP_NAME_CONST_BINOP_JIF
+            and ops[1] == SP_LOAD_NAME_RETURN
+            and ops[2] == SP_CALL1_RETURN
+            and args[0][3] == 2):
+        shape = 3
+    elif (len(ops) == 2 and ops[0] == op.LOAD_NAME
+            and ops[1] == SP_CALL1_BINOP_RETURN):
+        shape = 4
+    elif (len(ops) == 4 and ops[0] == SP_NAME_CONST_BINOP_JIF
+            and ops[1] == SP_LOAD_NAME_RETURN
+            and ops[2] == op.LOAD_NAME
+            and ops[3] == SP_CALL1_BINOP_RETURN
+            and args[0][3] == 2):
+        shape = 5
     return _Fast(ops, args, alines, acols, syncs, name_cache, name_slot,
                  slot_of, nslots, param_slots, proto.consts, proto.names,
                  len(ops), len(proto.params),
@@ -649,7 +674,11 @@ class VM:
         OP2 c2)` (fc.shape == 1 — the fib / divide-and-conquer ternary).
         Runs the three fused ops as straight-line code with no opcode loop.
         Semantics mirror the generic SP_NAME_CONST_BINOP_JIF /
-        SP_LOAD_NAME_RETURN / SP_CALL1_CALL1_BINOP_RETURN handlers exactly."""
+        SP_LOAD_NAME_RETURN / SP_CALL1_CALL1_BINOP_RETURN handlers exactly.
+        Shapes 2-5 share the same contract via _exec_tern_s."""
+        sh = fc.shape
+        if sh != 1:
+            return self._exec_tern_s(fc, frame, proto, sh)
         args = fc.args
         consts = fc.consts
         names = fc.names
@@ -934,6 +963,459 @@ class VM:
                     raise FTError("mod0")
                 return left % right
         return apply_binop(binop, s3, left, right)
+
+    def _exec_tern_s(self, fc: Any, frame: Frame, proto: Proto, sh: int) -> Any:
+        """Whole-body fast path for fc.shape 2-5 (see _build_fast recognition).
+        Shape 2: no-cond double-call tail `f1(a1 OP1 c1) OP3 f2(a2 OP2 c2)`.
+        Shape 3: single-call ternary `cn OP c ? rn : f(a OP1 c1)`.
+        Shape 4: no-cond `t OP3 f(a OP1 c1)` tail (t a plain name).
+        Shape 5: ternary + `t OP3 f(a OP1 c1)` tail.
+        Straight-line code, no opcode loop; semantics mirror the generic
+        SP_CALL1_CALL1_BINOP_RETURN / SP_CALL1_RETURN / SP_CALL1_BINOP_RETURN
+        handlers exactly (int fast paths / apply_binop fallback / name_cache
+        pin / _dyn guard / recursion limit / non-closure frame reuse)."""
+        args = fc.args
+        consts = fc.consts
+        names = fc.names
+        if frame.slot_of is fc.slot_of and frame.slots is not None:
+            slots = frame.slots
+            ns = fc.name_slot
+        else:
+            slots = None
+            ns = fc.name_slot_neg
+        frame_locals = frame.locals
+        frame_get = frame.get
+        name_cache = fc.name_cache
+        mutable = proto._dyn
+        binop = self.binop
+        call = self.call
+        exec_proto = self.exec_proto
+        apply_binop = _apply_binop
+        (BOP_ADD_, BOP_SUB_, BOP_MUL_, BOP_DIV_, BOP_MOD_, BOP_EQ_,
+         BOP_NE_, BOP_LT_, BOP_GT_, BOP_LE_, BOP_GE_) = _BOPS
+        lines = fc.lines
+        cols = fc.cols
+        cur_line = self.cur_line
+        cur_col = self.cur_col
+
+        if sh == 2:
+            # ---- SP_CALL1_CALL1_BINOP_RETURN at args[0] — f1(..) OP3 f2(..) ----
+            ln = lines[0]
+            if ln != cur_line:
+                cur_line = ln
+                self.cur_line = ln
+            cn = cols[0]
+            if cn != cur_col:
+                cur_col = cn
+                self.cur_col = cn
+            f1, a1, c1, s1, f2, a2, c2, s2, s3 = args[0]
+            free: List[Any] = []
+            si = ns[f1]
+            if si >= 0:
+                fn = slots[si]
+                if fn is _MISSING:
+                    fn = frame_get(names[f1])
+            else:
+                fn = name_cache[f1]
+                if fn is _MISSING:
+                    nm = names[f1]
+                    fn = frame_locals.get(nm, _MISSING)
+                    if fn is _MISSING:
+                        fn = frame_get(nm)
+                    if nm not in mutable and (
+                            fn.__class__ is Function or isinstance(fn, BuiltinFn)):
+                        name_cache[f1] = fn
+            if a1 >= 0:
+                si = ns[a1]
+                if si >= 0:
+                    av = slots[si]
+                    if av is _MISSING:
+                        av = frame_get(names[a1])
+                else:
+                    nm = names[a1]
+                    av = frame_locals.get(nm, _MISSING)
+                    if av is _MISSING:
+                        av = frame_get(nm)
+                if c1 >= 0:
+                    b = consts[c1]
+                    if type(av) is int and type(b) is int and s1 == BOP_SUB_:
+                        av = av - b
+                    elif type(av) is int and type(b) is int and s1 == BOP_ADD_:
+                        av = av + b
+                    elif type(av) is int and type(b) is int and s1 == BOP_MUL_:
+                        av = av * b
+                    elif type(av) is int and type(b) is int and s1 == BOP_LT_:
+                        av = av < b
+                    else:
+                        av = apply_binop(binop, s1, av, b)
+            else:
+                av = consts[c1]
+            if fn.__class__ is Function:
+                tls = self._depth_tls
+                try:
+                    d = tls.d + 1
+                except AttributeError:
+                    tls.d = 0
+                    d = 1
+                tls.d = d
+                if d > MAX_CALL_DEPTH:
+                    tls.d = d - 1
+                    raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
+                ffc = fn._fc
+                if ffc is None:
+                    fproto = fn._proto
+                    if fproto is None:
+                        fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                    ffc = fn._fc = _fast_code(fproto)
+                else:
+                    fproto = fn._proto
+                if 1 != ffc.nparams:
+                    tls.d = d - 1
+                    raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                if free and not ffc.makes_closure:
+                    nframe = free.pop()
+                    nframe.parent = fn.closure or self.globals
+                else:
+                    nframe = Frame(parent=fn.closure or self.globals)
+                if ffc.nslots:
+                    nframe.slot_of = ffc.slot_of
+                    sl = [_MISSING] * ffc.nslots
+                    nframe.slots = sl
+                    sl[ffc.param_slots[0]] = av
+                else:
+                    nframe.locals[fproto.params[0]] = av
+                try:
+                    if ffc.shape:
+                        left = self._exec_tern(ffc, nframe, fproto)
+                    else:
+                        left = exec_proto(fproto, nframe, ffc)
+                except RecursionError:
+                    raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
+                finally:
+                    tls.d = d - 1
+                    if not ffc.makes_closure:
+                        free.append(nframe)
+            else:
+                left = call(fn, [av])
+            si = ns[f2]
+            if si >= 0:
+                fn = slots[si]
+                if fn is _MISSING:
+                    fn = frame_get(names[f2])
+            else:
+                fn = name_cache[f2]
+                if fn is _MISSING:
+                    nm = names[f2]
+                    fn = frame_locals.get(nm, _MISSING)
+                    if fn is _MISSING:
+                        fn = frame_get(nm)
+                    if nm not in mutable and (
+                            fn.__class__ is Function or isinstance(fn, BuiltinFn)):
+                        name_cache[f2] = fn
+            if a2 >= 0:
+                si = ns[a2]
+                if si >= 0:
+                    av = slots[si]
+                    if av is _MISSING:
+                        av = frame_get(names[a2])
+                else:
+                    nm = names[a2]
+                    av = frame_locals.get(nm, _MISSING)
+                    if av is _MISSING:
+                        av = frame_get(nm)
+                if c2 >= 0:
+                    b = consts[c2]
+                    if type(av) is int and type(b) is int and s2 == BOP_SUB_:
+                        av = av - b
+                    elif type(av) is int and type(b) is int and s2 == BOP_ADD_:
+                        av = av + b
+                    elif type(av) is int and type(b) is int and s2 == BOP_MUL_:
+                        av = av * b
+                    elif type(av) is int and type(b) is int and s2 == BOP_LT_:
+                        av = av < b
+                    else:
+                        av = apply_binop(binop, s2, av, b)
+            else:
+                av = consts[c2]
+            if fn.__class__ is Function:
+                tls = self._depth_tls
+                try:
+                    d = tls.d + 1
+                except AttributeError:
+                    tls.d = 0
+                    d = 1
+                tls.d = d
+                if d > MAX_CALL_DEPTH:
+                    tls.d = d - 1
+                    raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
+                ffc = fn._fc
+                if ffc is None:
+                    fproto = fn._proto
+                    if fproto is None:
+                        fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                    ffc = fn._fc = _fast_code(fproto)
+                else:
+                    fproto = fn._proto
+                if 1 != ffc.nparams:
+                    tls.d = d - 1
+                    raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                if free and not ffc.makes_closure:
+                    nframe = free.pop()
+                    nframe.parent = fn.closure or self.globals
+                else:
+                    nframe = Frame(parent=fn.closure or self.globals)
+                if ffc.nslots:
+                    nframe.slot_of = ffc.slot_of
+                    sl = [_MISSING] * ffc.nslots
+                    nframe.slots = sl
+                    sl[ffc.param_slots[0]] = av
+                else:
+                    nframe.locals[fproto.params[0]] = av
+                try:
+                    if ffc.shape:
+                        right = self._exec_tern(ffc, nframe, fproto)
+                    else:
+                        right = exec_proto(fproto, nframe, ffc)
+                except RecursionError:
+                    raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
+                finally:
+                    tls.d = d - 1
+                    if not ffc.makes_closure:
+                        free.append(nframe)
+            else:
+                right = call(fn, [av])
+            if type(left) is int and type(right) is int:
+                if s3 == BOP_ADD_:
+                    return left + right
+                if s3 == BOP_SUB_:
+                    return left - right
+                if s3 == BOP_MUL_:
+                    return left * right
+                if s3 == BOP_DIV_:
+                    if right == 0:
+                        raise FTError("div0")
+                    return left // right
+                if s3 == BOP_MOD_:
+                    if right == 0:
+                        raise FTError("mod0")
+                    return left % right
+            return apply_binop(binop, s3, left, right)
+
+        # ---- shapes 3/4/5 ----
+        if sh == 3 or sh == 5:
+            # ---- op1: SP_NAME_CONST_BINOP_JIF — test `cn OP c` ----
+            ln = lines[0]
+            if ln != cur_line:
+                cur_line = ln
+                self.cur_line = ln
+            cn = cols[0]
+            if cn != cur_col:
+                cur_col = cn
+                self.cur_col = cn
+            n0, c0, s0 = args[0][0], args[0][1], args[0][2]
+            si = ns[n0]
+            if si >= 0:
+                v = slots[si]
+                if v is _MISSING:
+                    v = frame_get(names[n0])
+            else:
+                nm = names[n0]
+                v = frame_locals.get(nm, _MISSING)
+                if v is _MISSING:
+                    v = frame_get(nm)
+            b = consts[c0]
+            if type(v) is int and type(b) is int:
+                if s0 == BOP_LT_:
+                    hit = v < b
+                elif s0 == BOP_LE_:
+                    hit = v <= b
+                elif s0 == BOP_GT_:
+                    hit = v > b
+                elif s0 == BOP_GE_:
+                    hit = v >= b
+                elif s0 == BOP_EQ_:
+                    hit = v == b
+                elif s0 == BOP_NE_:
+                    hit = v != b
+                else:
+                    hit = apply_binop(binop, s0, v, b)
+            else:
+                hit = apply_binop(binop, s0, v, b)
+            if hit:
+                # ---- op2: SP_LOAD_NAME_RETURN — return rn ----
+                ln = lines[1]
+                if ln != cur_line:
+                    cur_line = ln
+                    self.cur_line = ln
+                cn = cols[1]
+                if cn != cur_col:
+                    cur_col = cn
+                    self.cur_col = cn
+                nidx = args[1]
+                si = ns[nidx]
+                if si >= 0:
+                    rv = slots[si]
+                    if rv is not _MISSING:
+                        return rv
+                nm = names[nidx]
+                rv = frame_locals.get(nm, _MISSING)
+                if rv is _MISSING:
+                    return frame_get(nm)
+                return rv
+        tosv = None
+        if sh == 4 or sh == 5:
+            # ---- TOS operand: plain LOAD_NAME before the call ----
+            ti = 0 if sh == 4 else 2
+            ln = lines[ti]
+            if ln != cur_line:
+                cur_line = ln
+                self.cur_line = ln
+            cn = cols[ti]
+            if cn != cur_col:
+                cur_col = cn
+                self.cur_col = cn
+            nidx = args[ti]
+            si = ns[nidx]
+            if si >= 0:
+                tosv = slots[si]
+                if tosv is _MISSING:
+                    tosv = frame_get(names[nidx])
+            else:
+                nm = names[nidx]
+                tosv = frame_locals.get(nm, _MISSING)
+                if tosv is _MISSING:
+                    tosv = frame_get(nm)
+        if sh == 3:
+            ki = 2
+            f1, a1, c1, s1, a_ln, a_cn = args[2]
+            s3 = 0
+        elif sh == 4:
+            ki = 1
+            f1, a1, c1, s1, s3, a_ln, a_cn = args[1]
+        else:
+            ki = 3
+            f1, a1, c1, s1, s3, a_ln, a_cn = args[3]
+        # ---- single call1 → rv ----
+        ln = lines[ki]
+        if ln != cur_line:
+            cur_line = ln
+            self.cur_line = ln
+        cn = cols[ki]
+        if cn != cur_col:
+            cur_col = cn
+            self.cur_col = cn
+        free: List[Any] = []
+        si = ns[f1]
+        if si >= 0:
+            fn = slots[si]
+            if fn is _MISSING:
+                fn = frame_get(names[f1])
+        else:
+            fn = name_cache[f1]
+            if fn is _MISSING:
+                nm = names[f1]
+                fn = frame_locals.get(nm, _MISSING)
+                if fn is _MISSING:
+                    fn = frame_get(nm)
+                if nm not in mutable and (
+                        fn.__class__ is Function or isinstance(fn, BuiltinFn)):
+                    name_cache[f1] = fn
+        if a1 >= 0:
+            si = ns[a1]
+            if si >= 0:
+                av = slots[si]
+                if av is _MISSING:
+                    try:
+                        av = frame_get(names[a1])
+                    except FTError as e:
+                        raise e.locate(a_ln, a_cn)
+            else:
+                nm = names[a1]
+                av = frame_locals.get(nm, _MISSING)
+                if av is _MISSING:
+                    try:
+                        av = frame_get(nm)
+                    except FTError as e:
+                        raise e.locate(a_ln, a_cn)
+            if c1 >= 0:
+                b = consts[c1]
+                if type(av) is int and type(b) is int and s1 == BOP_SUB_:
+                    av = av - b
+                elif type(av) is int and type(b) is int and s1 == BOP_ADD_:
+                    av = av + b
+                elif type(av) is int and type(b) is int and s1 == BOP_MUL_:
+                    av = av * b
+                elif type(av) is int and type(b) is int and s1 == BOP_LT_:
+                    av = av < b
+                else:
+                    av = apply_binop(binop, s1, av, b)
+        else:
+            av = consts[c1]
+        if fn.__class__ is Function:
+            tls = self._depth_tls
+            try:
+                d = tls.d + 1
+            except AttributeError:
+                tls.d = 0
+                d = 1
+            tls.d = d
+            if d > MAX_CALL_DEPTH:
+                tls.d = d - 1
+                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
+            ffc = fn._fc
+            if ffc is None:
+                fproto = fn._proto
+                if fproto is None:
+                    fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                ffc = fn._fc = _fast_code(fproto)
+            else:
+                fproto = fn._proto
+            if 1 != ffc.nparams:
+                tls.d = d - 1
+                raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+            if free and not ffc.makes_closure:
+                nframe = free.pop()
+                nframe.parent = fn.closure or self.globals
+            else:
+                nframe = Frame(parent=fn.closure or self.globals)
+            if ffc.nslots:
+                nframe.slot_of = ffc.slot_of
+                sl = [_MISSING] * ffc.nslots
+                nframe.slots = sl
+                sl[ffc.param_slots[0]] = av
+            else:
+                nframe.locals[fproto.params[0]] = av
+            try:
+                if ffc.shape:
+                    rv = self._exec_tern(ffc, nframe, fproto)
+                else:
+                    rv = exec_proto(fproto, nframe, ffc)
+            except RecursionError:
+                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
+            finally:
+                tls.d = d - 1
+                if not ffc.makes_closure:
+                    free.append(nframe)
+        else:
+            rv = call(fn, [av])
+        if sh == 3:
+            return rv
+        if type(tosv) is int and type(rv) is int:
+            if s3 == BOP_ADD_:
+                return tosv + rv
+            if s3 == BOP_SUB_:
+                return tosv - rv
+            if s3 == BOP_MUL_:
+                return tosv * rv
+            if s3 == BOP_DIV_:
+                if rv == 0:
+                    raise FTError("div0")
+                return tosv // rv
+            if s3 == BOP_MOD_:
+                if rv == 0:
+                    raise FTError("mod0")
+                return tosv % rv
+        return apply_binop(binop, s3, tosv, rv)
 
     def exec_proto(self, proto: Proto, frame: Frame, fc: Any = None) -> Any:
         if fc is None:
@@ -1307,7 +1789,7 @@ class VM:
                         return frame_get(nm)
                     return v
                 elif o == SP_CALL1_NAME_CONST_BINOP_:
-                    fn_idx, arg_idx, cidx, s = arg
+                    fn_idx, arg_idx, cidx, s, a_ln, a_cn = arg
                     si = ns[fn_idx]
                     if si >= 0:
                         fn = slots[si]
@@ -1325,27 +1807,37 @@ class VM:
                             if nm not in mutable and (
                                     fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                                 name_cache[fn_idx] = fn
-                    si = ns[arg_idx]
-                    if si >= 0:
-                        av = slots[si]
-                        if av is _MISSING:
-                            av = frame_get(names[arg_idx])
+                    if arg_idx >= 0:
+                        si = ns[arg_idx]
+                        if si >= 0:
+                            av = slots[si]
+                            if av is _MISSING:
+                                try:
+                                    av = frame_get(names[arg_idx])
+                                except FTError as e:
+                                    raise e.locate(a_ln, a_cn)
+                        else:
+                            nm = names[arg_idx]
+                            av = frame_locals.get(nm, _MISSING)
+                            if av is _MISSING:
+                                try:
+                                    av = frame_get(nm)
+                                except FTError as e:
+                                    raise e.locate(a_ln, a_cn)
+                        if cidx >= 0:
+                            b = consts[cidx]
+                            if type(av) is int and type(b) is int and s == BOP_SUB_:
+                                av = av - b
+                            elif type(av) is int and type(b) is int and s == BOP_ADD_:
+                                av = av + b
+                            elif type(av) is int and type(b) is int and s == BOP_MUL_:
+                                av = av * b
+                            elif type(av) is int and type(b) is int and s == BOP_LT_:
+                                av = av < b
+                            else:
+                                av = apply_binop(binop, s, av, b)
                     else:
-                        nm = names[arg_idx]
-                        av = frame_locals.get(nm, _MISSING)
-                        if av is _MISSING:
-                            av = frame_get(nm)
-                    b = consts[cidx]
-                    if type(av) is int and type(b) is int and s == BOP_SUB_:
-                        av = av - b
-                    elif type(av) is int and type(b) is int and s == BOP_ADD_:
-                        av = av + b
-                    elif type(av) is int and type(b) is int and s == BOP_MUL_:
-                        av = av * b
-                    elif type(av) is int and type(b) is int and s == BOP_LT_:
-                        av = av < b
-                    else:
-                        av = apply_binop(binop, s, av, b)
+                        av = consts[cidx]
                     if fn.__class__ is Function:
                         tls = self._depth_tls
                         try:
@@ -1390,7 +1882,7 @@ class VM:
                     else:
                         stack.append(call(fn, [av]))
                 elif o == SP_CALL1_BINOP_RETURN_:
-                    fn_idx, arg_idx, cidx, s, s2 = arg
+                    fn_idx, arg_idx, cidx, s, s2, a_ln, a_cn = arg
                     si = ns[fn_idx]
                     if si >= 0:
                         fn = slots[si]
@@ -1406,27 +1898,37 @@ class VM:
                             if nm not in mutable and (
                                     fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                                 name_cache[fn_idx] = fn
-                    si = ns[arg_idx]
-                    if si >= 0:
-                        av = slots[si]
-                        if av is _MISSING:
-                            av = frame_get(names[arg_idx])
+                    if arg_idx >= 0:
+                        si = ns[arg_idx]
+                        if si >= 0:
+                            av = slots[si]
+                            if av is _MISSING:
+                                try:
+                                    av = frame_get(names[arg_idx])
+                                except FTError as e:
+                                    raise e.locate(a_ln, a_cn)
+                        else:
+                            nm = names[arg_idx]
+                            av = frame_locals.get(nm, _MISSING)
+                            if av is _MISSING:
+                                try:
+                                    av = frame_get(nm)
+                                except FTError as e:
+                                    raise e.locate(a_ln, a_cn)
+                        if cidx >= 0:
+                            b = consts[cidx]
+                            if type(av) is int and type(b) is int and s == BOP_SUB_:
+                                av = av - b
+                            elif type(av) is int and type(b) is int and s == BOP_ADD_:
+                                av = av + b
+                            elif type(av) is int and type(b) is int and s == BOP_MUL_:
+                                av = av * b
+                            elif type(av) is int and type(b) is int and s == BOP_LT_:
+                                av = av < b
+                            else:
+                                av = apply_binop(binop, s, av, b)
                     else:
-                        nm = names[arg_idx]
-                        av = frame_locals.get(nm, _MISSING)
-                        if av is _MISSING:
-                            av = frame_get(nm)
-                    b = consts[cidx]
-                    if type(av) is int and type(b) is int and s == BOP_SUB_:
-                        av = av - b
-                    elif type(av) is int and type(b) is int and s == BOP_ADD_:
-                        av = av + b
-                    elif type(av) is int and type(b) is int and s == BOP_MUL_:
-                        av = av * b
-                    elif type(av) is int and type(b) is int and s == BOP_LT_:
-                        av = av < b
-                    else:
-                        av = apply_binop(binop, s, av, b)
+                        av = consts[cidx]
                     if fn.__class__ is Function:
                         tls = self._depth_tls
                         try:
@@ -1488,7 +1990,7 @@ class VM:
                             return left % right
                     return apply_binop(binop, s2, left, right)
                 elif o == SP_CALL1_RETURN_:
-                    fn_idx, arg_idx, cidx, s = arg
+                    fn_idx, arg_idx, cidx, s, a_ln, a_cn = arg
                     si = ns[fn_idx]
                     if si >= 0:
                         fn = slots[si]
@@ -1504,27 +2006,37 @@ class VM:
                             if nm not in mutable and (
                                     fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                                 name_cache[fn_idx] = fn
-                    si = ns[arg_idx]
-                    if si >= 0:
-                        av = slots[si]
-                        if av is _MISSING:
-                            av = frame_get(names[arg_idx])
+                    if arg_idx >= 0:
+                        si = ns[arg_idx]
+                        if si >= 0:
+                            av = slots[si]
+                            if av is _MISSING:
+                                try:
+                                    av = frame_get(names[arg_idx])
+                                except FTError as e:
+                                    raise e.locate(a_ln, a_cn)
+                        else:
+                            nm = names[arg_idx]
+                            av = frame_locals.get(nm, _MISSING)
+                            if av is _MISSING:
+                                try:
+                                    av = frame_get(nm)
+                                except FTError as e:
+                                    raise e.locate(a_ln, a_cn)
+                        if cidx >= 0:
+                            b = consts[cidx]
+                            if type(av) is int and type(b) is int and s == BOP_SUB_:
+                                av = av - b
+                            elif type(av) is int and type(b) is int and s == BOP_ADD_:
+                                av = av + b
+                            elif type(av) is int and type(b) is int and s == BOP_MUL_:
+                                av = av * b
+                            elif type(av) is int and type(b) is int and s == BOP_LT_:
+                                av = av < b
+                            else:
+                                av = apply_binop(binop, s, av, b)
                     else:
-                        nm = names[arg_idx]
-                        av = frame_locals.get(nm, _MISSING)
-                        if av is _MISSING:
-                            av = frame_get(nm)
-                    b = consts[cidx]
-                    if type(av) is int and type(b) is int and s == BOP_SUB_:
-                        av = av - b
-                    elif type(av) is int and type(b) is int and s == BOP_ADD_:
-                        av = av + b
-                    elif type(av) is int and type(b) is int and s == BOP_MUL_:
-                        av = av * b
-                    elif type(av) is int and type(b) is int and s == BOP_LT_:
-                        av = av < b
-                    else:
-                        av = apply_binop(binop, s, av, b)
+                        av = consts[cidx]
                     if fn.__class__ is Function:
                         tls = self._depth_tls
                         try:

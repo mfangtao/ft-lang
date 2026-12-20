@@ -5,9 +5,34 @@
 ## 当前进度（截至 2026-12-20）
 
 - 版本：**1.4.7**，仓库 https://github.com/mfangtao/ft-lang
-- 门禁：`acceptance2` **48/48**（含 `test_pipeline_lint`）· `run_all_evals` 97 题族 · multimodel **20 题**协议（gold 20/20）
+- 门禁：`acceptance2` **48/48**（含 `test_pipeline_lint`）· `run_all_evals` 97 题族 · multimodel **20 题**协议（gold 20/20）；
+  `test_ft` **30 用例**（本轮 +11）
 - 后端：Python VM · JS · buildc C99 · wasm freestanding（**9 程序 + 短 ASCII 字符串切片**）· native ftvm（fib22 ~10ms）
-- **VM 调用路径再压缩（本轮）**——fib22 **98.5 → ~76ms（-23%）**，sum1e5 ~121ms 不变；
+- **VM `_exec_tern` 扩形态（本轮）**——整函数体直线执行从 fib 三元推广到 4 类新形态，
+  由新 `_exec_tern_s` 承载（shape 1 路径逐语句不动，仅头部 2 条指令分派）：
+  - **shape 2** `[CALL1_CALL1_BINOP_RETURN]`：无三元 `f1(..) OP3 f2(..)` 尾返回
+  - **shape 3** `[JIF, LNR, CALL1_RETURN]`：单调用三元 `c ? r : f(x OP c)`
+  - **shape 4** `[LOAD_NAME, CALL1_BINOP_RETURN]`：无三元 `t OP3 f(..)` 尾返回
+  - **shape 5** `[JIF, LNR, LOAD_NAME, CALL1_BINOP_RETURN]`：三元 + `t OP3 f(..)`
+    （`n<1?n:n+s(n-1)` 累加器形态）
+  - 语义与泛型 handler 逐分支对齐（int 快路径 / `apply_binop` 回退 / `name_cache`
+    pin / `_dyn` 守卫 / 递归上限 / 非闭包 callee 帧复用）
+- **call1 融合泛化（本轮）**：`SP_CALL1_RETURN` / `SP_CALL1_BINOP_RETURN` 改走
+  `call1_at` 三形态（`f(x OP c)` / `f(x)` / `f(c)`，哨兵 -1），泛型 handler 与
+  `_exec_tern_s` 同步支持哨兵；form 1 的 emit 与旧版逐字段一致。此后
+  `return h(n)` / `return n+h(2)` 等尾返回也压成单条 superop（此前只融合
+  `f(x OP c)` 形态）
+- **融合 op 报错列精化（本轮）**：单调用 superop 元组尾随 `(a_ln, a_cn)`（实参名
+  自身的行列），undefined-name 报错由 `e.locate` 先到先得定位到**实参名本体**
+  （此前融合后落在组首列；`test_errors_matrix` 的 `O(nope)` 用例曾因此变红）。
+  `SP_CALL1_NAME_CONST_BINOP` 同步加尾随位置；fn 名报错本就落在组首=自身位置，
+  无需处理
+- 回归（test_ft 新增 11 用例）：shape 2–5 金样、三形态哨兵（shape 3/4 + 泛型
+  非 shape 体）、非 int 回退、闭包 callee 帧不回收、单递归深度上限、shape 识别
+  断言（防静默回退泛型路径）、报错列精化 6 形态；fib22 median **~76ms 不变**
+  （A/B 对照旧码 76.6ms），sum1e5 176ms（旧码 173ms，噪声带；历史记录 ~120ms
+  为更早轮次机器状态，热路径本轮未触碰）
+- **VM 调用路径再压缩（上轮）**——fib22 **98.5 → ~76ms（-23%）**，sum1e5 ~121ms 不变；
   三件套（都通用、线程安全）：
   - **exec_proto 序言瘦身**：`_Fast` 新增 consts/names/ncode/nparams/shape 与
     `u_*` 标志（按融合后 op 集合判断是否需要 binop/unop/index/field/call）——
@@ -25,7 +50,7 @@
   - 回归：`test_ft` 新增 **7 用例**（fib22 金样、左右异 callee 帧重绑、三种 call1
     形态混合、非 int 条件+字符串拼接回退、闭包 callee 不回收、递归上限、
     泛型路径复用不泄漏 slots）+ 手工探针 23 项全过
-- **VM superop：`SP_CALL1_CALL1_BINOP_RETURN`（上轮）**——把 fib else 分支
+- **VM superop：`SP_CALL1_CALL1_BINOP_RETURN`（上上轮）**——把 fib else 分支
   `fib(n-1)+fib(n-2)` 的 12 条指令（call+call+binop+return）融合为**单条 superop**。
   fib 函数体 fast ops 从 4 条降到 **3 条**（JIF / LOAD_NAME_RETURN / 融合双调用）：
   - `call1_at()` 通用匹配单参调用三形态：`f(x OP c)` / `f(x)` / `f(c)`（c/arg=-1 哨兵）；
@@ -88,15 +113,18 @@
 
 1. **N≥20 多次采样**评测（Pro 档首稿率均值与方差）——需 `DEEPSEEK_API_KEY` / `ARK_API_KEY`
    （本轮环境未配置）
-2. （可选）VM 继续：`_exec_tern` 扩形态（无三元的 `f(n-1)+f(n-2)` 尾返回、单调用三元、
-   `TOS OP f(x OP c)` 等），或泛型调用点对 shape-1 callee 直调 `_exec_tern`；
-   fib22 已 ~76ms（Frame 复用 + 序言瘦身 + 整体特化落地），再往下是微雕
-   或 native 默认后端推广
+2. （可选）VM 继续：泛型调用点对 shape callee 直调 `_exec_tern`（`_call_inner` 与
+   泛型 CALL 省一层 `exec_proto`）；`SP_CALL1_CALL1_BINOP_RETURN`（9 元组）未带
+   `(a_ln, a_cn)`，双调用 superop 内实参名的 undefined 报错列仍为组首列（单调用
+   superop 本轮已精化）；`_exec_tern` 扩形态再往后是微雕或 native 默认后端推广
 3. （可选）L005 对 `V x in a..b` 进一步收成 `V x Rg(a,b)`——现输出 `V x a..b` 语法不合法
 4. （既有）语句位裸列表字面量 `[a,b,c]` 解析失败（`expected ], got ','`）——
    `return [a,b,c]` / `r=[a,b,c]` 正常；可修 parser 或加 lint 规则
 5. （既有）wasm 字符串后续：`Sp`/`J` 与 UTF-8 码点长度（需与 VM `len("中")=1` 对齐）——另立阶段
 6. （小）REPL `_seen` 清缓存是 O(行数×protos)；长会话可换弱引用自清理（非紧急）
+7. （小）`test_native_vm.test_fib22_under_20ms` 的 20ms 墙钟边界含进程启动/杀软
+   扫描噪声，高负载偶发 FAIL（本轮门禁首跑中招、复跑 48/48；与 VM 改动无关，
+   A/B 已证）——可改测子进程 CPU 时间（GetProcessTimes）或放宽边界
 
 ## 执行约定（定时任务）
 
@@ -108,6 +136,7 @@
 
 ## 最近提交
 
+- `auto: VM _exec_tern 扩形态 shape 2–5（call1 三形态融合 + 报错列精化）+ test_ft 30 用例`
 - `auto: VM 调用路径压缩（序言瘦身+Frame 激活内复用+_exec_tern 整体特化）fib22 98.5→~76ms`
 - `auto: SP_CALL1_CALL1_BINOP_RETURN 融合 else 分支 12 op → 1，fib22 102.5→96.7ms`
 - `auto: 修复 REPL 跨行 lambda proto_idx 越界 + 嵌套 lambda MAKE_LAMBDA 索引 + fc.name_cache/_dyn`
