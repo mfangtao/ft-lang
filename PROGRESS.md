@@ -22,13 +22,14 @@
 - **Cookbook CLI 模式 2 例**：`41_cli_dispatch.ft`（Argv 子命令分发 + rc）/ `42_guard_json.ft`（`Guard(JsonP)` 容错 + loadCfg 形状校验）；cookbook **42/42**；CI/site/ROADMAP/ACCEPTANCE/CONTRIBUTING 口径同步 42
 - **JSON 持久化迷你应用**：`ft_docs/cookbook/43_json_store.ft`（Read/Write + `Guard(JsonP)` + 形状校验，幂等可重跑）；`ft_tests/test_json_store.py` 6 项契约（缺文件/存取往返/坏 JSON/错形状/缺键/配方对 expect）；AGENT_CARD 增「JSON store pattern」；cookbook **43/43**；acceptance2 **51/51**
 - **CLI 真实示例（形态二 · 库存）**：`ft_examples/cli/inv.ft`（map 键控存储 + 数值字段 qty/price + 聚合 value/stats/low + 逐项形状校验 `okItem`）；`ft_tests/test_cli_inv.py` **8 项**契约（往返/出入库/低库存聚合/rm/存储形状/错误路径与退出码/坏文件恢复/坏条目回退）挂进 acceptance2；`ft_examples/cli/README.md` 增 inv.ft 一节；AGENT_CARD CLI 模式改为双形态引用；acceptance2 **52/52**
+- **CLI 双形态挂进示例导航**：`site/docs.html` 增「真实应用 / Real-world CLI apps」一节（todo/inv 对照表 + 契约测试链接 + `#apps` 锚点），「下一步」列表链 `ft_examples/cli/README.md`；`docs/tutorial/README.md` 学后路径链双形态 + 站点锚点
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **优先做 1–3；没有依赖或环境限制就不要跳去 VM 微优化。**
 
 1. **N≥20 采样评测**（Pro 档首稿均值/方差）— 若本机仍无 `DEEPSEEK_API_KEY`/`ARK_API_KEY`，跳到 2
-2. **站点/文档把 CLI 双形态挂进示例导航**（`site/docs.html` 真实应用一节链 `cli/README` + todo/inv；tutorial/README 链到双形态）— 生态可见、可开发好用
+2. **Cookbook/示例再补 1 个真实应用第三形态**（如日志轮转 CLI 或笔记 tags 形态，含契约测试挂 acceptance2）— 生态可见、可开发好用
 3. （可选，低于以上）VM 微雕 / wasm Sp/J / native 默认叙事再润色
 4. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
@@ -42,6 +43,7 @@
 > 已完成：`示例/文档补 JSON 持久化迷你应用`（2026-12-21 cookbook 43_json_store + test_json_store 6 项）。
 > 已完成：`任务包 t26–t30`（2026-12-21 multimodel 30 题 gold 30/30）；本行因方向纠偏不改变下一步优先级。
 > 已完成：`真实应用补全第二形态（库存迷你 CLI）`（2026-12-21 inv.ft + test_cli_inv 8 项）；第 1 项无 API key 顺延。
+> 已完成：`CLI 双形态挂进站点/教程示例导航`（2026-12-21 site/docs.html 真实应用一节 + tutorial README 双形态链接）；第 1 项无 API key 顺延。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -65,6 +67,7 @@
 | 2026-12-21 JSON store 迷你应用 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；cookbook 43 + 6 项契约测试补齐持久化模式，对齐「可开发好用 + 生态级」 | — |
 | 2026-12-21 任务包 t26–t30 | **fix** | 误认下一步为评测扩题，跳过清单第 1 可做项「真实应用补全第二形态」；产出本身对齐「评测」且全绿保留 | 评测扩题降权、真实应用形态置顶；commit 标 direction-fix |
 | 2026-12-21 CLI 形态二 inv.ft | OK | 按优先级做第 2 项（第 1 项无 API key 顺延），正是上轮纠偏置顶项；map 键控库存 CLI + 8 项契约 + 双形态文档，对齐「可开发好用 + 生态级 + AI 好用」 | — |
+| 2026-12-21 CLI 双形态导航 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；站点真实应用一节 + tutorial 学后路径把双形态铺进示例导航，对齐「生态级 + 可开发好用」 | — |
 
 
 ## 执行约定（定时任务）

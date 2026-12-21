@@ -327,11 +327,40 @@ ft test tools/</pre>
 契约 <a href="../ft_tests/test_gentask.py">ft_tests/test_gentask.py</a>。</p>
 
 <!-- ============================================================ -->
+<h2 id="apps">真实应用 / Real-world CLI apps</h2>
+<p>两个可直接抄的迷你 CLI（全文
+<a href="../ft_examples/cli/README.md">ft_examples/cli/README.md</a>），
+共用同一套模式：<code>Argv()</code> 子命令分发 + <code>Guard(JsonP)</code> 容错 +
+<code>Exit(n)</code> 状态码 + JSON 文件持久化。</p>
+<table>
+  <tr><th>形态</th><th>程序</th><th>数据形状</th><th>命令</th></tr>
+  <tr>
+    <td><b>形态一 · 列表记录</b></td>
+    <td><a href="../ft_examples/cli/todo.ft"><code>todo.ft</code></a></td>
+    <td>列表 of 记录（add / done / list / stats）</td>
+    <td><code>python -m ft run ft_examples/cli/todo.ft add "write docs"</code></td>
+  </tr>
+  <tr>
+    <td><b>形态二 · 键控库存</b></td>
+    <td><a href="../ft_examples/cli/inv.ft"><code>inv.ft</code></a></td>
+    <td>map 键控 + 数值字段 qty/price（in / out / low / value / stats）</td>
+    <td><code>python -m ft run ft_examples/cli/inv.ft add apple 5 2.5</code></td>
+  </tr>
+</table>
+<p class="tag run">可运行 RUN（命令）</p>
+<p>契约测试已挂进门禁：
+<a href="../ft_tests/test_cli_todo.py">test_cli_todo.py</a>（6 项）·
+<a href="../ft_tests/test_cli_inv.py">test_cli_inv.py</a>（8 项）；
+JSON 持久化配方见
+<a href="../ft_docs/cookbook/43_json_store.ft">cookbook 43_json_store.ft</a>。</p>
+
+<!-- ============================================================ -->
 <h2>下一步 / Next</h2>
 <ul>
   <li><a href="../docs/tutorial/README.md">8 课入门教程（setup → LSP）</a></li>
   <li><a href="../docs/GEN_PIPELINE.md">生成流水线 GEN_PIPELINE（AI 生成 → 评分 → 修复）</a></li>
   <li><a href="../docs/ADOPTION.md">团队接入 ADOPTION（prompt→check→fmt→gen→buildx）</a></li>
+  <li><a href="../ft_examples/cli/README.md">CLI 双形态真实应用（todo 列表记录 / inv 键控库存）</a></li>
   <li><a href="../examples/wordtool/">示例项目 wordtool（词频 CLI）</a></li>
   <li><a href="api.html">API 一页权威表</a></li>
   <li><a href="migrate.html">Python → FT 迁移指南</a></li>
