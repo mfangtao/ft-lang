@@ -5,7 +5,7 @@
 ## 当前进度（截至 2026-12-21）
 
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
-- 门禁：`acceptance2` **52/52** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
+- 门禁：`acceptance2` **53/53** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
 - 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~10ms）
 - VM 已多轮优化至 fib22 **~76ms**（superop、Frame 复用、`_exec_tern` 等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
@@ -24,13 +24,14 @@
 - **CLI 真实示例（形态二 · 库存）**：`ft_examples/cli/inv.ft`（map 键控存储 + 数值字段 qty/price + 聚合 value/stats/low + 逐项形状校验 `okItem`）；`ft_tests/test_cli_inv.py` **8 项**契约（往返/出入库/低库存聚合/rm/存储形状/错误路径与退出码/坏文件恢复/坏条目回退）挂进 acceptance2；`ft_examples/cli/README.md` 增 inv.ft 一节；AGENT_CARD CLI 模式改为双形态引用；acceptance2 **52/52**
 - **CLI 双形态挂进示例导航**：`site/docs.html` 增「真实应用 / Real-world CLI apps」一节（todo/inv 对照表 + 契约测试链接 + `#apps` 锚点），「下一步」列表链 `ft_examples/cli/README.md`；`docs/tutorial/README.md` 学后路径链双形态 + 站点锚点
 - **N≥20 Pro 档首稿采样评测**：`ft_bench/multimodel/sample_eval.py`（N 样本×30 题、断点续跑、均值/样本方差/std + 逐题通过率）；`vendors/ark_dsv4pro_n20/`（deepseek-v4-pro-ga-260813，T=0.2，带卡，**20 样本 mean 26.2/30=87.3%、var 2.17、std 1.47、23–28**，600 解零 API 错）；掉分主力 t19_cal 5% / t20_records 20% / t30_rank_stats 35%
+- **CLI 真实示例（形态三 · 笔记标签）**：`ft_examples/cli/notes.ft`（列表记录 + 嵌套 `tags` 子列表 + `Cn` 成员过滤 `list <tag>` + 标签频次 `tags`/`stats` + `tag`/`untag`）；`ft_tests/test_cli_notes.py` **9 项**契约（往返+标签/list 过滤/tag·untag/rm·空店/tags·stats 聚合/存储形状/错误路径/坏文件恢复/坏条目回退）挂进 acceptance2；cli README / AGENT_CARD / site `#apps` 三形态表 / tutorial 学后路径同步；acceptance2 **53/53**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **优先做 1–3；没有依赖或环境限制就不要跳去 VM 微优化。**
 
-1. **Cookbook/示例再补 1 个真实应用第三形态**（如日志轮转 CLI 或笔记 tags 形态，含契约测试挂 acceptance2）— 生态可见、可开发好用
-2. **采样评测掉分题治理**：把 t19_cal / t20_records / t30_rank_stats / t27_json_sales / t25_tokenize 的高频错误固化进 `ft lint --fix` 或 gen_pipeline repair（有 N=20 失败样本可依据：`vendors/ark_dsv4pro_n20/samples/`）
+1. **采样评测掉分题治理**：把 t19_cal / t20_records / t30_rank_stats / t27_json_sales / t25_tokenize 的高频错误固化进 `ft lint --fix` 或 gen_pipeline repair（有 N=20 失败样本可依据：`vendors/ark_dsv4pro_n20/samples/`）
+2. **Cookbook/示例再补 1 个真实应用第四形态**（如日志轮转 CLI，含契约测试挂 acceptance2）— 生态可见、可开发好用
 3. （可选，低于以上）VM 微雕 / wasm Sp/J / native 默认叙事再润色
 4. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
@@ -46,6 +47,7 @@
 > 已完成：`真实应用补全第二形态（库存迷你 CLI）`（2026-12-21 inv.ft + test_cli_inv 8 项）；第 1 项无 API key 顺延。
 > 已完成：`CLI 双形态挂进站点/教程示例导航`（2026-12-21 site/docs.html 真实应用一节 + tutorial README 双形态链接）；第 1 项无 API key 顺延。
 > 已完成：`N≥20 Pro 档首稿采样评测`（2026-12-21 sample_eval.py + ark_dsv4pro_n20 20 样本 mean 26.2/30 std 1.47）；API key 本轮可用，第 1 项直接做。
+> 已完成：`真实应用补全第三形态（笔记标签 CLI）`（2026-12-21 notes.ft + test_cli_notes 9 项 + 三形态文档）。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -71,6 +73,7 @@
 | 2026-12-21 CLI 形态二 inv.ft | OK | 按优先级做第 2 项（第 1 项无 API key 顺延），正是上轮纠偏置顶项；map 键控库存 CLI + 8 项契约 + 双形态文档，对齐「可开发好用 + 生态级 + AI 好用」 | — |
 | 2026-12-21 CLI 双形态导航 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；站点真实应用一节 + tutorial 学后路径把双形态铺进示例导航，对齐「生态级 + 可开发好用」 | — |
 | 2026-12-21 N≥20 采样评测 | OK | 按优先级做第 1 项（API key 本轮可用，未顺延）；N=20 首稿均值/方差给评测协议提供多次平均证据，掉分题直接指向后续 lint/repair 治理，对齐「AI 生成好用 + 生态级」 | — |
+| 2026-12-21 CLI 形态三 notes.ft | OK | 按优先级做清单第 1 项（真实应用第三形态）；嵌套 tags + 成员过滤 + 标签频次聚合，9 项契约挂 acceptance2，三形态文档同步，对齐「生态级 + 可开发好用」 | — |
 
 
 ## 执行约定（定时任务）

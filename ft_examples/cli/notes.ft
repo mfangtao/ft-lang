@@ -1,0 +1,280 @@
+// notes.ft — a tiny notes-with-tags CLI written in FT.
+//
+// usage:
+//   python -m ft run ft_examples/cli/notes.ft <command> [args]
+//
+// commands:
+//   add <text> [tags]  add a note (optional comma-separated tags)
+//   list [tag]         list notes (filter by tag when given)
+//   tag <id> <tag>     attach a tag to a note
+//   untag <id> <tag>   detach a tag from a note
+//   rm <id>            remove a note
+//   tags               unique tags with usage counts
+//   stats              total / tagged / unique-tag totals
+//
+// state lives in ./notes.json (created on first write).
+// store shape: {"v":1,"next":n,"notes":[{"id":n,"text":"…","tags":["a","b"]}]}
+//
+// Third real-app form (after todo.ft list-of-records and inv.ft map-keyed
+// inventory): nested per-note tag lists, membership filter (Cn), and tag
+// frequency aggregation — same Read/Write + Guard(JsonP) recipe.
+
+F usage(){
+  O("notes — notes with tags CLI")
+  O("usage: ft run notes.ft <command> [args]")
+  O("  add <text> [tags]  add a note (optional a,b tags)")
+  O("  list [tag]         list notes (optional tag filter)")
+  O("  tag <id> <tag>     attach a tag")
+  O("  untag <id> <tag>   detach a tag")
+  O("  rm <id>            remove a note")
+  O("  tags               unique tags with counts")
+  O("  stats              total / tagged / unique-tag totals")
+}
+
+F isNum(x)=Y(x)=="n"||Y(x)=="f"
+
+F blank(){
+  {"v":1,"next":1,"notes":[]}
+}
+
+F okNote(it){
+  T Y(it)!="m"{return false}
+  T H(it,"id")==false{return false}
+  T isNum(it["id"])==false{return false}
+  T H(it,"text")==false{return false}
+  T Y(it["text"])!="s"{return false}
+  T H(it,"tags")==false{return false}
+  T Y(it["tags"])!="l"{return false}
+  V t it["tags"]{
+    T Y(t)!="s"{return false}
+  }
+  true
+}
+
+F load(p){
+  T Exist(p)==false{return blank()}
+  raw=Read(p)
+  T raw==null{return blank()}
+  d=Guard(JsonP(raw),null)
+  T d==null{return blank()}
+  T Y(d)!="m"{return blank()}
+  T H(d,"v")==false{return blank()}
+  T isNum(d["v"])==false{return blank()}
+  T H(d,"next")==false{return blank()}
+  T isNum(d["next"])==false{return blank()}
+  T H(d,"notes")==false{return blank()}
+  T Y(d["notes"])!="l"{return blank()}
+  V n d["notes"]{
+    T okNote(n)==false{return blank()}
+  }
+  d
+}
+
+F save(p,d){
+  Write(p,JsonS(d))
+}
+
+F findNote(notes,id){
+  V n notes{
+    T n["id"]==id{return n}
+  }
+  null
+}
+
+F drop(notes,id){
+  out=[]
+  V n notes{
+    T n["id"]!=id{P(out,n)}
+  }
+  out
+}
+
+F parseTags(s){
+  out=[]
+  T s==null{return out}
+  T s==""{return out}
+  V t Sp(s,","){
+    t=Trim(t)
+    T t!=""{P(out,t)}
+  }
+  out=Uniq(out)
+  out
+}
+
+F parseId(args,cmd){
+  T Z(args)<2{
+    O("error: "+cmd+" needs <id>")
+    Exit(2)
+  }
+  id=Guard(Iv(args[1]),-1)
+  T id<1{
+    O("error: bad id "+args[1])
+    Exit(2)
+  }
+  id
+}
+
+F tagCounts(notes){
+  d={}
+  V n notes{
+    V t n["tags"]{
+      d[t]=G(d,t,0)+1
+    }
+  }
+  d
+}
+
+F main(){
+  a=Argv()
+  T Z(a)==0{
+    usage()
+    return
+  }
+  cmd=a[0]
+  p="notes.json"
+  d=load(p)
+  notes=d["notes"]
+
+  T cmd=="add"{
+    T Z(a)<2{
+      O("error: add needs <text>")
+      Exit(2)
+    }
+    tags=[]
+    T Z(a)>2{tags=parseTags(a[2])}
+    id=d["next"]
+    P(notes,{"id":id,"text":a[1],"tags":tags})
+    d["notes"]=notes
+    d["next"]=id+1
+    save(p,d)
+    O("added:"+Sv(id)+" tags:"+J(tags,","))
+    return
+  }
+
+  T cmd=="list"{
+    filt=null
+    T Z(a)>1{filt=a[1]}
+    T Z(notes)==0{
+      O("(empty)")
+      return
+    }
+    shown=0
+    V n notes{
+      T filt!=null{
+        T Cn(n["tags"],filt)==false{
+          continue
+        }
+      }
+      tags=J(n["tags"],",")
+      T tags==""{tags="-"}
+      O(Sv(n["id"])+" ["+tags+"] "+n["text"])
+      shown=shown+1
+    }
+    T shown==0{
+      O("(empty)")
+    }
+    return
+  }
+
+  T cmd=="tag"{
+    T Z(a)<3{
+      O("error: tag needs <id> <tag>")
+      Exit(2)
+    }
+    id=parseId(a,"tag")
+    tg=Trim(a[2])
+    T tg==""{
+      O("error: empty tag")
+      Exit(2)
+    }
+    n=findNote(notes,id)
+    T n==null{
+      O("error: no note "+Sv(id))
+      Exit(1)
+    }
+    T Cn(n["tags"],tg){
+      O("error: already tagged "+Sv(id)+" "+tg)
+      Exit(1)
+    }
+    P(n["tags"],tg)
+    d["notes"]=notes
+    save(p,d)
+    O("tagged:"+Sv(id)+" "+tg)
+    return
+  }
+
+  T cmd=="untag"{
+    T Z(a)<3{
+      O("error: untag needs <id> <tag>")
+      Exit(2)
+    }
+    id=parseId(a,"untag")
+    tg=Trim(a[2])
+    T tg==""{
+      O("error: empty tag")
+      Exit(2)
+    }
+    n=findNote(notes,id)
+    T n==null{
+      O("error: no note "+Sv(id))
+      Exit(1)
+    }
+    T Cn(n["tags"],tg)==false{
+      O("error: no tag "+Sv(id)+" "+tg)
+      Exit(1)
+    }
+    kept=[]
+    V t n["tags"]{
+      T t!=tg{P(kept,t)}
+    }
+    n["tags"]=kept
+    d["notes"]=notes
+    save(p,d)
+    O("untagged:"+Sv(id)+" "+tg)
+    return
+  }
+
+  T cmd=="rm"{
+    id=parseId(a,"rm")
+    T findNote(notes,id)==null{
+      O("error: no note "+Sv(id))
+      Exit(1)
+    }
+    notes=drop(notes,id)
+    d["notes"]=notes
+    save(p,d)
+    O("rm:"+Sv(id))
+    return
+  }
+
+  T cmd=="tags"{
+    c=tagCounts(notes)
+    ks=Srt(K(c))
+    T Z(ks)==0{
+      O("(empty)")
+      return
+    }
+    V k ks{
+      O(k+":"+Sv(c[k]))
+    }
+    return
+  }
+
+  T cmd=="stats"{
+    c=tagCounts(notes)
+    tagged=0
+    V n notes{
+      T Z(n["tags"])>0{
+        tagged=tagged+1
+      }
+    }
+    O("total:"+Sv(Z(notes)))
+    O("tagged:"+Sv(tagged))
+    O("tags:"+Sv(Z(K(c))))
+    return
+  }
+
+  O("error: unknown command "+cmd)
+  usage()
+  Exit(2)
+}

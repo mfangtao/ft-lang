@@ -87,6 +87,7 @@ for _mod in (
     "ft_tests.test_native_vm",
     "ft_tests.test_cli_todo",
     "ft_tests.test_cli_inv",
+    "ft_tests.test_cli_notes",
     "ft_tests.test_gentask",
     "ft_tests.test_json_store",
 ):

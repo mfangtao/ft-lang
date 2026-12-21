@@ -153,7 +153,9 @@ F main(){
 CLI tool pattern — `Argv()` dispatch, `Guard(JsonP)` recovery, `Exit(n)`
 status (full apps: [`ft_examples/cli/todo.ft`](../ft_examples/cli/todo.ft)
 list-of-records; [`ft_examples/cli/inv.ft`](../ft_examples/cli/inv.ft)
-map-keyed + numeric fields + aggregation):
+map-keyed + numeric fields + aggregation;
+[`ft_examples/cli/notes.ft`](../ft_examples/cli/notes.ft)
+nested tag lists + membership filter + tag counts):
 
 ```text
 F main(){

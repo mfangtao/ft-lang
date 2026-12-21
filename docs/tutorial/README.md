@@ -21,9 +21,10 @@ python -m ft run ft_docs/tutorial/snippets/01_hello.ft
 ```
 
 学完 8 课后，试试完整小项目 [`examples/wordtool/`](../../examples/wordtool/)（词频 Top-N CLI），
-以及 CLI 双形态真实应用：
-[`ft_examples/cli/todo.ft`](../../ft_examples/cli/todo.ft)（列表记录 · add/done/list/stats）与
-[`ft_examples/cli/inv.ft`](../../ft_examples/cli/inv.ft)（map 键控库存 · in/out/low/value/stats），
+以及 CLI 三形态真实应用：
+[`ft_examples/cli/todo.ft`](../../ft_examples/cli/todo.ft)（列表记录 · add/done/list/stats）、
+[`ft_examples/cli/inv.ft`](../../ft_examples/cli/inv.ft)（map 键控库存 · in/out/low/value/stats）与
+[`ft_examples/cli/notes.ft`](../../ft_examples/cli/notes.ft)（笔记标签 · add/list tag/tags/stats），
 导读见 [`ft_examples/cli/README.md`](../../ft_examples/cli/README.md)（同一套
 `Argv()` 分发 + `Guard(JsonP)` + `Exit(n)` 模式，站点
 [真实应用一节](../../site/docs.html#apps) 有对照表）；

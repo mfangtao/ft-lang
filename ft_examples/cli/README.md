@@ -124,3 +124,68 @@ python -m ft run ft_examples/cli/inv.ft stats
 `ft_tests/test_cli_inv.py` drives this same contract as a regression suite
 (8 cases: roundtrip, stock in/out, low/value/stats, rm, store shape, error
 paths, corrupt-store recovery, per-item shape fallback).
+
+## `notes.ft` — notes with tags CLI
+
+The third real-app form: **nested per-note tag lists**, membership filter
+(`list <tag>`), and tag-frequency aggregation (`tags` / `stats`). Same
+persistence recipe as todo/inv, different data shape (list of records that
+each hold a sub-list).
+
+```text
+python -m ft run ft_examples/cli/notes.ft <command> [args]
+```
+
+| Command | Effect |
+|---|---|
+| `add <text> [tags]` | append a note; optional comma-separated tags; print `added:<id> tags:<joined>` |
+| `list [tag]` | print `<id> [tags] <text>` (filter by tag when given) |
+| `tag <id> <tag>` | attach a tag (error if already present) |
+| `untag <id> <tag>` | detach a tag (error if absent) |
+| `rm <id>` | remove a note |
+| `tags` | unique tags with counts, sorted by tag name |
+| `stats` | print `total:` / `tagged:` / `tags:` |
+| *(no args)* | usage |
+
+Exit codes: `0` success, `1` target not found / already tagged / no such tag,
+`2` bad usage / bad id / empty tag.
+
+### Store format
+
+`notes.json` keeps a `next` id counter and a list of notes, each with its own
+`tags` sub-list:
+
+```json
+{"v": 1, "next": 2, "notes": [{"id": 1, "text": "write docs", "tags": ["work"]}]}
+```
+
+`load()` never trusts disk: missing file, null body, malformed JSON, wrong
+top-level types, or **any note that fails `okNote`** (map + numeric `id` +
+string `text` + list-of-string `tags`) resets to a blank store.
+
+### What it demonstrates
+
+- **Nested list field** — `tags` lives inside each record; `Cn` tests
+  membership; rebuild-on-untag uses the same filter pattern as todo's `drop`.
+- **Tag frequency fold** — `tags`/`stats` walk every note's tag list and fold
+  counts into a map, then `Srt(K(...))` for stable output order.
+- **Optional CLI args** — `add`/`list` take trailing optional arguments with
+  length checks (`Z(a)>2`) instead of requiring them.
+- **Same dispatch recipe** — `Argv()` + `Guard(JsonP)` + `Exit(n)` as the
+  other two forms.
+
+### Try it
+
+```text
+python -m ft run ft_examples/cli/notes.ft add "write docs" work,urgent
+python -m ft run ft_examples/cli/notes.ft add "buy milk" home
+python -m ft run ft_examples/cli/notes.ft list work
+python -m ft run ft_examples/cli/notes.ft tag 2 errand
+python -m ft run ft_examples/cli/notes.ft untag 1 urgent
+python -m ft run ft_examples/cli/notes.ft tags
+python -m ft run ft_examples/cli/notes.ft stats
+```
+
+`ft_tests/test_cli_notes.py` drives this same contract as a regression suite
+(9 cases: roundtrip+tags, list filter, tag/untag, rm/empty, tags/stats
+aggregation, store shape, error paths, corrupt recovery, bad-note shape).
