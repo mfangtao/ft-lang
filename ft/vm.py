@@ -710,24 +710,36 @@ class VM:
         cur_col = self.cur_col
 
         # ---- op1: SP_NAME_CONST_BINOP_JIF — test `cn OP c` ----
-        ln = lines[0]
-        if ln != cur_line:
-            cur_line = ln
-            self.cur_line = ln
-        cn = cols[0]
-        if cn != cur_col:
-            cur_col = cn
-            self.cur_col = cn
-        n0, c0, s0 = args[0][0], args[0][1], args[0][2]
+        # Position sync is deferred to the ops that can actually raise
+        # (frame_get / apply_binop fallback) — int compares never raise.
+        # Mirrors exec_proto's per-op code_syncs rule and keeps the fib
+        # base/recursive tests off the line/col bookkeeping.
+        n0, c0, s0, _tgt = args[0]
         si = ns[n0]
         if si >= 0:
             v = slots[si]
             if v is _MISSING:
+                ln = lines[0]
+                if ln != cur_line:
+                    cur_line = ln
+                    self.cur_line = ln
+                cn = cols[0]
+                if cn != cur_col:
+                    cur_col = cn
+                    self.cur_col = cn
                 v = frame_get(names[n0])
         else:
             nm = names[n0]
             v = frame_locals.get(nm, _MISSING)
             if v is _MISSING:
+                ln = lines[0]
+                if ln != cur_line:
+                    cur_line = ln
+                    self.cur_line = ln
+                cn = cols[0]
+                if cn != cur_col:
+                    cur_col = cn
+                    self.cur_col = cn
                 v = frame_get(nm)
         b = consts[c0]
         if type(v) is int and type(b) is int:
@@ -744,19 +756,28 @@ class VM:
             elif s0 == BOP_NE_:
                 hit = v != b
             else:
+                ln = lines[0]
+                if ln != cur_line:
+                    cur_line = ln
+                    self.cur_line = ln
+                cn = cols[0]
+                if cn != cur_col:
+                    cur_col = cn
+                    self.cur_col = cn
                 hit = apply_binop(binop, s0, v, b)
         else:
-            hit = apply_binop(binop, s0, v, b)
-        if hit:
-            # ---- op2: SP_LOAD_NAME_RETURN — return rn ----
-            ln = lines[1]
+            ln = lines[0]
             if ln != cur_line:
                 cur_line = ln
                 self.cur_line = ln
-            cn = cols[1]
+            cn = cols[0]
             if cn != cur_col:
                 cur_col = cn
                 self.cur_col = cn
+            hit = apply_binop(binop, s0, v, b)
+        if hit:
+            # ---- op2: SP_LOAD_NAME_RETURN — return rn ----
+            # Sync deferred to the only raising path (undefined name).
             nidx = args[1]
             si = ns[nidx]
             if si >= 0:
@@ -766,6 +787,14 @@ class VM:
             nm = names[nidx]
             rv = frame_locals.get(nm, _MISSING)
             if rv is _MISSING:
+                ln = lines[1]
+                if ln != cur_line:
+                    cur_line = ln
+                    self.cur_line = ln
+                cn = cols[1]
+                if cn != cur_col:
+                    cur_col = cn
+                    self.cur_col = cn
                 return frame_get(nm)
             return rv
         # ---- op3: SP_CALL1_CALL1_BINOP_RETURN — f1(..) OP3 f2(..) ----
@@ -850,10 +879,17 @@ class VM:
             else:
                 nframe = Frame(parent=fn.closure or self.globals)
             if ffc.nslots:
-                nframe.slot_of = ffc.slot_of
-                sl = [_MISSING] * ffc.nslots
-                nframe.slots = sl
-                sl[ffc.param_slots[0]] = av
+                sl = nframe.slots
+                if ffc.shape and sl is not None and nframe.slot_of is ffc.slot_of:
+                    # Shape bodies carry no STORE_NAME, and op3 enforces
+                    # nparams == 1 above, so nslots == 1: overwriting the
+                    # single param slot fully re-initializes the frame.
+                    sl[ffc.param_slots[0]] = av
+                else:
+                    nframe.slot_of = ffc.slot_of
+                    sl = [_MISSING] * ffc.nslots
+                    nframe.slots = sl
+                    sl[ffc.param_slots[0]] = av
             else:
                 nframe.slot_of = None
                 nframe.slots = None
@@ -941,10 +977,15 @@ class VM:
             else:
                 nframe = Frame(parent=fn.closure or self.globals)
             if ffc.nslots:
-                nframe.slot_of = ffc.slot_of
-                sl = [_MISSING] * ffc.nslots
-                nframe.slots = sl
-                sl[ffc.param_slots[0]] = av
+                sl = nframe.slots
+                if ffc.shape and sl is not None and nframe.slot_of is ffc.slot_of:
+                    # Same shape-children invariant as the f1 setup above.
+                    sl[ffc.param_slots[0]] = av
+                else:
+                    nframe.slot_of = ffc.slot_of
+                    sl = [_MISSING] * ffc.nslots
+                    nframe.slots = sl
+                    sl[ffc.param_slots[0]] = av
             else:
                 nframe.slot_of = None
                 nframe.slots = None

@@ -37,13 +37,13 @@
 
 | 运行时 | fib(22) | sum(1e5) | 备注 |
 |---|---:|---:|---|
-| Python VM | **~68 ms** | ~119 ms | 进程内 `ft.api.run`，含编译（`python -m ft run` 子进程另含解释器启动，fib22 ~210 ms） |
+| Python VM | **~45 ms** | ~95 ms | 进程内 `ft.api.run`，含编译（`python -m ft run` 子进程另含解释器启动，fib22 ~200–290 ms） |
 | **native ftvm** | **~10 ms** | ~8 ms | 发布用路径（exe 子进程实测） |
 | Node JS | ~20–80 ms 量级 | — | JIT |
 | 原生 C 源 | ~4 ms 量级 | — | `buildc`/`native` |
 | wasm freestanding | 与 JS 同量级 | — | i32 子集 |
 
-**差距根因**：默认 VM 是 Python 解释字节码；`buildx`/`nativevm` 提供 fib22 约 7×、sum1e5 约 15× 提速（2026-12-22 复测；12-19 旧值 171/123ms 已因 VM superop/Frame/free 池优化过时）。
+**差距根因**：默认 VM 是 Python 解释字节码；`buildx`/`nativevm` 提供 fib22 约 5×、sum1e5 约 12× 提速（2026-12-22 两轮复测：VM superop/Frame/free 池/shape-1 微雕 171→75→68→45 ms；12-19 旧值已过时）。
 
 **再提速选项（按 ROI）**
 

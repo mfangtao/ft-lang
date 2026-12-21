@@ -61,7 +61,7 @@ python -m ft repl
 | Capability | Detail |
 |---|---|
 | **C backend full builtins** | `buildc` matches the VM **137/137** (file/text/JSON/time/glob; `Read/Write/App/Lines/Pad/…`) |
-| **Native VM** | `buildx` / `nativevm` link bytecode into `ft_native/ftvm.c` — `fib(22)` **~10 ms** vs ~68 ms on the Python stack VM (~7×) |
+| **Native VM** | `buildx` / `nativevm` link bytecode into `ft_native/ftvm.c` — `fib(22)` **~10 ms** vs ~45 ms on the Python stack VM (~5×) |
 | **Concurrency** | `Go/Wait/Sleep`, `Chan/Put/Take`, `Par` — real OS threads on native ftvm and `ft buildc` |
 | **4 example apps** | [wordtool](examples/wordtool/) · [logtool](examples/logtool/) · [csvq](examples/csvq/) · [mdstats](examples/mdstats/) |
 | **Eval** | `run_all_evals` **97/97**; multimodel pack self-eval 10/10 |
@@ -74,8 +74,8 @@ The default VM (Python stack bytecode) is fine for development iteration;
 
 | runtime | `fib(22)` | use for |
 |---|---:|---|
-| Python VM (in-process, compile included) | ~68 ms | development iteration |
-| **native ftvm** (`buildx` / `nativevm`) | **~10 ms** | **speed path of choice**, ~7× (sum1e5 ~15×) |
+| Python VM (in-process, compile included) | ~45 ms | development iteration |
+| **native ftvm** (`buildx` / `nativevm`) | **~10 ms** | **speed path of choice**, ~5× (sum1e5 ~12×) |
 
 ```bash
 python -m ft nativevm ft_examples/fib.ft         # build to temp and run
