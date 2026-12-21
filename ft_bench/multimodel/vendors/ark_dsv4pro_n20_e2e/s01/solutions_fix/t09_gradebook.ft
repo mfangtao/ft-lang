@@ -1,0 +1,30 @@
+F main(){
+  students=[["alice",88,89],["bob",70,74],["cara",90,90],["dan",64,65],["eve",84,86]]
+  avgs={}
+  honors=[]
+  counts={}
+  total=0.0
+  top_name=""
+  top_avg=0.0-1.0
+  V s students{
+    name=s[0]
+    avg=(s[1]+s[2])/2.0
+    avgs[name]=avg
+    total=total+avg
+    letter=avg>=90?"A":avg>=80?"B":avg>=70?"C":avg>=60?"D":"F"
+    O(C(C(C(name,":"),Sv(avg)),C(":",letter)))
+    T avg>=85{P(honors,name)}
+    key=letter
+    counts[key]=G(counts,key,0)+1
+    T avg>top_avg{top_name=name top_avg=avg}:{T avg==top_avg{T name<top_name{top_name=name}}}
+  }
+  honors=Srt(honors)
+  V h honors{O(C("honor:",h))}
+  O(C("count_A:",Sv(G(counts,"A",0))))
+  O(C("count_B:",Sv(G(counts,"B",0))))
+  O(C("count_C:",Sv(G(counts,"C",0))))
+  O(C("count_D:",Sv(G(counts,"D",0))))
+  O(C("count_F:",Sv(G(counts,"F",0))))
+  O(C("class_avg:",Sv(total/Z(students))))
+  O(C("top:",top_name))
+}

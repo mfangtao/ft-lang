@@ -1,0 +1,14 @@
+{
+  "t27_json_sales": {
+    "rules": [
+      "L014"
+    ],
+    "n_fixes": 4
+  },
+  "t30_rank_stats": {
+    "rules": [
+      "L015"
+    ],
+    "n_fixes": 1
+  }
+}

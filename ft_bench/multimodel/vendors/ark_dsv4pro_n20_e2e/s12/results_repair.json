@@ -1,0 +1,280 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 28,
+      "total": 30
+    }
+  },
+  "rows": [
+    {
+      "id": "t01_wordstats",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 584,
+      "lines": 26,
+      "out": "freq_blue:1\nfreq_green:1\nfreq_red:2\nfreq_yellow:1\nn_words:5\nn_uniq:4\nlongest:yellow\nshortest:red\ntop:red\navg_len:4.2"
+    },
+    {
+      "id": "t02_inventory",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 1010,
+      "lines": 48,
+      "out": "apple:ok\nbanana:restock\ncherry:ok\ndate:restock\nelder:ok\nlow:banana\nlow:date\nlow_count:2\ntotal_units:28\nmin_qty:2\nmin_item:banana\nmax_qty:12\nmax_item:cherry"
+    },
+    {
+      "id": "t03_caesar",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 580,
+      "lines": 31,
+      "out": "encode:Rjjy Rj Fy Stts\ndecode:Meet Me At Noon\nroundtrip:ok\npunct:ok\nfound:21"
+    },
+    {
+      "id": "t04_matrix",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 847,
+      "lines": 18,
+      "out": "row0:6\nrow1:15\nrow2:24\ncol0:12\ncol1:15\ncol2:18\ndiag:15\nanti:15\ntotal:45\ntrow0:1,4,7\ntrow1:2,5,8\ntrow2:3,6,9"
+    },
+    {
+      "id": "t05_runlen",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 871,
+      "lines": 51,
+      "out": "encode:a3b1c2d4e3\ndecode:aaabccddddeee\nroundtrip:ok\nencode2:j12k1\nroundtrip2:ok\nlen2:13\nempty:ok\nsingle:ok"
+    },
+    {
+      "id": "t06_stats",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 595,
+      "lines": 26,
+      "out": "n:8\nsum:40\nmean:5\nmedian:4.5\nmode:4\nmin:2\nmax:9\nvar:4\nstd:2\nround_half:3\nround_1_5:2\nround_2_4:2\nround_neg:-3"
+    },
+    {
+      "id": "t07_logfile",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 749,
+      "lines": 30,
+      "out": "n_lines:6\ncount_INFO:2\ncount_WARN:2\ncount_ERROR:2\nwarn:slow disk\nwarn:retry\nerror:disk full\nerror:timeout\nfirst:INFO boot\nlast:ERROR timeout"
+    },
+    {
+      "id": "t08_brackets",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 537,
+      "lines": 33,
+      "out": "case:()\nverdict:ok\ncase:([])\nverdict:ok\ncase:([)]\nverdict:bad\ncase:((()\nverdict:bad\ncase:(){[]}\nverdict:ok\ncase:(}\nverdict:bad\ncase:\nverdict:ok\ntotal:7\nok:4\nbad:3"
+    },
+    {
+      "id": "t09_gradebook",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 861,
+      "lines": 29,
+      "out": "alice:88.5:B\nbob:72:C\ncara:90:A\ndan:64.5:D\neve:85:B\nhonor:alice\nhonor:cara\nhonor:eve\ncount_A:1\ncount_B:2\ncount_C:1\ncount_D:1\ncount_F:0\nclass_avg:80\ntop:cara"
+    },
+    {
+      "id": "t10_json_roundtrip",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 788,
+      "lines": 21,
+      "out": "name:widget\nqty:12\nprice:2.5\ntags:2\ntag0:red\ntag1:blue\nactive:true\nrt:ok\nn_orders:2\norder0:1\norder1:2\ntotal:13.75"
+    },
+    {
+      "id": "t11_csv_sales",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 608,
+      "lines": 27,
+      "out": "region_east:12.5\nregion_north:27.5\nregion_south:12.5\nn_rows:5\ngrand:52.5\ntop:north\navg:10.5"
+    },
+    {
+      "id": "t12_todo",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 775,
+      "lines": 20,
+      "out": "n:4\ndone:2\npending:2\ntodo:write docs\ntodo:add tests\ndone_after:3\npending_after:1\nfirst_pending:add tests\nlast_done:refactor"
+    },
+    {
+      "id": "t13_roman",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 850,
+      "lines": 43,
+      "out": "roman_4:IV\nroman_9:IX\nroman_40:XL\nroman_44:XLIV\nroman_90:XC\nroman_99:XCIX\nroman_444:CDXLIV\nroman_999:CMXCIX\nroman_1987:MCMLXXXVII\ndecode_MCMLXXXVII:1987\ndecode_XLIV:44"
+    },
+    {
+      "id": "t14_wordwrap",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 551,
+      "lines": 32,
+      "out": "n_lines:7\nL1:the\nL2:quick\nL3:brown\nL4:fox\nL5:jumps\nL6:over the\nL7:lazy dog\nmax_width:8\nwidest:over the"
+    },
+    {
+      "id": "t15_ledger",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 571,
+      "lines": 27,
+      "out": "row_1:100\nrow_2:70\nrow_3:80\nrow_4:35\nrow_5:30\nrow_6:110\nfinal:110\nmin:30\nmin_at:5\nmax:110\nmax_at:6\nn_negative:0"
+    },
+    {
+      "id": "t16_rpn",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 720,
+      "lines": 37,
+      "out": "rpn1:7\nrpn2:14\nerr:bad"
+    },
+    {
+      "id": "t17_grid_reach",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 951,
+      "lines": 51,
+      "out": "reach:28\nmax_dist:10\nopen:28\nwalls:8\nunreach:0"
+    },
+    {
+      "id": "t18_template",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 566,
+      "lines": 28,
+      "out": "render:Hello Ada, you have 3 new messages. Visit {{url}}!\nsubs:2\nmissing:1\nfilled:Hello Ada, you have 3 new messages. Visit ??!"
+    },
+    {
+      "id": "t19_cal",
+      "ok": false,
+      "error": "stdout mismatch (6/7 lines match)",
+      "diff": "L2: expected='leap_1900:false' got='leap_1900:true'",
+      "chars": 1024,
+      "lines": 39,
+      "out": "leap_2024:true\nleap_1900:true\nleap_2000:true\ndow_2026_12_20:Sun\ndays_2026:353\nplus_100:2027-03-30\ndow_plus_100:Tue"
+    },
+    {
+      "id": "t20_records",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 650,
+      "lines": 22,
+      "out": "rec0:ok\nrec1:name\nrec2:email\nrec3:qty\nrec4:email,qty\nn_ok:1\nn_bad:4\nok_rate:0.2"
+    },
+    {
+      "id": "t21_vigenere",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 608,
+      "lines": 34,
+      "out": "enc:Kxrkgi Kx Bkal!\ndec:Attack At Dawn!\nroundtrip:ok\npunct:ok"
+    },
+    {
+      "id": "t22_ini_parse",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 467,
+      "lines": 22,
+      "out": "sections:2\nserver.host:localhost\nserver.port:8080\ndb.name:mydb\ndb.user:admin\nkeys_total:4"
+    },
+    {
+      "id": "t23_morse",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 1098,
+      "lines": 52,
+      "out": "enc:... --- ... / .... . .-.. .--.\ndec:sos help\nroundtrip:ok\nsingle:ok"
+    },
+    {
+      "id": "t24_csv_quoted",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 870,
+      "lines": 45,
+      "out": "nfields:4\nf:Smith, John\nf:42\nf:New York\nf:He said \"hi\" today\ncomma:ok\nplain:ok\nescaped:ok"
+    },
+    {
+      "id": "t25_tokenize",
+      "ok": false,
+      "error": "stdout mismatch (1/10 lines match)",
+      "diff": "L1: expected='t0:num:3' got='tnum:3:3'\nL2: expected='t1:op:+' got='top:+:+'\nL3: expected='t2:num:42' got='tnum:42:42'\nL4: expected='t3:op:*' got='top:*:*'\nL5: expected='t4:lparen:(' got='tlparen:(:('\nL6: expected='t5:num:7' got='tnum:7:7'\nL7: expected='t6:op:-' got='top:-:-'\nL8: expected='t7:num:1' got='tnum:1:1'\nL9: expected='t8:rparen:)' got='trparen:):)'",
+      "chars": 933,
+      "lines": 29,
+      "out": "tnum:3:3\ntop:+:+\ntnum:42:42\ntop:*:*\ntlparen:(:(\ntnum:7:7\ntop:-:-\ntnum:1:1\ntrparen:):)\ncount:9"
+    },
+    {
+      "id": "t26_shopping",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 973,
+      "lines": 46,
+      "out": "apple:5*3=15\nbanana:3*5=15\ncherry:4*2=8\ndate:1*9=9\ndistinct:4\nunits:13\nsubtotal:47\nrichest:apple\nrichest_total:15\ncheapest_unit:cherry"
+    },
+    {
+      "id": "t27_json_sales",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 892,
+      "lines": 33,
+      "out": "cat:fruit qty=8 rev=24\ncat:veg qty=3 rev=12\ntop_cat:fruit\nsku:A1 qty=7\nsku:B2 qty=3\nsku:C3 qty=1\nlines:4"
+    },
+    {
+      "id": "t28_ini_merge",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 826,
+      "lines": 40,
+      "out": "log.file=app.log\nlog.level=debug\nnet.host=a\nnet.port=443\nbase_keys:3\nover_keys:3\nmerged:4\noverrides:3"
+    },
+    {
+      "id": "t29_glob",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 587,
+      "lines": 31,
+      "out": "app*:3\napple\napp\napply\nb*na:1\nbanana\na??le:1\napple\n*y:2\napply\nberry"
+    },
+    {
+      "id": "t30_rank_stats",
+      "ok": true,
+      "error": "",
+      "diff": "",
+      "chars": 976,
+      "lines": 52,
+      "out": "1:alice:90\n1:carol:90\n3:bob:80\n3:erin:80\n5:dave:70\n5:frank:70\ntop:90\nmedian:80\nmean:80\nge90:2\n80_89:2\nlt80:2"
+    }
+  ]
+}

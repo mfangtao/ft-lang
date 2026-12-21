@@ -30,12 +30,13 @@
 - **CLI 真实示例（形态五 · 词频语料）**：`ft_examples/cli/wc.ft`（**派生词频 map**：`add` 追加 `corpus.txt` 纯文本语句，`count`/`top`/`uniq`/`stats` 每次查询现场 tokenize+fold；tokenizer `Lwr`+标点置空+`Sp` 分词，`count` 查询同 tokenizer；`top` 用 `Srt` 字母序 + 稳定 `SrtK(0-count)` → 计数降序、同数按词典序；缺尾换行手改文件自动补换行；与一次性 `examples/wordtool` 互补）；`ft_tests/test_cli_wc.py` **11 项**契约（往返+stats/大小写不敏感 count/标点分词/top 排序与平局/top 截断/top 错误路径/空语料路径/缺换行追加/uniq/错误路径与退出码/原始文件布局）挂进 acceptance2；cli README / AGENT_CARD CLI 模式 / site `#apps` 五形态表 / tutorial 学后路径同步；acceptance2 **55/55**
 - **repair 阶段治理 t19/t20 逻辑题**：诊断 n20 失败样本（t19 分支极性 19 失败 / t20 email 双 push 16 失败）→ `pipeline_fix.py` repair 提示升级为**证据+诊断先行**（行级 `line_diff` + 实际 stdout + 逐步求值 checklist，要求先写 diagnosis 再交程序）+ `extract_ft_repair`（多 fence 时优先含 `F main` 的块，修 diagnosis-first 引入的片段 fence 提取错误）；新增 `repair_eval.py` 离线复测 + `ft_tests/test_repair_prompt.py` **9 项**（diff/提示词契约/多 fence 提取）；N=20 失败样本 35 个复测：**救回 31/35=88.6%**（t19 15/19、t20 16/16，旧提示 16/35）；acceptance2 **55/55**
 - **repair pass-2 反证提示（stuck 轮）**：`repair_user_message(..., stuck=True)` 追加 `REPAIR_COUNTER`（上轮 repair 输出与输入**逐字节相同**时启用：反证「重发同一程序必然同样失败」+ 强制对 diff 首行具体输入逐操作数求值、源码算术胜过领域记忆）；`pipeline_fix` 记录 prev_in/prev_out 自动判定 stuck，`repair_eval.py` 支持 `--max-repairs 2`（pass-1 证据提示 → pass-2 卡死样本反证）；N=20 失败样本 35 个复测（deepseek-v4-pro）：pass-1 **34/35**，唯一卡死 t19_cal s15（`leap_1900:true` 错误信念、输出与输入相同）pass-2 反证救回 → **35/35=100%**（上轮 31/35）；`test_repair_prompt` 扩至 **14 项**并首次挂进 acceptance2 → **56/56**
+- **repair 端到端 N≥20 复测（②）**：`pipeline_n.py`（冻结首稿样本逐个 `pipeline_fix --skip-generate` → lint→grade→repair×2 → 跨样本聚合，resume-safe）；`ark_dsv4pro_n20_e2e` 20×30 全流水线：first **26.2** → lint **26.85** → repair **29.85/30**（min 29 / max 30，600 解 597 过，仅残 3 败：s11 t19_cal / s02 t25_tokenize / s08 t28_ini_merge）；首稿均值与 sample_summary 26.2 逐点吻合（交叉校验）；lint +13（t27 12→20 L014、t30 7→9、t25 14→17），repair +60（t19 1→19、t20 4→20、t30 9→20）；`test_pipeline_n` 7 项挂进 acceptance2 → **57/57**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **优先做 1–3；没有依赖或环境限制就不要跳去 VM 微优化。**
 
-1. **repair 阶段端到端 N≥20 复测**（① pass-2 反证提示已完成：35 个失败样本复测 35/35=100%；剩 ② API key 可用时跑 `pipeline_fix` 全 30 题 N≥20 端到端，看 generate→lint→grade→repair 后均值）— AI 生成好用
+1. **端到端残余 3 败治理**（①② 已全部完成；残 3 败：s11 `t19_cal` / s02 `t25_tokenize` / s08 `t28_ini_merge`，先诊断根因再归 lint 机械修复或 repair 提示，目标端到端 29.85→30）— AI 生成好用
 2. （可选，低于以上）VM 微雕 / wasm Sp/J / native 默认叙事再润色
 3. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
@@ -57,6 +58,7 @@
 > 已完成：`真实应用补全第五形态（词频语料 CLI）`（2026-12-21 wc.ft 派生词频 map + test_cli_wc 11 项 + 五形态文档；acceptance2 55/55）；清单第 1 项完成。
 > 已完成：`repair 阶段治理 t19/t20 掉分逻辑题`（2026-12-21 repair 提示证据化+诊断先行 + extract_ft_repair；N=20 失败样本 35 个复测救回 31/35=88.6%（t19 15/19、t20 16/16）；test_repair_prompt 9 项；acceptance2 55/55）。
 > 已完成：`repair pass-2 反证提示（stuck 轮）`（2026-12-21 REPAIR_COUNTER + pipeline_fix prev_in/prev_out stuck 判定 + repair_eval --max-repairs 2；35 个失败样本复测 **35/35=100%**（pass-1 34 + pass-2 卡死样本反证救回 1）；test_repair_prompt 扩至 14 项并挂进 acceptance2 → **56/56**）；清单第 1 项剩 ② 端到端 N≥20 复测。
+> 已完成：`repair 阶段端到端 N≥20 复测`（2026-12-21 pipeline_n.py 冻结首稿逐样本跑完整 lint→grade→repair×2；20×30：first 26.2 → lint 26.85 → **repair 29.85/30**（残 3 败）；test_pipeline_n 7 项 → acceptance2 **57/57**）；清单第 1 项 ①② 全部完成，新首项改为残余 3 败治理。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -88,6 +90,7 @@
 | 2026-12-21 CLI 形态五 wc.ft | OK | 按优先级做清单第 1 项（真实应用第五形态·词频/统计类）；追加式语料 → 派生词频 map（tokenize+fold+SrtK top-N）+ 11 项契约挂 acceptance2 + 五形态文档同步，对齐「生态级 + 可开发好用 + AI 好用」 | — |
 | 2026-12-21 repair 治理 t19/t20 | OK | 按优先级做清单第 1 项（repair 阶段治理，API key 本轮可用未顺延）；诊断→提示证据化+诊断先行→N=20 失败样本复测 31/35 救回，直接提升生成流水线 repair 关卡，对齐「AI 生成好用 + 生态级」 | — |
 | 2026-12-21 repair pass-2 反证 | OK | 按优先级做清单第 1 项的 ①（API key 可用未顺延）；对上轮输出与输入逐字节相同的卡死样本追加反证提示，N=20 失败样本复测 **35/35=100%**（上轮 31/35），test_repair_prompt 14 项挂进 acceptance2（56/56），直接提升 repair 关卡，对齐「AI 生成好用 + 生态级」 | — |
+| 2026-12-21 repair 端到端 N≥20 | OK | 按优先级做清单第 1 项的 ②（API key 可用未顺延）；冻结首稿复用为 generate 阶段、逐样本跑完整 lint→grade→repair×2，端到端均值 **29.85/30**（first 26.2→lint 26.85→repair）直接量化「AI 生成好用」，残 3 败已立为新首项 | — |
 
 
 ## 执行约定（定时任务）

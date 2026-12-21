@@ -1,0 +1,19 @@
+F main(){
+  recs=[{"name":"ann","email":"ann@x.com","qty":3},{"name":"","email":"bob@y.com","qty":1},{"name":"cat","email":"cat.invalid","qty":2},{"name":"dan","email":"dan@z.com","qty":0},{"name":"eve","email":"","qty":-2}]
+  ok=0
+  bad=0
+  i=0
+  V r recs{
+    errs=[]
+    T Z(r["name"])==0{P(errs,"name")}
+    T Cn(r["email"],"@")==false{P(errs,"email")}
+    :{T Cn(r["email"],".")==false{P(errs,"email")}}
+    T r["qty"]<=0{P(errs,"qty")}
+    T Z(errs)==0{O("rec"+Sv(i)+":ok") ok=ok+1}
+    :{O("rec"+Sv(i)+":"+J(errs,",")) bad=bad+1}
+    i=i+1
+  }
+  O("n_ok:"+Sv(ok))
+  O("n_bad:"+Sv(bad))
+  O("ok_rate:"+Sv(ok/Fv(Z(recs))))
+}

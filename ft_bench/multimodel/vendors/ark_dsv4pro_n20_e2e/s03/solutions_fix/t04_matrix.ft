@@ -1,0 +1,17 @@
+F main(){
+  grid=[[1,2,3],[4,5,6],[7,8,9]]
+  O(C("row0:",Sv(Sm(grid[0]))))
+  O(C("row1:",Sv(Sm(grid[1]))))
+  O(C("row2:",Sv(Sm(grid[2]))))
+  O(C("col0:",Sv(grid[0][0]+grid[1][0]+grid[2][0])))
+  O(C("col1:",Sv(grid[0][1]+grid[1][1]+grid[2][1])))
+  O(C("col2:",Sv(grid[0][2]+grid[1][2]+grid[2][2])))
+  O(C("diag:",Sv(grid[0][0]+grid[1][1]+grid[2][2])))
+  O(C("anti:",Sv(grid[0][2]+grid[1][1]+grid[2][0])))
+  O(C("total:",Sv(Sm(grid[0])+Sm(grid[1])+Sm(grid[2]))))
+  t0=[] t1=[] t2=[]
+  V i Rg(3){P(t0,grid[i][0]) P(t1,grid[i][1]) P(t2,grid[i][2])}
+  O(C("trow0:",J(t0,",")))
+  O(C("trow1:",J(t1,",")))
+  O(C("trow2:",J(t2,",")))
+}

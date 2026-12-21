@@ -93,6 +93,7 @@ for _mod in (
     "ft_tests.test_gentask",
     "ft_tests.test_json_store",
     "ft_tests.test_repair_prompt",
+    "ft_tests.test_pipeline_n",
 ):
     add(_mod.replace("ft_tests.", ""), [PY, "-m", _mod])
 

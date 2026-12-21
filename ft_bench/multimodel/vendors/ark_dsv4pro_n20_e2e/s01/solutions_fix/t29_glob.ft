@@ -1,0 +1,35 @@
+F match(p,s){
+  pi=0 si=0 star=-1 mark=0
+  ~ si<Z(s){
+    T pi<Z(p) && (p[pi]=="?" || p[pi]==s[si]){
+      pi=pi+1 si=si+1
+    }:{
+      T pi<Z(p) && p[pi]=="*"{
+        star=pi mark=si pi=pi+1
+      }:{
+        T star>=0{
+          pi=star+1 mark=mark+1 si=mark
+        }:{
+          return false
+        }
+      }
+    }
+  }
+  ~ pi<Z(p) && p[pi]=="*"{pi=pi+1}
+  pi==Z(p)
+}
+
+F main(){
+  words=["apple","app","banana","apply","berry"]
+  pats=["app*","b*na","a??le","*y"]
+  V p pats{
+    cnt=0
+    V w words{
+      T match(p,w){cnt=cnt+1}
+    }
+    O(C(p,C(":",Sv(cnt))))
+    V w words{
+      T match(p,w){O(w)}
+    }
+  }
+}

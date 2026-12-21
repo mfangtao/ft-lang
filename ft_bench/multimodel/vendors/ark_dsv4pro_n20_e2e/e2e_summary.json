@@ -1,0 +1,191 @@
+{
+  "n_samples": 20,
+  "model": "deepseek-v4-pro-ga-260813",
+  "max_repairs": 2,
+  "lint_stage": "on",
+  "stages": {
+    "first": {
+      "n": 20,
+      "mean": 26.2,
+      "min": 23,
+      "max": 28,
+      "total_ok": 524,
+      "total_per_sample": 30
+    },
+    "lint": {
+      "n": 20,
+      "mean": 26.85,
+      "min": 24,
+      "max": 29,
+      "total_ok": 537,
+      "total_per_sample": 30
+    },
+    "repair": {
+      "n": 20,
+      "mean": 29.85,
+      "min": 29,
+      "max": 30,
+      "total_ok": 597,
+      "total_per_sample": 30
+    }
+  },
+  "deltas": {
+    "lint_minus_first": 0.65,
+    "repair_minus_lint": 3.0,
+    "repair_minus_first": 3.65
+  },
+  "per_task": {
+    "t01_wordstats": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t02_inventory": {
+      "first": 19,
+      "lint": 19,
+      "repair": 20
+    },
+    "t03_caesar": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t04_matrix": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t05_runlen": {
+      "first": 19,
+      "lint": 19,
+      "repair": 20
+    },
+    "t06_stats": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t07_logfile": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t08_brackets": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t09_gradebook": {
+      "first": 19,
+      "lint": 19,
+      "repair": 20
+    },
+    "t10_json_roundtrip": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t11_csv_sales": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t12_todo": {
+      "first": 19,
+      "lint": 19,
+      "repair": 20
+    },
+    "t13_roman": {
+      "first": 19,
+      "lint": 19,
+      "repair": 20
+    },
+    "t14_wordwrap": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t15_ledger": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t16_rpn": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t17_grid_reach": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t18_template": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t19_cal": {
+      "first": 1,
+      "lint": 1,
+      "repair": 19
+    },
+    "t20_records": {
+      "first": 4,
+      "lint": 4,
+      "repair": 20
+    },
+    "t21_vigenere": {
+      "first": 19,
+      "lint": 19,
+      "repair": 20
+    },
+    "t22_ini_parse": {
+      "first": 16,
+      "lint": 16,
+      "repair": 20
+    },
+    "t23_morse": {
+      "first": 18,
+      "lint": 18,
+      "repair": 20
+    },
+    "t24_csv_quoted": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t25_tokenize": {
+      "first": 14,
+      "lint": 17,
+      "repair": 19
+    },
+    "t26_shopping": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t27_json_sales": {
+      "first": 12,
+      "lint": 20,
+      "repair": 20
+    },
+    "t28_ini_merge": {
+      "first": 18,
+      "lint": 18,
+      "repair": 19
+    },
+    "t29_glob": {
+      "first": 20,
+      "lint": 20,
+      "repair": 20
+    },
+    "t30_rank_stats": {
+      "first": 7,
+      "lint": 9,
+      "repair": 20
+    }
+  },
+  "samples_dir": "ft_bench\\multimodel\\vendors\\ark_dsv4pro_n20\\samples",
+  "vendor_prefix": "ark_dsv4pro_n20_e2e"
+}

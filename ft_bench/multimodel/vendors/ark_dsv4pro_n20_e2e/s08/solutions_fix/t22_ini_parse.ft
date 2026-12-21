@@ -1,0 +1,28 @@
+F main(){
+  ini="[server]\nhost=localhost\nport=8080\n\n[db]\nname=mydb\nuser=admin"
+  lines=Sp(ini,"\n")
+  section=""
+  sections=0
+  keys=0
+  out=[]
+  V ln lines{
+    T Z(ln)>0{
+      T ln[0]=="["{
+        sections=sections+1
+        parts=Sp(ln,"[")
+        rest=parts[1]
+        parts2=Sp(rest,"]")
+        section=parts2[0]
+      }:{
+        p=Sp(ln,"=")
+        key=p[0]
+        val=p[1]
+        P(out,C(C(C(section,"."),key),C(":",val)))
+        keys=keys+1
+      }
+    }
+  }
+  O(C("sections:",Sv(sections)))
+  V line out{O(line)}
+  O(C("keys_total:",Sv(keys)))
+}

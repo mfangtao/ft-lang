@@ -1,0 +1,33 @@
+F check(s){
+  st=[]
+  pairs={")":"(","]":"[","}":"{"}
+  V c Sp(s,""){
+    T H(pairs,c){
+      T Z(st)==0{return false}
+      T st[Z(st)-1]!=pairs[c]{return false}
+      st=Sl(st,0,Z(st)-1)
+    }:{
+      P(st,c)
+    }
+  }
+  Z(st)==0
+}
+
+F main(){
+  cases=["()","([])","([)]","((()","(){[]}","(}",""]
+  ok=0
+  bad=0
+  V s cases{
+    O(C("case:",s))
+    T check(s){
+      O("verdict:ok")
+      ok=ok+1
+    }:{
+      O("verdict:bad")
+      bad=bad+1
+    }
+  }
+  O(C("total:",Sv(Z(cases))))
+  O(C("ok:",Sv(ok)))
+  O(C("bad:",Sv(bad)))
+}

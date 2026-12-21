@@ -1,0 +1,42 @@
+F shift(c,k,dir){
+  T Y(c)!="s"{return c}
+  o=Od(c)
+  isUpper=o>=65?o<=90:false
+  isLower=o>=97?o<=122:false
+  T isUpper?true:isLower{
+    base=isUpper?65:97
+    kv=Od(k)-97
+    sh=dir==0?kv:26-kv
+    Ch(base+(o-base+sh)%26)
+  }:{
+    c
+  }
+}
+
+F vigenere(s,key,dir){
+  out=""
+  ki=0
+  V c s{
+    o=Od(c)
+    isUpper=o>=65?o<=90:false
+    isLower=o>=97?o<=122:false
+    T isUpper?true:isLower{
+      out=C(out,shift(c,key[ki%Z(key)],dir))
+      ki=ki+1
+    }:{
+      out=C(out,c)
+    }
+  }
+  out
+}
+
+F main(){
+  key="key"
+  plain="Attack At Dawn!"
+  enc=vigenere(plain,key,0)
+  dec=vigenere(enc,key,1)
+  O(C("enc:",enc))
+  O(C("dec:",dec))
+  T dec==plain{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  T vigenere("Hi!","ab",0)=="Hj!"{O("punct:ok")}:{O("punct:bad")}
+}

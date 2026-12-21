@@ -1,0 +1,52 @@
+{
+  "model": "deepseek-v4-pro-ga-260813",
+  "vendor": "ark_dsv4pro_n20_e2e/s08",
+  "tasks_root": "F:\\项目\\自创编程语言\\ft_bench\\multimodel",
+  "max_repairs": 2,
+  "lint_stage": "on",
+  "first": {
+    "ok": 27,
+    "total": 30
+  },
+  "lint": {
+    "ok": 27,
+    "total": 30
+  },
+  "repair": {
+    "ok": 29,
+    "total": 30
+  },
+  "first_fails": [
+    "t09_gradebook",
+    "t19_cal",
+    "t28_ini_merge"
+  ],
+  "lint_fails": [
+    "t09_gradebook",
+    "t19_cal",
+    "t28_ini_merge"
+  ],
+  "repair_fails": [
+    "t28_ini_merge"
+  ],
+  "lint_fixes": {},
+  "repair_history": [
+    {
+      "pass": 1,
+      "ok": 28,
+      "total": 30,
+      "fails": [
+        "t19_cal",
+        "t28_ini_merge"
+      ]
+    },
+    {
+      "pass": 2,
+      "ok": 29,
+      "total": 30,
+      "fails": [
+        "t28_ini_merge"
+      ]
+    }
+  ]
+}

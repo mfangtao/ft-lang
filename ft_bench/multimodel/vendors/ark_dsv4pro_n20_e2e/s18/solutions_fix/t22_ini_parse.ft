@@ -1,0 +1,23 @@
+F main(){
+  ini="[server]\nhost=localhost\nport=8080\n\n[db]\nname=mydb\nuser=admin"
+  lines=Sp(ini,"\n")
+  section=""
+  sections=0
+  pairs=[]
+  V ln lines{
+    T Z(ln)>0{
+      T ln[0]=="["{
+        inner=Sp(ln,"[")
+        name=Sp(inner[1],"]")
+        section=name[0]
+        sections=sections+1
+      }:{
+        p=Sp(ln,"=")
+        P(pairs,C(C(section,"."),p[0])+":"+p[1])
+      }
+    }
+  }
+  O(C("sections:",Sv(sections)))
+  V pr pairs{O(pr)}
+  O(C("keys_total:",Sv(Z(pairs))))
+}

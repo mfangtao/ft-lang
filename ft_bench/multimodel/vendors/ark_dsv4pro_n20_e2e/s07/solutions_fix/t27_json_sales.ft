@@ -1,0 +1,52 @@
+F main(){
+  j="[{\"sku\":\"A1\",\"cat\":\"fruit\",\"qty\":5,\"price\":2},{\"sku\":\"B2\",\"cat\":\"veg\",\"qty\":3,\"price\":4},{\"sku\":\"A1\",\"cat\":\"fruit\",\"qty\":2,\"price\":2},{\"sku\":\"C3\",\"cat\":\"fruit\",\"qty\":1,\"price\":10}]"
+  rows=JsonP(j)
+  cats={}
+  skus={}
+  V r rows{
+    c=r["cat"]
+    s=r["sku"]
+    q=r["qty"]
+    p=r["price"]
+    rev=q*p
+    T H(cats,c){
+      cats[c]={"qty":cats[c]["qty"]+q,"rev":cats[c]["rev"]+rev}
+    }:{
+      cats[c]={"qty":q,"rev":rev}
+    }
+    T H(skus,s){
+      skus[s]=skus[s]+q
+    }:{
+      skus[s]=q
+    }
+  }
+  ck=Srt(K(cats))
+  V c ck{
+    O(C(C(C("cat:",c),C(" qty=",Sv(cats[c]["qty"]))),C(" rev=",Sv(cats[c]["rev"]))))
+  }
+  top=""
+  best=0-1
+  V c ck{
+    rv=cats[c]["rev"]
+    T rv>best{
+      best=rv
+      top=c
+    }:{
+      T rv==best{
+        T top==""{
+          top=c
+        }:{
+          T c<top{
+            top=c
+          }
+        }
+      }
+    }
+  }
+  O(C("top_cat:",top))
+  sk=Srt(K(skus))
+  V s sk{
+    O(C(C("sku:",s),C(" qty=",Sv(skus[s]))))
+  }
+  O(C("lines:",Sv(Z(rows))))
+}

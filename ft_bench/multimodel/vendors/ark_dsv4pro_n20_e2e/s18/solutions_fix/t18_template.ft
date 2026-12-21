@@ -1,0 +1,26 @@
+F main(){
+  tpl="Hello {{name}}, you have {{n}} new messages. Visit {{url}}!"
+  data={"name":"Ada","n":3,"topic":"FT"}
+  out=tpl
+  subs=0
+  V k Srt(K(data)){
+    needle="{{"+k+"}}"
+    T Cn(out,needle){
+      out=Rep(out,needle,Sv(data[k]))
+      subs=subs+1
+    }
+  }
+  O(C("render:",out))
+  O(C("subs:",Sv(subs)))
+  missing=0
+  filled=out
+  V piece Sp(out,"{{"){
+    T Cn(piece,"}}"){
+      parts=Sp(piece,"}}")
+      filled=Rep(filled,"{{"+parts[0]+"}}","??")
+      missing=missing+1
+    }
+  }
+  O(C("missing:",Sv(missing)))
+  O(C("filled:",filled))
+}
