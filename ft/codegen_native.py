@@ -351,7 +351,8 @@ def compile_multi_to_exe(c_paths: List[str], exe_path: str,
     else:
         files = " ".join('"%s"' % c for c in abs_cs)
         incflags = " ".join('-I"%s"' % d for d in incs)
-        cmd = '"%s" -O2 -std=c99 %s -o "%s" %s -lm -lpthread' % (
+        # gnu99 + _GNU_SOURCE: glibc pthread/strdup are not in strict c99
+        cmd = '"%s" -O2 -std=gnu99 -D_GNU_SOURCE %s -o "%s" %s -lm -lpthread' % (
             compiler["cc"], incflags, exe_abs, files)
     try:
         r = subprocess.run(cmd, shell=True, cwd=out_dir, capture_output=True, text=True,

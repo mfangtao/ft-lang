@@ -1,4 +1,10 @@
 /* FT native bytecode VM — stack interpreter matching ft/vm.py semantics. */
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "ftvm.h"
 
 #include <stdio.h>
