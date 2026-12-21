@@ -21,7 +21,8 @@ _ENV = {**os.environ, "PYTHONPATH": str(ROOT)}
 def run_todo(cwd: Path, *args: str) -> tuple[int, str]:
     r = subprocess.run(
         [PY, "-m", "ft", "run", str(TODO), *args],
-        cwd=str(cwd), env=_ENV, capture_output=True, text=True, encoding="utf-8",
+        cwd=str(cwd), env=_ENV, capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
     )
     return r.returncode, (r.stdout or "")
 

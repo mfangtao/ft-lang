@@ -11,7 +11,37 @@ import io
 import sys
 from pathlib import Path
 
-import pytest
+try:
+    import pytest
+except ImportError:
+    class _Raises:
+        def __init__(self, exc):
+            self.exc = exc
+            self.value = None
+        def __enter__(self):
+            return self
+        def __exit__(self, et, ev, tb):
+            if et is None:
+                raise AssertionError(f"expected {self.exc}")
+            if not issubclass(et, self.exc):
+                return False
+            self.value = ev
+            return True
+
+    class _PytestStub:
+        @staticmethod
+        def raises(exc):
+            return _Raises(exc)
+
+        class mark:
+            @staticmethod
+            def parametrize(*a, **k):
+                def deco(f):
+                    return f
+                return deco
+
+    pytest = _PytestStub()
+
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
