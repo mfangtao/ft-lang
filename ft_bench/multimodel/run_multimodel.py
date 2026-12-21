@@ -96,11 +96,25 @@ def main() -> int:
             err = "" if ok else (
                 f"stdout mismatch ({hits}/{len(exp_lines)} lines match)"
             )
+            # line-level diff feeds the repair turn (pipeline_fix)
+            diff = ""
+            if not ok:
+                parts = []
+                for i in range(max(len(exp_lines), len(got_lines))):
+                    e = exp_lines[i] if i < len(exp_lines) else "<missing>"
+                    g = got_lines[i] if i < len(got_lines) else "<missing>"
+                    if e != g:
+                        parts.append(f"L{i + 1}: expected={e!r} got={g!r}")
+                    if len(parts) >= 12:
+                        parts.append("... (diff truncated)")
+                        break
+                diff = "\n".join(parts)
         except Exception as e:
             out, ok, hits = "", False, 0
             err = f"{type(e).__name__}: {e}"
+            diff = ""
         rows.append({
-            "id": tid, "ok": ok, "error": err,
+            "id": tid, "ok": ok, "error": err, "diff": diff,
             "chars": len(text), "lines": text.count("\n") + (0 if text.endswith("\n") else 1),
             "src": text, "out": out,
         })
@@ -113,7 +127,9 @@ def main() -> int:
     n_ok = sum(1 for r in rows if r["ok"])
     results = {
         "summary": {"ft": {"ok": n_ok, "total": len(rows)}},
-        "rows": [{k: v for k, v in r.items() if k not in ("src", "out")} for r in rows],
+        # `out` is kept: pipeline_fix's repair turn shows actual stdout as
+        # evidence. `src` stays out (large, and repair re-reads the file).
+        "rows": [{k: v for k, v in r.items() if k != "src"} for r in rows],
     }
     args.out.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
     fp = HERE / "multimodel_results_firstpass.json"

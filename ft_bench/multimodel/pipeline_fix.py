@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +38,81 @@ sys.path.insert(0, str(MM))
 sys.path.insert(0, str(ROOT))
 
 from score_vendor import api_chat, extract_ft  # noqa: E402
+
+# N=20 diagnosis (ark_dsv4pro_n20): t19/t20 logic failures are never caught by
+# lint — branch polarity and duplicate emission. A repair turn that only says
+# "stdout mismatch (N/M lines)" rescues 0/19 on t19: the model re-asserts its
+# wrong belief (e.g. "1900 is a leap year") and re-emits the same control
+# flow. Evidence (diff + actual stdout) plus a forced diagnosis-first step
+# rescues the majority (probe: 6/8 on t19, 16/16 on t20).
+REPAIR_CHECKLIST = """## How to fix
+Step 1 — diagnose: for each mismatching line, name the source line that
+produced it, then evaluate THAT line's condition/expressions step by step
+from the code as written (never from domain knowledge or what the value
+"should" be). State which branch arm actually ran and what it printed.
+Step 2 — fix: your current source already produces the output above;
+keeping its control flow around the failing line keeps the failure.
+- Duplicate emission: each error/label must be emitted AT MOST ONCE per item
+  (e.g. email missing both `@` and `.` → one `email`, not `email,email`).
+- Re-read expected.txt line by line and confirm your program produces each
+  line literally, in order."""
+
+
+def line_diff(exp: str, got: str, cap: int = 12) -> str:
+    """Compact line-level diff of expected vs actual stdout (mismatches only)."""
+    el = exp.split("\n") if exp else []
+    gl = got.split("\n") if got else []
+    out = []
+    for i in range(max(len(el), len(gl))):
+        e = el[i] if i < len(el) else "<missing>"
+        g = gl[i] if i < len(gl) else "<missing>"
+        if e != g:
+            out.append(f"L{i + 1}: expected={e!r} got={g!r}")
+        if len(out) >= cap:
+            out.append("... (diff truncated)")
+            break
+    return "\n".join(out)
+
+
+def repair_user_message(t: dict, src: str, row: dict) -> str:
+    """Build the repair-turn user message (task + source + evidence)."""
+    msg = (
+        "Your FT program failed exact-output grading. Fix it.\n"
+        f"## Task\n{t['prompt']}\n"
+        f"## Current source\n```\n{src}\n```\n"
+    )
+    if row.get("out") is not None:
+        msg += f"## What your program actually printed\n```\n{row['out']}\n```\n"
+    msg += (
+        f"## Actual error / mismatch\n{row.get('error') or 'see task expected'}\n"
+    )
+    if row.get("diff"):
+        msg += f"## Line diff (expected vs got)\n{row['diff']}\n"
+    msg += (
+        f"## Expected stdout (must match exactly)\n```\n{t['expected']}\n```\n"
+        f"{REPAIR_CHECKLIST}\n"
+        "First write your diagnosis as plain text (no fence), then output the\n"
+        "full corrected FT program in one fenced block."
+    )
+    return msg
+
+
+def extract_ft_repair(raw: str) -> str:
+    """Extract the program from a repair reply that may contain prose +
+    several fences (diagnosis-first prompts invite snippet fences).
+
+    Prefers a fenced block containing `F main`, then the longest block,
+    then falls back to the generic extractor.
+    """
+    blocks = re.findall(r"```[a-zA-Z]*\n(.*?)```", raw, re.S)
+    if not blocks:
+        blocks = re.findall(r"~~~[a-zA-Z]*\n(.*?)~~~", raw, re.S)
+    if blocks:
+        for b in blocks:
+            if "F main" in b:
+                return b.strip() + "\n"
+        return max(blocks, key=len).strip() + "\n"
+    return extract_ft(raw)
 
 
 def lint_dir(src_dir: Path, dst_dir: Path, report_path: Path | None = None) -> dict:
@@ -127,6 +203,8 @@ def grade_ft_dir(sol_dir: Path, tasks: list[dict], out_json: Path) -> dict:
             text = src.read_text(encoding="utf-8")
             rows.append({
                 "id": tid, "ok": ok, "error": err,
+                "diff": "" if ok else line_diff(exp, out),
+                "out": out,
                 "chars": len(text),
                 "lines": text.count("\n") + (0 if text.endswith("\n") else 1),
             })
@@ -272,19 +350,14 @@ def main() -> int:
             try:
                 raw = api_chat(
                     api_key, args.model,
-                    "Your FT program failed exact-output grading. Fix it.\n"
-                    f"## Task\n{t['prompt']}\n"
-                    f"## Current source\n```\n{src}\n```\n"
-                    f"## Actual error / mismatch\n{r.get('error') or 'see task expected'}\n"
-                    f"## Expected stdout (must match exactly)\n```\n{t['expected']}\n```\n"
-                    "Output ONLY the full corrected FT program in one fenced block.",
+                    repair_user_message(t, src, r),
                     args.temperature,
                     system=sys_msg,
                 )
             except Exception as e:
                 print(f"  API error: {e}")
                 continue
-            out_src = extract_ft(raw)
+            out_src = extract_ft_repair(raw)
             if not args.no_lint:
                 from ft.lint import lint_source  # noqa: PLC0415
                 out_src, rfixes = lint_source(out_src)
