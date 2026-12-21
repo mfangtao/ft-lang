@@ -15,20 +15,35 @@ Rules (only applied when safe):
   L011  `W cond {` / `W(cond) {` -> `~ cond {` (pseudo-keyword while, parse-oracle)
   L012  `If cond {` / `if cond {` (+ else / else-if) -> `T ...` (parse-oracle)
   L013  `W(a, b)` -> `Write(a, b)` (2-arg call only; no `{` follows)
+  L014  bare map key `{qty:...}` -> `{"qty":...}` when the same name is read
+        as a string index (`m["qty"]`) and never as a dynamic index (`m[qty]`);
+        record literals `Name{f:1}` are not MapLit so they are never touched
+  L015  expression-position `T` (after `=` `(` `,` `[`) -> dropped — `T` is a
+        statement keyword, so `med=T c?a:b` never parses (error-class gated:
+        the parse error must be `unexpected keyword T` at a matched `T`)
+  L016  a stray `)` / `]` / `}` the parser flagged after a valid prefix ->
+        removed (error-class gated: `got ')'` / `unexpected token '}'` at the
+        exact reported position, and the source char must be that closer)
+  L017  `C(a,b,c)` / `concat(a,b,c)` -> left-nested `C(C(a,b),c)` — both are
+        strictly binary builtins (arity 2), so 3+ args always crash at runtime;
+        skipped when the user redefines `F C(` / `C=`
 
 Each rewrite is text-level and conservative: pattern-shape is checked so a
 ternary `c ? a : b`, an anchor `fn#a3f2`, or a string/comment body is never
 touched. L010-L012 additionally require the parse-oracle: the original span
 must fail to parse and the rewritten span must parse — so map-else
 (`F f()=c?1:{a:2}`), juxtaposition (`W x {a:1}`), and 2-arg calls
-(`If(a, b) {`) are left alone.
+(`If(a, b) {`) are left alone. L015/L016 only act when the parse error class
+itself proves the token is illegal at that spot (the prefix before the error
+position already parsed), so they compose across files with several errors.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Callable, List, Match, Optional, Tuple
+from typing import Callable, List, Match, Optional, Set, Tuple
 
+from . import ast as A
 from .errors import FTError
 from .parser import parse as _parse
 
@@ -714,6 +729,229 @@ def _fix_w_write(src: str) -> Tuple[str, List[LintFix]]:
     return out, fixes
 
 
+def _offset_at(src: str, line: int, col: int) -> int:
+    """Byte offset of 1-based (line, col) in src, or -1 when out of range."""
+    if line < 1 or col < 1:
+        return -1
+    lines = src.split("\n")
+    if line > len(lines):
+        return -1
+    return sum(len(l) + 1 for l in lines[: line - 1]) + (col - 1)
+
+
+def _walk_ast(n: A.Node, fn: Callable[[A.Node], None]) -> None:
+    """Depth-first walk over every Node reachable from `n` (dataclass fields)."""
+    fn(n)
+    for f in n.__dataclass_fields__:
+        if f in ("line", "col"):
+            continue
+        v = getattr(n, f)
+        if isinstance(v, A.Node):
+            _walk_ast(v, fn)
+        elif isinstance(v, list):
+            for x in v:
+                if isinstance(x, A.Node):
+                    _walk_ast(x, fn)
+                elif isinstance(x, tuple):
+                    for y in x:
+                        if isinstance(y, A.Node):
+                            _walk_ast(y, fn)
+
+
+def _fix_bare_map_keys(src: str) -> Tuple[str, List[LintFix]]:
+    """L014: `{qty:...}` -> `{"qty":...}` with string-index evidence.
+
+    Fires only when the same name is read as a string index (`m["qty"]`,
+    `m["qty"]=v`) and never as a dynamic index (`m[qty]`) — so JSON-style
+    authoring is repaired while genuine dynamic keys (`{k:1}` read back via
+    `m[k]`) and record literals (`Name{f:1}` is RecLit, never a MapLit key)
+    stay untouched. Requires a parseable file; the fixpoint loop retries
+    after L015/L016 repair the syntax.
+    """
+    try:
+        tree = _parse(src)
+    except Exception:
+        return src, []
+    str_idx: Set[str] = set()
+    bare_idx: Set[str] = set()
+    keys: List[Tuple[str, int, int]] = []
+
+    def visit(n: A.Node) -> None:
+        if isinstance(n, A.Index):
+            if isinstance(n.index, A.Str):
+                str_idx.add(n.index.value)
+            elif isinstance(n.index, A.Name):
+                bare_idx.add(n.index.id)
+        elif isinstance(n, A.Assign):
+            for ix in n.indices:
+                if isinstance(ix, A.Str):
+                    str_idx.add(ix.value)
+                elif isinstance(ix, A.Name):
+                    bare_idx.add(ix.id)
+        elif isinstance(n, A.MapLit):
+            for k, _v in n.pairs:
+                if isinstance(k, A.Name):
+                    keys.append((k.id, k.line, k.col))
+
+    _walk_ast(tree, visit)
+    reps: List[Tuple[int, int, str]] = []
+    fixes: List[LintFix] = []
+    for name, line, col in keys:
+        if name not in str_idx or name in bare_idx:
+            continue
+        off = _offset_at(src, line, col)
+        if off < 0 or src[off:off + len(name)] != name:
+            continue
+        reps.append((off, off + len(name), f'"{name}"'))
+        fixes.append(LintFix(line, col, "L014",
+                             f"quote bare map key `{name}` (string-index evidence)"))
+    if not reps:
+        return src, []
+    out = src
+    for s, e, new in sorted(reps, key=lambda r: -r[0]):
+        out = out[:s] + new + out[e:]
+    return out, fixes
+
+
+def _fix_expr_T(src: str) -> Tuple[str, List[LintFix]]:
+    """L015: drop the `T` the parser rejected in expression position.
+
+    `T` is a statement keyword, so `med=T c?a:b` always fails with
+    `unexpected keyword T` at that token — the error class itself proves the
+    prefix before it parsed and the token is illegal there, so the rewrite
+    commits even when other errors remain (the fixpoint loop finishes them).
+    """
+    try:
+        _parse(src)
+        return src, []  # parses — no illegal T
+    except FTError as e:
+        if getattr(e, "message", None) != "unexpected keyword T":
+            return src, []
+        if not e.line or not e.col:
+            return src, []
+        lines = src.split("\n")
+        if not (1 <= e.line <= len(lines)):
+            return src, []
+        ln = lines[e.line - 1]
+        if not (1 <= e.col <= len(ln)) or ln[e.col - 1] != "T":
+            return src, []
+        new_ln = ln[: e.col - 1] + ln[e.col:]
+        out = "\n".join(lines[: e.line - 1] + [new_ln] + lines[e.line:])
+        return out, [LintFix(e.line, e.col, "L015",
+                             "drop expression-position `T` (statement keyword)")]
+    except Exception:
+        return src, []
+
+
+_CLOSER_GOT_RE = re.compile(r"got '([)\]}])'")
+_CLOSER_UNEXP_RE = re.compile(r"unexpected token '([)\]}])'")
+
+
+def _fix_stray_closer(src: str) -> Tuple[str, List[LintFix]]:
+    """L016: remove the `)` / `]` / `}` the parser explicitly rejected.
+
+    Gated on the error class and the source char at the reported position
+    matching the closer: the prefix before a parse error already parsed, so
+    an unexpected closer there is extraneous. A string token whose *content*
+    is `)` reports the same message but points at the opening `"`, so the
+    char check keeps string bodies safe.
+    """
+    try:
+        _parse(src)
+        return src, []
+    except FTError as e:
+        msg = getattr(e, "message", "") or ""
+        m = _CLOSER_GOT_RE.search(msg) or _CLOSER_UNEXP_RE.search(msg)
+        if not m or not e.line or not e.col:
+            return src, []
+        closer = m.group(1)
+        lines = src.split("\n")
+        if not (1 <= e.line <= len(lines)):
+            return src, []
+        ln = lines[e.line - 1]
+        if not (1 <= e.col <= len(ln)) or ln[e.col - 1] != closer:
+            return src, []
+        new_ln = ln[: e.col - 1] + ln[e.col:]
+        out = "\n".join(lines[: e.line - 1] + [new_ln] + lines[e.line:])
+        return out, [LintFix(e.line, e.col, "L016",
+                             f"remove stray `{closer}` the parser rejected")]
+    except Exception:
+        return src, []
+
+
+_C_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])(C|concat)\(")
+_USER_C_RE = re.compile(r"\bF\s+C\s*\(|\bC\s*=[^=]")
+_USER_CONCAT_RE = re.compile(r"\bF\s+concat\s*\(|\bconcat\s*=[^=]")
+
+
+def _fix_cat_arity(src: str) -> Tuple[str, List[LintFix]]:
+    """L017: `C(a,b,c)` -> `C(C(a,b),c)` (both `C` and `concat` are arity 2).
+
+    A 3+ arg call always crashes at runtime (`_cat() takes 2 positional
+    arguments`), so left-nesting — the natural `a+b+c` reading — can only
+    help. User redefinitions (`F C(`, `C=`) disable the rule, the same way
+    L011/L013 guard `W`. Only outermost calls are rewritten per pass; any
+    nested 3+ arg call left inside is picked up by the fixpoint loop.
+    """
+    masked = _mask_code(src)
+    user_c = bool(_USER_C_RE.search(masked))
+    user_concat = bool(_USER_CONCAT_RE.search(masked))
+    if user_c and user_concat:
+        return src, []
+    if not _parses(src):
+        return src, []  # offsets untrustworthy until the parse is repaired
+    reps: List[Tuple[int, int, str]] = []
+    last_end = -1
+    for m in _C_CALL_RE.finditer(masked):
+        if m.start() < last_end:
+            continue  # inside an already-accepted call; fixpoint re-scans
+        name = m.group(1)
+        if name == "C" and user_c:
+            continue
+        if name == "concat" and user_concat:
+            continue
+        open_p = m.end() - 1
+        depth = 0
+        close = -1
+        commas: List[int] = []
+        i = open_p
+        n = len(masked)
+        while i < n:
+            c = masked[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+                if depth == 0:
+                    close = i
+                    break
+            elif c == "," and depth == 1:
+                commas.append(i)
+            i += 1
+        if close < 0 or len(commas) < 2:
+            continue  # fewer than 3 args — binary call is fine
+        bounds = [open_p + 1] + [c + 1 for c in commas]
+        ends = commas + [close]
+        pieces = [src[b:e] for b, e in zip(bounds, ends)]
+        acc = pieces[0]
+        for p in pieces[1:]:
+            acc = f"{name}({acc},{p})"
+        reps.append((m.start(), close + 1, acc))
+        last_end = close + 1
+    if not reps:
+        return src, []
+    out = src
+    fixes: List[LintFix] = []
+    for s, e, new in sorted(reps, key=lambda r: -r[0]):
+        line, col = _line_col(src, s)
+        out = out[:s] + new + out[e:]
+        fixes.append(LintFix(line, col, "L017",
+                             "left-nest 3+ arg `C(`/`concat(` (binary builtin)"))
+    if not _parses(out):
+        return src, []
+    return out, fixes
+
+
 def _fix_md_fences(src: str) -> Tuple[str, List[LintFix]]:
     """Strip a markdown fence line at the very start and/or end of the file."""
     fixes: List[LintFix] = []
@@ -750,6 +988,8 @@ def lint_source(src: str) -> Tuple[str, List[LintFix]]:
         _fix_hash_comments, _fix_q_if, _fix_let,
         _fix_v_in, _fix_while, _fix_print, _fix_len, _fix_return_kw,
         _fix_if_kw, _fix_w_while, _fix_w_write, _fix_f_ternary_block,
+        # parse-repair first so the AST-based L014 sees a parseable file
+        _fix_expr_T, _fix_stray_closer, _fix_bare_map_keys, _fix_cat_arity,
     )
     for _ in range(6):
         round_fixes: List[LintFix] = []

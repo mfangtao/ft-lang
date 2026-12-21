@@ -1,4 +1,4 @@
-"""Tests for `ft lint --fix` vendor-failure rewrites (L004-L013)."""
+"""Tests for `ft lint --fix` vendor-failure rewrites (L004-L017)."""
 from __future__ import annotations
 
 import subprocess
@@ -434,6 +434,109 @@ def test_lint_w_write_three_args_untouched():
 
 def test_lint_w_write_user_defined_untouched():
     src = "F W(a,b)=a+b\nF main(){\n  W(1,2)\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+# ---- L014 bare map key -> string key ---------------------------------------
+
+def test_lint_bare_map_key_quoted():
+    # JSON-style `{qty:...}` with `m["qty"]` evidence -> string key
+    src = 'F main(){\n  m={qty:5}\n  O(Sv(m["qty"]))\n}\n'
+    out, fixes = lint_source(src)
+    assert out == 'F main(){\n  m={"qty":5}\n  O(Sv(m["qty"]))\n}\n'
+    assert "L014" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_bare_map_key_dynamic_untouched():
+    # genuine dynamic key: read back via m[k] — never rewritten
+    src = 'F main(){\n  k="a"\n  m={k:1}\n  O(Sv(m[k]))\n}\n'
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_bare_map_key_record_untouched():
+    # Name{...} is a RecLit, not a MapLit — L014 must not touch it
+    src = 'F main(){\n  u=Item{name:"x"}\n  O(u.name)\n}\n'
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_bare_map_key_no_evidence_untouched():
+    # `{a:2}` map-else with no `["a"]` evidence — L014 needs the index signal
+    src = "F f()=c?1:{a:2}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+# ---- L015 expression-position T --------------------------------------------
+
+def test_lint_expr_T_dropped():
+    # `med=T c?a:b` — T is a statement keyword, never parses in expression
+    src = "F main(){\n  med=T 1==1?3:4\n  O(Sv(med))\n}\n"
+    out, fixes = lint_source(src)
+    assert out == "F main(){\n  med= 1==1?3:4\n  O(Sv(med))\n}\n"
+    assert "L015" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_stmt_T_untouched():
+    # statement-position T is valid — L015 is error-class gated
+    src = "F main(){\n  T 1==1{O(1)}:{O(2)}\n}\n"
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+# ---- L016 stray closer ------------------------------------------------------
+
+def test_lint_stray_close_paren():
+    # parser: `expected {, got ')'` — the stray ) before the block is removed
+    src = 'F main(){\n  T c==")") {\n    O(1)\n  }\n}\n'
+    out, fixes = lint_source(src)
+    assert out == 'F main(){\n  T c==")" {\n    O(1)\n  }\n}\n'
+    assert "L016" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_paren_in_string_untouched():
+    # a `)` inside a string is never a stray closer
+    src = 'F main(){\n  O(")")\n}\n'
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+# ---- L017 C(a,b,c) arity ----------------------------------------------------
+
+def test_lint_C_three_args_nested():
+    # C is strictly binary; 3 args always crash — left-nest to C(C(a,b),c)
+    src = 'F main(){\n  O(C("a","b","c"))\n}\n'
+    out, fixes = lint_source(src)
+    assert out == 'F main(){\n  O(C(C("a","b"),"c"))\n}\n'
+    assert "L017" in rules_of(fixes)
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_C_two_args_untouched():
+    src = 'F main(){\n  O(C("a","b"))\n}\n'
+    out, fixes = lint_source(src)
+    assert out == src
+    assert fixes == []
+
+
+def test_lint_C_user_defined_untouched():
+    # user redefines C — the binary-builtin rewrite must not fire
+    src = "F C(a,b,c){O(1)}\nF main(){O(C(1,2,3))}\n"
     out, fixes = lint_source(src)
     assert out == src
     assert fixes == []

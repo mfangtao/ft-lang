@@ -259,7 +259,7 @@ python -m pytest ft_tests/test_lsp.py -q</pre>
 <table>
   <tr><th>阶段</th><th>做什么</th><th>产物</th></tr>
   <tr><td><b>1 generate</b></td><td>模型写完整 <code>.ft</code></td><td><code>solutions/<id>.ft</code>（首稿冻结）</td></tr>
-  <tr><td><b>2 lint</b></td><td><code>ft lint --fix</code>（L001–L013）机械规范化</td><td><code>solutions_lint/</code></td></tr>
+  <tr><td><b>2 lint</b></td><td><code>ft lint --fix</code>（L001–L017）机械规范化</td><td><code>solutions_lint/</code></td></tr>
   <tr><td><b>3 grade</b></td><td>精确 stdout 对照 <code>expected.txt</code></td><td>first / lint 两组数</td></tr>
   <tr><td><b>4 repair</b></td><td>仅 lint 关卡失败回喂一轮，再评</td><td><code>solutions_fix/</code></td></tr>
 </table>
