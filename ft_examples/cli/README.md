@@ -256,3 +256,72 @@ python -m ft run ft_examples/cli/logs.ft stats
 (10 cases: roundtrip, append order, missing-newline append, 4-generation
 rotate/drop, empty no-op, auto threshold, show error paths, stats counts,
 error paths/exit codes, raw file layout).
+
+## `wc.ft` — word-frequency corpus CLI
+
+The fifth real-app form: a **derived frequency map** over an append-only
+plain-text corpus. State is just `corpus.txt` (one line per `add`); every
+query re-tokenizes and folds counts on demand — nothing frequency-shaped
+is ever persisted. One-shot sibling (flags, no state):
+`examples/wordtool/wordtool.ft`.
+
+```text
+python -m ft run ft_examples/cli/wc.ft <command> [args]
+```
+
+| Command | Effect |
+|---|---|
+| `add <text>` | append a line to `corpus.txt`; print `added:<lines>` |
+| `count <word>` | case-insensitive frequency; print `<word>:<n>`; exit 1 when 0 |
+| `top [n]` | top n words by count (desc), ties alphabetical (default 10) |
+| `uniq` | distinct word count (`uniq:<n>`) |
+| `stats` | print `lines:` / `words:` / `uniq:` |
+| *(no args)* | usage |
+
+Exit codes: `0` success, `1` word not found, `2` bad usage / bad number.
+
+### Corpus format
+
+`corpus.txt` is plain text — one appended line per `add`, always
+newline-terminated (a hand-edited file without a trailing newline gets
+one appended first, same recipe as `logs.ft`):
+
+```text
+the cat sat
+the dog sat
+```
+
+The tokenizer lowercases, blanks out punctuation (`, . ! ? ; : ' " ( )
+[ ] - /` and tab), splits on whitespace, and drops empty tokens — so
+`Hello, world! hello.` counts `hello:2 world:1`. `count` runs the same
+tokenizer over the query, so `count hello.` works too.
+
+### What it demonstrates
+
+- **Derived map, not stored state** — `freqs()` rebuilds the count map
+  from `corpus.txt` on every query: tokenize → fold (`G(d,w,0)+1`) →
+  rank. The store stays trivially inspectable text.
+- **Two-key top-N ranking** — `Srt(K(d))` then stable `SrtK(...,0-count)`
+  yields count-descending with alphabetical tie-break, the same recipe as
+  cookbook `19_freq_sort.ft`.
+- **Case-insensitive queries** — `Lwr` + punctuation blanking applied
+  uniformly to corpus lines and the `count` argument.
+- **Same dispatch recipe** — `Argv()` + `Exit(n)` + the missing-newline
+  append guard as the other four forms.
+
+### Try it
+
+```text
+python -m ft run ft_examples/cli/wc.ft add "the cat sat"
+python -m ft run ft_examples/cli/wc.ft add "the dog sat"
+python -m ft run ft_examples/cli/wc.ft stats
+python -m ft run ft_examples/cli/wc.ft count the
+python -m ft run ft_examples/cli/wc.ft top 5
+python -m ft run ft_examples/cli/wc.ft uniq
+```
+
+`ft_tests/test_cli_wc.py` drives this same contract as a regression suite
+(11 cases: roundtrip+stats, case-insensitive count, punctuation
+tokenization, top ordering/tie-break, top clamp, top bad-n paths, empty
+corpus paths, missing-newline append, uniq, error paths/exit codes, raw
+file layout).

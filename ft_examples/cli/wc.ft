@@ -1,0 +1,180 @@
+// wc.ft — word-frequency / corpus stats CLI written in FT.
+//
+// usage:
+//   python -m ft run ft_examples/cli/wc.ft <command> [args]
+//
+// commands:
+//   add <text>     append a line to corpus.txt; print added:<lines>
+//   count <word>   case-insensitive frequency of <word>; exit 1 when 0
+//   top [n]        top n words by count (desc), ties alphabetical (default 10)
+//   uniq           number of distinct words
+//   stats          lines / words / uniq
+//
+// file: corpus.txt — one line per add. The tokenizer lowercases, blanks
+// out punctuation, and splits on whitespace; the frequency map is
+// derived on demand, never persisted.
+// Exit codes: 0 success, 1 word not found, 2 bad usage / bad number.
+//
+// Fifth real-app form (after todo list-records, inv map-keyed inventory,
+// notes nested tags, logs plain-text rotation): derived frequency map —
+// tokenize + fold + SrtK top-N ranking over an append-only corpus.
+// One-shot sibling (flags, no state): examples/wordtool/wordtool.ft.
+
+F usage(){
+  O("wc — word frequency CLI")
+  O("usage: ft run wc.ft <command> [args]")
+  O("  add <text>     append a line; print added:<lines>")
+  O("  count <word>   frequency of <word> (case-insensitive); exit 1 when 0")
+  O("  top [n]        top n by count, ties alphabetical (default 10)")
+  O("  uniq           distinct word count")
+  O("  stats          lines / words / uniq")
+}
+
+F corpusPath(){ "corpus.txt" }
+
+F lineCount(){
+  T Exist(corpusPath())==false{return 0}
+  c=Read(corpusPath())
+  T c==null{return 0}
+  Z(Lines(c))
+}
+
+// lower-case, blank out punctuation, split on whitespace, drop empties
+F wordsOf(txt){
+  s=Lwr(txt)
+  V ch [",",".","!","?",";",";",":","'","\"","(",")","[","]","-","/","\t"]{
+    s=Rep(s,ch," ")
+  }
+  out=[]
+  V w Sp(s){
+    w=Trim(w)
+    T w==""{continue}
+    P(out,w)
+  }
+  out
+}
+
+// frequency map derived from the corpus on every query
+F freqs(){
+  d={}
+  T Exist(corpusPath())==false{return d}
+  c=Read(corpusPath())
+  T c==null{return d}
+  V ln Lines(c){
+    V w wordsOf(ln){
+      d[w]=G(d,w,0)+1
+    }
+  }
+  d
+}
+
+F totalWords(d){
+  n=0
+  V kv d{n=n+kv[1]}
+  n
+}
+
+F main(){
+  a=Argv()
+  T Z(a)==0{
+    usage()
+    return
+  }
+  cmd=a[0]
+
+  T cmd=="add"{
+    T Z(a)<2{
+      O("error: add needs <text>")
+      Exit(2)
+    }
+    txt=a[1]
+    T txt==""{
+      O("error: empty text")
+      Exit(2)
+    }
+    p=corpusPath()
+    T Exist(p){
+      raw=Read(p)
+      T raw!=null{
+        T Z(raw)>0{
+          // hand-edited file without a trailing newline: close it first
+          T Ends(raw,"\n")==false{
+            App(p,"\n")
+          }
+        }
+      }
+    }
+    App(p,txt+"\n")
+    O("added:"+Sv(lineCount()))
+    return
+  }
+
+  T cmd=="count"{
+    T Z(a)!=2{
+      O("error: count takes <word>")
+      Exit(2)
+    }
+    ws=wordsOf(a[1])
+    T Z(ws)==0{
+      O("error: empty word")
+      Exit(2)
+    }
+    w=ws[0]
+    n=G(freqs(),w,0)
+    O(w+":"+Sv(n))
+    T n==0{Exit(1)}
+    return
+  }
+
+  T cmd=="top"{
+    T Z(a)>2{
+      O("error: top takes [n]")
+      Exit(2)
+    }
+    n=10
+    T Z(a)==2{
+      n=Guard(Iv(a[1]),-1)
+      T n<1{
+        O("error: bad n "+a[1])
+        Exit(2)
+      }
+    }
+    d=freqs()
+    T Z(d)==0{
+      O("(empty)")
+      return
+    }
+    // alphabetical first, then stable sort by -count: count desc, word asc
+    ks=Srt(K(d))
+    ks=SrtK(ks,(k)=>0-G(d,k))
+    V k Sl(ks,0,n){
+      O(k+":"+Sv(G(d,k)))
+    }
+    return
+  }
+
+  T cmd=="uniq"{
+    T Z(a)>1{
+      O("error: uniq takes no args")
+      Exit(2)
+    }
+    O("uniq:"+Sv(Z(freqs())))
+    return
+  }
+
+  T cmd=="stats"{
+    T Z(a)>1{
+      O("error: stats takes no args")
+      Exit(2)
+    }
+    d=freqs()
+    O("lines:"+Sv(lineCount()))
+    O("words:"+Sv(totalWords(d)))
+    O("uniq:"+Sv(Z(d)))
+    return
+  }
+
+  O("error: unknown command "+cmd)
+  usage()
+  Exit(2)
+}

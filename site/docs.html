@@ -328,10 +328,10 @@ ft test tools/</pre>
 
 <!-- ============================================================ -->
 <h2 id="apps">真实应用 / Real-world CLI apps</h2>
-<p>四个可直接抄的迷你 CLI（全文
+<p>五个可直接抄的迷你 CLI（全文
 <a href="../ft_examples/cli/README.md">ft_examples/cli/README.md</a>），
 共用同一套分发模式：<code>Argv()</code> 子命令 + <code>Exit(n)</code> 状态码；
-前三形态另加 <code>Guard(JsonP)</code> 容错 + JSON 文件持久化，第四形态是纯文本轮转（无 JSON）。</p>
+前三形态另加 <code>Guard(JsonP)</code> 容错 + JSON 文件持久化，第四、五形态是纯文本（无 JSON）。</p>
 <table>
   <tr><th>形态</th><th>程序</th><th>数据形状</th><th>命令</th></tr>
   <tr>
@@ -358,13 +358,20 @@ ft test tools/</pre>
     <td>纯文本行 + 编号轮转文件 app.log.1..3（log / show / rotate / auto / stats）</td>
     <td><code>python -m ft run ft_examples/cli/logs.ft log "boot"</code></td>
   </tr>
+  <tr>
+    <td><b>形态五 · 词频语料</b></td>
+    <td><a href="../ft_examples/cli/wc.ft"><code>wc.ft</code></a></td>
+    <td>追加式纯文本语料 → 派生词频 map（add / count / top / uniq / stats）</td>
+    <td><code>python -m ft run ft_examples/cli/wc.ft add "the cat sat"</code></td>
+  </tr>
 </table>
 <p class="tag run">可运行 RUN（命令）</p>
 <p>契约测试已挂进门禁：
 <a href="../ft_tests/test_cli_todo.py">test_cli_todo.py</a>（6 项）·
 <a href="../ft_tests/test_cli_inv.py">test_cli_inv.py</a>（8 项）·
 <a href="../ft_tests/test_cli_notes.py">test_cli_notes.py</a>（9 项）·
-<a href="../ft_tests/test_cli_logs.py">test_cli_logs.py</a>（10 项）；
+<a href="../ft_tests/test_cli_logs.py">test_cli_logs.py</a>（10 项）·
+<a href="../ft_tests/test_cli_wc.py">test_cli_wc.py</a>（11 项）；
 JSON 持久化配方见
 <a href="../ft_docs/cookbook/43_json_store.ft">cookbook 43_json_store.ft</a>。</p>
 
@@ -374,7 +381,7 @@ JSON 持久化配方见
   <li><a href="../docs/tutorial/README.md">8 课入门教程（setup → LSP）</a></li>
   <li><a href="../docs/GEN_PIPELINE.md">生成流水线 GEN_PIPELINE（AI 生成 → 评分 → 修复）</a></li>
   <li><a href="../docs/ADOPTION.md">团队接入 ADOPTION（prompt→check→fmt→gen→buildx）</a></li>
-  <li><a href="../ft_examples/cli/README.md">CLI 四形态真实应用（todo 列表记录 / inv 键控库存 / notes 笔记标签 / logs 日志轮转）</a></li>
+  <li><a href="../ft_examples/cli/README.md">CLI 五形态真实应用（todo 列表记录 / inv 键控库存 / notes 笔记标签 / logs 日志轮转 / wc 词频语料）</a></li>
   <li><a href="../examples/wordtool/">示例项目 wordtool（词频 CLI）</a></li>
   <li><a href="api.html">API 一页权威表</a></li>
   <li><a href="migrate.html">Python → FT 迁移指南</a></li>

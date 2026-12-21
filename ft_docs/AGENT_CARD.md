@@ -157,7 +157,10 @@ map-keyed + numeric fields + aggregation;
 [`ft_examples/cli/notes.ft`](../ft_examples/cli/notes.ft)
 nested tag lists + membership filter + tag counts;
 plain-text form without JSON: [`ft_examples/cli/logs.ft`](../ft_examples/cli/logs.ft)
-log rotation via `Read`/`App`/`Lines`/`Exist`):
+log rotation via `Read`/`App`/`Lines`/`Exist`;
+derived frequency map over an append-only corpus:
+[`ft_examples/cli/wc.ft`](../ft_examples/cli/wc.ft)
+tokenize + fold + `SrtK` top-N ranking):
 
 ```text
 F main(){
