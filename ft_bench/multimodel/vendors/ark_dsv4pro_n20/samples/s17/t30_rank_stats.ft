@@ -1,0 +1,44 @@
+F main(){
+  rows=["alice,90","bob,80","carol,90","dave,70","erin,80","frank,70"]
+  names=[]
+  scores=[]
+  V r rows{
+    p=Sp(r,",")
+    P(names,p[0])
+    P(scores,Iv(p[1]))
+  }
+  sorted=Srt(scores)
+  distinct=[]
+  last=null
+  i=Z(sorted)-1
+  ~ i>=0{
+    T sorted[i]!=last{P(distinct,sorted[i]) last=sorted[i]}
+    i=i-1
+  }
+  ranks={}
+  rank=1
+  V s distinct{
+    count=0
+    V x scores{T x==s{count=count+1}}
+    ranks[s]=rank
+    rank=rank+count
+  }
+  V i Rg(Z(names)){
+    O(C(C(C(Sv(ranks[scores[i]]),":"),C(names[i],":")),Sv(scores[i])))
+  }
+  O(C("top:",Sv(Mx(scores))))
+  n=Z(scores)
+  median=0.0
+  T n%2==1{median=Fv(sorted[(n-1)/2])}:{median=(Fv(sorted[n/2-1])+Fv(sorted[n/2]))/2.0}
+  O(C("median:",Sv(median)))
+  O(C("mean:",Sv(Sm(scores)/Fv(n))))
+  ge90=0
+  b80=0
+  lt80=0
+  V s scores{
+    T s>=90{ge90=ge90+1}:{T s>=80{b80=b80+1}:{lt80=lt80+1}}
+  }
+  O(C("ge90:",Sv(ge90)))
+  O(C("80_89:",Sv(b80)))
+  O(C("lt80:",Sv(lt80)))
+}

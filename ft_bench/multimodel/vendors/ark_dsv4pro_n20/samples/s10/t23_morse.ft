@@ -1,0 +1,46 @@
+F morse(){{
+  "a":".-","b":"-...","c":"-.-.","d":"-..","e":".",
+  "f":"..-.","g":"--.","h":"....","i":"..","j":".---",
+  "k":"-.-","l":".-..","m":"--","n":"-.","o":"---",
+  "p":".--.","q":"--.-","r":".-.","s":"...","t":"-",
+  "u":"..-","v":"...-","w":".--","x":"-..-","y":"-.--","z":"--.."
+}}
+
+F rmorse(m){r={} V k K(m){r[m[k]]=k} r}
+
+F menc(s){
+  m=morse()
+  words=Sp(s," ")
+  out=[]
+  V w words{
+    letters=Sp(w,"")
+    codes=[]
+    V l letters{codes=P(codes,G(m,l,""))}
+    out=P(out,J(codes," "))
+  }
+  J(out," / ")
+}
+
+F mdec(s){
+  m=morse()
+  r=rmorse(m)
+  words=Sp(s," / ")
+  out=[]
+  V w words{
+    codes=Sp(w," ")
+    letters=[]
+    V c codes{letters=P(letters,G(r,c,""))}
+    out=P(out,J(letters,""))
+  }
+  J(out," ")
+}
+
+F main(){
+  plain="sos help"
+  enc=menc(plain)
+  dec=mdec(enc)
+  O(C("enc:",enc))
+  O(C("dec:",dec))
+  T dec==plain{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  T mdec(menc("a"))=="a"{O("single:ok")}:{O("single:bad")}
+}

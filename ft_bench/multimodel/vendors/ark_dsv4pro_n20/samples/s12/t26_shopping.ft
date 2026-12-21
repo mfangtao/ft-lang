@@ -1,0 +1,46 @@
+F main(){
+  rows=["apple,2,3","banana,1,5","apple,3,3","cherry,4,2","banana,2,5","date,1,9"]
+  qty={}
+  price={}
+  order=[]
+  V row rows{
+    parts=Sp(row,",")
+    item=parts[0]
+    q=Iv(parts[1])
+    p=Iv(parts[2])
+    T H(qty,item)==false{
+      P(order,item)
+      price[item]=p
+      qty[item]=0
+    }
+    qty[item]=qty[item]+q
+  }
+  subtotal=0
+  units=0
+  richest=""
+  richest_total=0-1
+  cheapest_unit=""
+  cheapest_price=999999
+  V item order{
+    q=qty[item]
+    p=price[item]
+    total=q*p
+    O(C(C(C(C(item,":"),Sv(q)),"*"),C(C(Sv(p),"="),Sv(total))))
+    units=units+q
+    subtotal=subtotal+total
+    T total>richest_total{
+      richest=item
+      richest_total=total
+    }
+    T p<cheapest_price{
+      cheapest_unit=item
+      cheapest_price=p
+    }
+  }
+  O(C("distinct:",Sv(Z(order))))
+  O(C("units:",Sv(units)))
+  O(C("subtotal:",Sv(subtotal)))
+  O(C("richest:",richest))
+  O(C("richest_total:",Sv(richest_total)))
+  O(C("cheapest_unit:",cheapest_unit))
+}

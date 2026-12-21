@@ -1,0 +1,35 @@
+F parse(s){
+  m={}
+  sec=""
+  V line Sp(s,"\n"){
+    T Z(line)==0{continue}
+    T Starts(line,"["){sec=Sl(line,1,Z(line)-1) continue}
+    eq=Fd(line,"=")
+    T eq<0{continue}
+    k=Sl(line,0,eq)
+    v=Sl(line,eq+1,Z(line))
+    m[C(C(sec,"."),k)]=v
+  }
+  m
+}
+
+F main(){
+  base="[net]\nhost=a\nport=80\n\n[log]\nlevel=info"
+  over="[log]\nlevel=debug\nfile=app.log\n\n[net]\nport=443"
+  b=parse(base)
+  o=parse(over)
+  m={}
+  V k K(b){m[k]=b[k]}
+  V k K(o){m[k]=o[k]}
+  ks=Srt(K(m))
+  V k ks{O(C(C(k,"="),m[k]))}
+  overrides=0
+  V k K(o){
+    T H(b,k)==false{overrides=overrides+1 continue}
+    T b[k]!=o[k]{overrides=overrides+1}
+  }
+  O(C("base_keys:",Sv(Z(b))))
+  O(C("over_keys:",Sv(Z(o))))
+  O(C("merged:",Sv(Z(m))))
+  O(C("overrides:",Sv(overrides)))
+}

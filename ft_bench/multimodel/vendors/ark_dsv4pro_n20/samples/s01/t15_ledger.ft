@@ -1,0 +1,27 @@
+F main(){
+  rows=["open 100","pay -30","refund 10","pay -45","fee -5","income 80"]
+  bal=0.0
+  mn=0.0
+  mn_at=0
+  mx=0.0
+  mx_at=0
+  neg=0
+  i=0
+  V r rows{
+    i=i+1
+    amt=Fv(Sp(r," ")[1])
+    bal=bal+amt
+    O(C("row_",C(Sv(i),C(":",Sv(bal)))))
+    T i==1{mn=bal mn_at=i mx=bal mx_at=i}:{
+      T bal<mn{mn=bal mn_at=i}
+      T bal>mx{mx=bal mx_at=i}
+    }
+    T bal<0{neg=neg+1}
+  }
+  O(C("final:",Sv(bal)))
+  O(C("min:",Sv(mn)))
+  O(C("min_at:",Sv(mn_at)))
+  O(C("max:",Sv(mx)))
+  O(C("max_at:",Sv(mx_at)))
+  O(C("n_negative:",Sv(neg)))
+}

@@ -1,0 +1,27 @@
+F vigenere(s,key,mode){
+  out=""
+  ki=0
+  V c s{
+    o=Od(c)
+    T (o>=97 & o<=122) | (o>=65 & o<=90){
+      base=o>=97?97:65
+      k=Od(key[ki%Z(key)])-97
+      sh=mode==0?k:26-k
+      out=C(out,Ch(base+(o-base+sh)%26))
+      ki=ki+1
+    }:{
+      out=C(out,c)
+    }
+  }
+  out
+}
+F main(){
+  key="key"
+  plain="Attack At Dawn!"
+  enc=vigenere(plain,key,0)
+  dec=vigenere(enc,key,1)
+  O(C("enc:",enc))
+  O(C("dec:",dec))
+  O(dec==plain?"roundtrip:ok":"roundtrip:bad")
+  O(vigenere("Hi!","ab",0)=="Hj!"?"punct:ok":"punct:bad")
+}

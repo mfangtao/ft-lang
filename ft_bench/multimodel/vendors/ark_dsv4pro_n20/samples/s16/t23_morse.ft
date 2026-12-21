@@ -1,0 +1,52 @@
+F morse_table(){
+  {
+    "a":".-","b":"-...","c":"-.-.","d":"-..","e":".",
+    "f":"..-.","g":"--.","h":"....","i":"..","j":".---",
+    "k":"-.-","l":".-..","m":"--","n":"-.","o":"---",
+    "p":".--.","q":"--.-","r":".-.","s":"...","t":"-",
+    "u":"..-","v":"...-","w":".--","x":"-..-","y":"-.--","z":"--.."
+  }
+}
+
+F reverse_table(){
+  fwd=morse_table()
+  rev={}
+  V k K(fwd){rev[fwd[k]]=k}
+  rev
+}
+
+F menc(s){
+  fwd=morse_table()
+  words=Sp(s," ")
+  enc_words=[]
+  V w words{
+    letters=Sp(w,"")
+    enc_letters=[]
+    V ch letters{enc_letters=P(enc_letters,G(fwd,ch,""))}
+    enc_words=P(enc_words,J(enc_letters," "))
+  }
+  J(enc_words," / ")
+}
+
+F mdec(s){
+  rev=reverse_table()
+  words=Sp(s," / ")
+  dec_words=[]
+  V w words{
+    symbols=Sp(w," ")
+    dec_letters=[]
+    V sym symbols{dec_letters=P(dec_letters,G(rev,sym,""))}
+    dec_words=P(dec_words,J(dec_letters,""))
+  }
+  J(dec_words," ")
+}
+
+F main(){
+  plain="sos help"
+  enc=menc(plain)
+  dec=mdec(enc)
+  O(C("enc:",enc))
+  O(C("dec:",dec))
+  T dec==plain{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  T mdec(menc("a"))=="a"{O("single:ok")}:{O("single:bad")}
+}

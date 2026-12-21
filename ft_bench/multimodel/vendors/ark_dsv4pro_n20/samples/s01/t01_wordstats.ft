@@ -1,0 +1,26 @@
+F main(){
+  text="red green blue red yellow"
+  words=Sp(text," ")
+  freq={}
+  V w words{freq[w]=G(freq,w,0)+1}
+  keys=Srt(K(freq))
+  V k keys{O(C("freq_",C(k,C(":",Sv(freq[k])))))}
+  O(C("n_words:",Sv(Z(words))))
+  O(C("n_uniq:",Sv(Z(keys))))
+  longest=keys[0]
+  shortest=keys[0]
+  V k keys{
+    T Z(k)>Z(longest){longest=k}
+    T Z(k)<Z(shortest){shortest=k}
+  }
+  O(C("longest:",longest))
+  O(C("shortest:",shortest))
+  top=keys[0]
+  V k keys{
+    T freq[k]>freq[top]{top=k}
+  }
+  O(C("top:",top))
+  total=0
+  V w words{total=total+Z(w)}
+  O(C("avg_len:",Sv(total/Fv(Z(words)))))
+}

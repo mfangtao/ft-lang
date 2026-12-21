@@ -1,0 +1,51 @@
+F main(){
+  grid=["S..#..",".#.#..",".#....","..##..",".....#","#....."]
+  rows=Z(grid)
+  cols=Z(grid[0])
+  q=[[0,0]]
+  vis={}
+  S(vis,"0,0",true)
+  dist={}
+  S(dist,"0,0",0)
+  maxd=0
+  ~ Z(q)>0{
+    cur=q[0]
+    q=Sl(q,1)
+    r=cur[0]
+    c=cur[1]
+    d=G(dist,C(Sv(r),C(",",Sv(c))),0)
+    T d>maxd{maxd=d}
+    V mv [[-1,0],[1,0],[0,-1],[0,1]]{
+      nr=r+mv[0]
+      nc=c+mv[1]
+      T nr>=0&&nr<rows&&nc>=0&&nc<cols{
+        T grid[nr][nc]!="#"{
+          k=C(Sv(nr),C(",",Sv(nc)))
+          T H(vis,k)==false{
+            S(vis,k,true)
+            S(dist,k,d+1)
+            P(q,[nr,nc])
+          }
+        }
+      }
+    }
+  }
+  reach=Z(K(vis))
+  open=0
+  walls=0
+  V r Rg(rows){
+    V c Rg(cols){
+      T grid[r][c]=="#"{
+        walls=walls+1
+      }:{
+        open=open+1
+      }
+    }
+  }
+  unreach=open-reach
+  O(C("reach:",Sv(reach)))
+  O(C("max_dist:",Sv(maxd)))
+  O(C("open:",Sv(open)))
+  O(C("walls:",Sv(walls)))
+  O(C("unreach:",Sv(unreach)))
+}

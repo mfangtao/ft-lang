@@ -1,0 +1,37 @@
+F isUpper(c){n=Od(c) n>=65 && n<=90}
+F isLower(c){n=Od(c) n>=97 && n<=122}
+F keyShift(k){Od(k)-97}
+F vigenere(s,key,mode){
+  out=""
+  ki=0
+  V c s{
+    T isUpper(c){
+      k=key[ki%Z(key)]
+      sh=keyShift(k)
+      T mode==1{sh=26-sh}
+      out=C(out,Ch(65+(Od(c)-65+sh)%26))
+      ki=ki+1
+    }:{
+      T isLower(c){
+        k=key[ki%Z(key)]
+        sh=keyShift(k)
+        T mode==1{sh=26-sh}
+        out=C(out,Ch(97+(Od(c)-97+sh)%26))
+        ki=ki+1
+      }:{
+        out=C(out,c)
+      }
+    }
+  }
+  out
+}
+F main(){
+  key="key"
+  plain="Attack At Dawn!"
+  enc=vigenere(plain,key,0)
+  dec=vigenere(enc,key,1)
+  O(C("enc:",enc))
+  O(C("dec:",dec))
+  T dec==plain{O("roundtrip:ok")}:{O("roundtrip:bad")}
+  T vigenere("Hi!","ab",0)=="Hj!"{O("punct:ok")}:{O("punct:bad")}
+}

@@ -1,0 +1,45 @@
+F main(){
+  line="\"Smith, John\",42,\"New York\",\"He said \"\"hi\"\" today\""
+  fields=[]
+  cur=""
+  inside=0
+  i=0
+  n=Z(line)
+  ~i<n{
+    c=line[i]
+    T c=="\""{
+      T inside==0{
+        inside=1
+      }:{
+        T i+1<n{
+          T line[i+1]=="\""{
+            cur=C(cur,"\"")
+            i=i+1
+          }:{
+            inside=0
+          }
+        }:{
+          inside=0
+        }
+      }
+    }:{
+      T c==","{
+        T inside==0{
+          P(fields,cur)
+          cur=""
+        }:{
+          cur=C(cur,c)
+        }
+      }:{
+        cur=C(cur,c)
+      }
+    }
+    i=i+1
+  }
+  P(fields,cur)
+  O(C("nfields:",Sv(Z(fields))))
+  V f fields{O(C("f:",f))}
+  O(C("comma:",fields[0]=="Smith, John"?"ok":"bad"))
+  O(C("plain:",fields[1]=="42"?"ok":"bad"))
+  O(C("escaped:",fields[3]=="He said \"hi\" today"?"ok":"bad"))
+}

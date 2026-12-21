@@ -1,0 +1,39 @@
+F isleap(y)=y%400==0?true:y%100==0?false:y%4==0
+F dfc(y,m,d){
+  y2=y-(m<=2?1:0)
+  era=y2/400
+  yoe=y2-era*400
+  mp=m>2?m-3:m+9
+  doy=(153*mp+2)/5+d-1
+  doe=yoe*365+yoe/4-yoe/100+doy
+  era*146097+doe-719468
+}
+F cfd(z){
+  z=z+719468
+  era=z/146097
+  doe=z-era*146097
+  yoe=(doe-doe/1460+doe/36524-doe/146096)/365
+  y=yoe+era*400
+  doy=doe-(365*yoe+yoe/4-yoe/100)
+  mp=(5*doy+2)/153
+  d=doy-(153*mp+2)/5+1
+  m=mp<10?mp+3:mp-9
+  y=y+(m<=2?1:0)
+  [y,m,d]
+}
+F downame(z){
+  w=(z+3)%7
+  w==0?"Mon":w==1?"Tue":w==2?"Wed":w==3?"Thu":w==4?"Fri":w==5?"Sat":"Sun"
+}
+F p2(n)=n<10?"0"+Sv(n):Sv(n)
+F main(){
+  T isleap(2024){O("leap_2024:true")}:{O("leap_2024:false")}
+  T isleap(1900){O("leap_1900:true")}:{O("leap_1900:false")}
+  T isleap(2000){O("leap_2000:true")}:{O("leap_2000:false")}
+  O(C("dow_2026_12_20:",downame(dfc(2026,12,20))))
+  O(C("days_2026:",Sv(dfc(2026,12,20)-dfc(2026,1,1))))
+  z=dfc(2026,12,20)+100
+  d=cfd(z)
+  O(C("plus_100:",C(C(C(p2(d[0]),"-"),C(p2(d[1]),"-")),p2(d[2]))))
+  O(C("dow_plus_100:",downame(z)))
+}

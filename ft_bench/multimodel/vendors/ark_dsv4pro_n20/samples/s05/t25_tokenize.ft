@@ -1,0 +1,29 @@
+F main(){
+  expr="3 + 42 * (7 - 1)"
+  tokens=[]
+  cur=""
+  i=0
+  n=Z(expr)
+  ~i<n{
+    c=expr[i]
+    T c==" "{T Z(cur)>0{P(tokens,["num",cur]) cur=""}}:{
+      T c=="("{T Z(cur)>0{P(tokens,["num",cur]) cur=""} P(tokens,["lparen","("])}:{
+        T c==")"{T Z(cur)>0{P(tokens,["num",cur]) cur=""} P(tokens,["rparen",")"])}:{
+          T c=="+"{T Z(cur)>0{P(tokens,["num",cur]) cur=""} P(tokens,["op","+"])}:{
+            T c=="-"{T Z(cur)>0{P(tokens,["num",cur]) cur=""} P(tokens,["op","-"])}:{
+              T c=="*"{T Z(cur)>0{P(tokens,["num",cur]) cur=""} P(tokens,["op","*"])}:{
+                T c=="/"{T Z(cur)>0{P(tokens,["num",cur]) cur=""} P(tokens,["op","/"])}:{
+                  cur=C(cur,c)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    i=i+1
+  }
+  T Z(cur)>0{P(tokens,["num",cur])}
+  V t tokens{O(C(C(C("t",Sv(t[0])),":"),C(t[1],C(":",t[2]))))}
+  O(C("count:",Sv(Z(tokens))))
+}

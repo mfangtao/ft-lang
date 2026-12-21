@@ -1,0 +1,37 @@
+F evalrpn(tokens){
+  st=[]
+  V t tokens{
+    T t=="+"{
+      b=st[Z(st)-1]
+      st=Sl(st,0,Z(st)-1)
+      a=st[Z(st)-1]
+      st=Sl(st,0,Z(st)-1)
+      st=P(st,a+b)
+    }:{
+      T t=="-"{
+        b=st[Z(st)-1]
+        st=Sl(st,0,Z(st)-1)
+        a=st[Z(st)-1]
+        st=Sl(st,0,Z(st)-1)
+        st=P(st,a-b)
+      }:{
+        T t=="*"{
+          b=st[Z(st)-1]
+          st=Sl(st,0,Z(st)-1)
+          a=st[Z(st)-1]
+          st=Sl(st,0,Z(st)-1)
+          st=P(st,a*b)
+        }:{
+          st=P(st,Iv(t))
+        }
+      }
+    }
+  }
+  st[Z(st)-1]
+}
+
+F main(){
+  O("rpn1:"+Sv(evalrpn(Sp("3 4 + 2 * 7 -"," "))))
+  O("rpn2:"+Sv(evalrpn(Sp("5 1 2 + 4 * + 3 -"," "))))
+  O("err:"+Sv(Guard(evalrpn(Sp("2 +"," ")),"bad")))
+}
