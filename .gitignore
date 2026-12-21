@@ -62,3 +62,6 @@ _perf2_*
 
 _verify_*/
 _audit_
+.env.secrets
+.env.local
+.env
