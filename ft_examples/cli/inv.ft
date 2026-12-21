@@ -1,0 +1,253 @@
+// inv.ft — a tiny persistent inventory CLI written in FT.
+//
+// usage:
+//   python -m ft run ft_examples/cli/inv.ft <command> [args]
+//
+// commands:
+//   add <name> <qty> [price]  add a new item (price defaults 0)
+//   list                      list all items (sorted by name)
+//   in <name> <qty>           stock in  (increase qty)
+//   out <name> <qty>          stock out (decrease qty; errors if short)
+//   low [threshold]           items with qty < threshold (default 5)
+//   value                     total inventory value
+//   rm <name>                 remove an item
+//   stats                     item / unit / value totals
+//
+// state lives in ./inv.json (created on first write).
+// store shape: {"v":1,"items":{"<name>":{"qty":n,"price":n|f}}}
+//
+// Second real-app form (after todo.ft): map-keyed store instead of a list,
+// numeric fields (qty/price) instead of text+done, and aggregation commands
+// (value/stats/low) on top of the same Read/Write + Guard(JsonP) recipe.
+
+F usage(){
+  O("inv — persistent inventory CLI")
+  O("usage: ft run inv.ft <command> [args]")
+  O("  add <name> <qty> [price]  add a new item")
+  O("  list                      list all items")
+  O("  in <name> <qty>           stock in")
+  O("  out <name> <qty>          stock out")
+  O("  low [threshold]           items under threshold (default 5)")
+  O("  value                     total inventory value")
+  O("  rm <name>                 remove an item")
+  O("  stats                     item / unit / value totals")
+}
+
+F isNum(x)=Y(x)=="n"||Y(x)=="f"
+
+F blank(){
+  {"v":1,"items":{}}
+}
+
+F okItem(it){
+  T Y(it)!="m"{return false}
+  T H(it,"qty")==false{return false}
+  T isNum(it["qty"])==false{return false}
+  T H(it,"price")==false{return false}
+  T isNum(it["price"])==false{return false}
+  true
+}
+
+F load(p){
+  T Exist(p)==false{return blank()}
+  raw=Read(p)
+  T raw==null{return blank()}
+  d=Guard(JsonP(raw),null)
+  T d==null{return blank()}
+  T Y(d)!="m"{return blank()}
+  T H(d,"v")==false{return blank()}
+  T isNum(d["v"])==false{return blank()}
+  T H(d,"items")==false{return blank()}
+  T Y(d["items"])!="m"{return blank()}
+  V name K(d["items"]){
+    T okItem(d["items"][name])==false{return blank()}
+  }
+  d
+}
+
+F save(p,d){
+  Write(p,JsonS(d))
+}
+
+F need(args,n,cmd){
+  T Z(args)<n{
+    O("error: "+cmd+" needs more arguments")
+    Exit(2)
+  }
+}
+
+F parseQty(s){
+  q=Guard(Iv(s),null)
+  T q==null{
+    O("error: bad qty "+s)
+    Exit(2)
+  }
+  T q<0{
+    O("error: bad qty "+s)
+    Exit(2)
+  }
+  q
+}
+
+F parsePrice(s){
+  x=Guard(Fv(s),null)
+  T x==null{
+    O("error: bad price "+s)
+    Exit(2)
+  }
+  T x<0{
+    O("error: bad price "+s)
+    Exit(2)
+  }
+  x
+}
+
+F require(name,items){
+  T H(items,name)==false{
+    O("error: no item "+name)
+    Exit(1)
+  }
+}
+
+F main(){
+  a=Argv()
+  T Z(a)==0{
+    usage()
+    return
+  }
+  cmd=a[0]
+  p="inv.json"
+  d=load(p)
+  items=d["items"]
+
+  T cmd=="add"{
+    need(a,3,"add")
+    name=a[1]
+    qty=parseQty(a[2])
+    price=0
+    T Z(a)>3{price=parsePrice(a[3])}
+    T H(items,name){
+      O("error: exists "+name)
+      Exit(1)
+    }
+    items[name]={"qty":qty,"price":price}
+    d["items"]=items
+    save(p,d)
+    O("added:"+name+" qty:"+Sv(qty))
+    return
+  }
+
+  T cmd=="list"{
+    ks=Srt(K(items))
+    T Z(ks)==0{
+      O("(empty)")
+      return
+    }
+    V name ks{
+      it=items[name]
+      O(name+" qty="+Sv(it["qty"])+" price="+Sv(it["price"]))
+    }
+    return
+  }
+
+  T cmd=="in"{
+    need(a,3,"in")
+    name=a[1]
+    require(name,items)
+    qty=parseQty(a[2])
+    it=items[name]
+    it["qty"]=it["qty"]+qty
+    items[name]=it
+    d["items"]=items
+    save(p,d)
+    O("in:"+name+" qty:"+Sv(it["qty"]))
+    return
+  }
+
+  T cmd=="out"{
+    need(a,3,"out")
+    name=a[1]
+    require(name,items)
+    qty=parseQty(a[2])
+    it=items[name]
+    T it["qty"]<qty{
+      O("error: insufficient "+name)
+      Exit(1)
+    }
+    it["qty"]=it["qty"]-qty
+    items[name]=it
+    d["items"]=items
+    save(p,d)
+    O("out:"+name+" qty:"+Sv(it["qty"]))
+    return
+  }
+
+  T cmd=="low"{
+    th=5
+    T Z(a)>1{
+      th=Guard(Iv(a[1]),null)
+      T th==null{
+        O("error: bad threshold "+a[1])
+        Exit(2)
+      }
+      T th<0{
+        O("error: bad threshold "+a[1])
+        Exit(2)
+      }
+    }
+    ks=Srt(K(items))
+    n=0
+    V name ks{
+      it=items[name]
+      T it["qty"]<th{
+        O("low:"+name+" qty:"+Sv(it["qty"]))
+        n=n+1
+      }
+    }
+    O("low_count:"+Sv(n))
+    return
+  }
+
+  T cmd=="value"{
+    t=0
+    V name K(items){
+      it=items[name]
+      t=t+it["qty"]*it["price"]
+    }
+    O("value:"+Sv(t))
+    return
+  }
+
+  T cmd=="rm"{
+    T Z(a)<2{
+      O("error: rm needs <name>")
+      Exit(2)
+    }
+    name=a[1]
+    require(name,items)
+    D(items,name)
+    d["items"]=items
+    save(p,d)
+    O("rm:"+name)
+    return
+  }
+
+  T cmd=="stats"{
+    ks=K(items)
+    units=0
+    t=0
+    V name ks{
+      it=items[name]
+      units=units+it["qty"]
+      t=t+it["qty"]*it["price"]
+    }
+    O("items:"+Sv(Z(ks)))
+    O("units:"+Sv(units))
+    O("value:"+Sv(t))
+    return
+  }
+
+  O("error: unknown command "+cmd)
+  usage()
+  Exit(2)
+}

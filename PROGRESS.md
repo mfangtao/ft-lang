@@ -5,14 +5,14 @@
 ## 当前进度（截至 2026-12-21）
 
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
-- 门禁：`acceptance2` **51/51** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
+- 门禁：`acceptance2` **52/52** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
 - 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~10ms）
 - VM 已多轮优化至 fib22 **~76ms**（superop、Frame 复用、`_exec_tern` 等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
 - `ft lint --fix` L001–L013；发版自动 bump Scoop/Homebrew
 - **语句位裸列表字面量**：`[a,b,c]` 可作语句（parser 对 `[` 同 `(` 打断粘连）；AGENT_CARD 已注明
 - **L005 范围形态**：`V x in a..b` → `V x Rg(a,b)`（`0..b`→`Rg(b)`），不再输出非法 `V x a..b`；parse-oracle 门控
-- **CLI 真实示例**：`ft_examples/cli/todo.ft` 完整 todo 工具（Argv 分发 / `Guard(JsonP)` 容错 / `Exit(n)` 状态码 / JSON 持久化）；`ft_tests/test_cli_todo.py` 6 项契约测试；AGENT_CARD 增「CLI tool pattern」
+- **CLI 真实示例（形态一）**：`ft_examples/cli/todo.ft`（列表记录 + Argv 分发 / `Guard(JsonP)` / `Exit(n)` / JSON 持久化）；`ft_tests/test_cli_todo.py` 6 项；AGENT_CARD「CLI tool pattern」
 - **生成流水线 5 步上手**：README / README.en 增「生成流水线：5 步上手」；GEN_PIPELINE.md 增 §0 Five steps（备任务→只给卡→一条命令→读三数→本地收尾）
 - **任务包 t21–t25**：Vigenère 密码 / INI 解析 / Morse 编解码 / CSV 引号状态机 / 表达式词法分析（字符串/解析/状态机类）；multimodel 扩至 25 题，gold 25/25 全绿
 - **任务包 t26–t30**：购物清单合并计价 / JSON 销售聚合 / INI 覆盖合并 / 通配符 `*`/`?` 匹配 / 1224 排名+统计；multimodel 扩至 **30 题**，gold **30/30** 全绿，acceptance2 **51/51**（gate 标签改 multimodel_30）
@@ -21,13 +21,14 @@
 - **站点接入样例页**：`site/docs.html` 增 6.4「starter kit + CI 片段」（①任务目录 `examples/gentask` ②GitHub Actions 门禁 ③pre-commit）；`ft_docs/CI.md` 增「接入方门禁」交叉链 ADOPTION；acceptance2 **50/50**
 - **Cookbook CLI 模式 2 例**：`41_cli_dispatch.ft`（Argv 子命令分发 + rc）/ `42_guard_json.ft`（`Guard(JsonP)` 容错 + loadCfg 形状校验）；cookbook **42/42**；CI/site/ROADMAP/ACCEPTANCE/CONTRIBUTING 口径同步 42
 - **JSON 持久化迷你应用**：`ft_docs/cookbook/43_json_store.ft`（Read/Write + `Guard(JsonP)` + 形状校验，幂等可重跑）；`ft_tests/test_json_store.py` 6 项契约（缺文件/存取往返/坏 JSON/错形状/缺键/配方对 expect）；AGENT_CARD 增「JSON store pattern」；cookbook **43/43**；acceptance2 **51/51**
+- **CLI 真实示例（形态二 · 库存）**：`ft_examples/cli/inv.ft`（map 键控存储 + 数值字段 qty/price + 聚合 value/stats/low + 逐项形状校验 `okItem`）；`ft_tests/test_cli_inv.py` **8 项**契约（往返/出入库/低库存聚合/rm/存储形状/错误路径与退出码/坏文件恢复/坏条目回退）挂进 acceptance2；`ft_examples/cli/README.md` 增 inv.ft 一节；AGENT_CARD CLI 模式改为双形态引用；acceptance2 **52/52**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **优先做 1–3；没有依赖或环境限制就不要跳去 VM 微优化。**
 
 1. **N≥20 采样评测**（Pro 档首稿均值/方差）— 若本机仍无 `DEEPSEEK_API_KEY`/`ARK_API_KEY`，跳到 2
-2. **真实应用补全第二形态**（如 notes/库存迷你 CLI：Read/Write + `Guard(JsonP)` + 形状校验 + `Argv`，挂 test_cli 契约）— 可开发好用
+2. **站点/文档把 CLI 双形态挂进示例导航**（`site/docs.html` 真实应用一节链 `cli/README` + todo/inv；tutorial/README 链到双形态）— 生态可见、可开发好用
 3. （可选，低于以上）VM 微雕 / wasm Sp/J / native 默认叙事再润色
 4. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
@@ -40,6 +41,7 @@
 > 已完成：`Cookbook/示例补 CLI 模式 2 例（Argv 分发 / Guard(JsonP) 容错）`（2026-12-21 41_cli_dispatch + 42_guard_json）。
 > 已完成：`示例/文档补 JSON 持久化迷你应用`（2026-12-21 cookbook 43_json_store + test_json_store 6 项）。
 > 已完成：`任务包 t26–t30`（2026-12-21 multimodel 30 题 gold 30/30）；本行因方向纠偏不改变下一步优先级。
+> 已完成：`真实应用补全第二形态（库存迷你 CLI）`（2026-12-21 inv.ft + test_cli_inv 8 项）；第 1 项无 API key 顺延。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -62,6 +64,7 @@
 | 2026-12-21 Cookbook CLI 2 例 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；Argv 分发 / Guard(JsonP) 可复制 CLI 模式，用户可见示例生态，对齐「可开发好用 + 生态级」 | — |
 | 2026-12-21 JSON store 迷你应用 | OK | 按优先级做第 2 项（第 1 项无 API key 顺延）；cookbook 43 + 6 项契约测试补齐持久化模式，对齐「可开发好用 + 生态级」 | — |
 | 2026-12-21 任务包 t26–t30 | **fix** | 误认下一步为评测扩题，跳过清单第 1 可做项「真实应用补全第二形态」；产出本身对齐「评测」且全绿保留 | 评测扩题降权、真实应用形态置顶；commit 标 direction-fix |
+| 2026-12-21 CLI 形态二 inv.ft | OK | 按优先级做第 2 项（第 1 项无 API key 顺延），正是上轮纠偏置顶项；map 键控库存 CLI + 8 项契约 + 双形态文档，对齐「可开发好用 + 生态级 + AI 好用」 | — |
 
 
 ## 执行约定（定时任务）
