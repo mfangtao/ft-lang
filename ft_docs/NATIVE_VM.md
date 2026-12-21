@@ -136,7 +136,7 @@ parity cases and `wait_err` error-format case in `ft_tests/test_native_vm.py`.
 
 | program | Python VM | native ftvm |
 |---------|-----------|-------------|
-| `fib(22)` | ~380 ms | **~10 ms** (target < 20 ms) |
+| `fib(22)` | ~75 ms | **~10 ms** (target < 20 ms) |
 
 ## Layout
 

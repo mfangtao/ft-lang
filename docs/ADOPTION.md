@@ -48,11 +48,11 @@ python -m ft check tool.ft && python -m ft fmt -w tool.ft && python -m ft gen to
 
 **Ship for speed** — the default VM is a Python stack VM (fine for iteration);
 deployed artifacts should run on **native ftvm** (`buildx` → exe, `nativevm` →
-build-and-run): `fib(22)` **~10 ms** vs **~171 ms** on the VM (~17×).
+build-and-run): `fib(22)` **~10 ms** vs **~75 ms** on the VM (~8×).
 
 | runtime | `fib(22)` | use for |
 |---|---:|---|
-| Python VM (`ft run`) | ~171 ms | ad-hoc iteration (compile included) |
+| Python VM (in-process, compile included) | ~75 ms | ad-hoc iteration |
 | **native ftvm** (`buildx` / `nativevm`) | **~10 ms** | **speed / shipped artifacts** |
 
 ```bash

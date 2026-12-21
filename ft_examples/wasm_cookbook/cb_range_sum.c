@@ -179,6 +179,80 @@ static V ft_str_cat2(V a, V b) {
   return ft_vs(ft_str_from(tmp, n));
 }
 
+/* substring sharing the source's pool offset (pool is append-only) */
+static V ft_substr(int off, int len) {
+  int h = ft_alloc(2);
+  ft_heap[h] = len;
+  ft_heap[h + 1] = off;
+  return ft_vs(h);
+}
+
+/* Sp(s, sep) -> list of substrings (Python str.split semantics;
+   empty sep splits into single chars).  Substrings share the source
+   string's byte-pool offset — no copying. */
+static V ft_split(V s, V sep) {
+  if (s.t != T_STR) s = ft_to_str(s);
+  if (sep.t != T_STR) sep = ft_to_str(sep);
+  int sl = ft_str_len(s.v);
+  int base = ft_heap[s.v + 1];
+  const char* p = ft_str_ptr(s.v);
+  int sepl = ft_str_len(sep.v);
+  const char* q = ft_str_ptr(sep.v);
+  int out = ft_list_new(8);
+  if (sepl == 0) {
+    for (int i = 0; i < sl; i++) ft_list_push(out, ft_substr(base + i, 1));
+    return ft_vl(out);
+  }
+  int start = 0;
+  for (;;) {
+    int j = -1;
+    for (int i = start; i + sepl <= sl; i++) {
+      int ok = 1;
+      for (int k = 0; k < sepl; k++) if (p[i + k] != q[k]) { ok = 0; break; }
+      if (ok) { j = i; break; }
+    }
+    if (j < 0) {
+      ft_list_push(out, ft_substr(base + start, sl - start));
+      break;
+    }
+    ft_list_push(out, ft_substr(base + start, j - start));
+    start = j + sepl;
+  }
+  return ft_vl(out);
+}
+
+/* J(xs, sep) -> joined string; each element and the sep to_str'd.
+   Non-string elements are materialized BEFORE the join region opens:
+   to_str scratch bytes must not land inside [start, ft_sp) or the
+   joined result would include them twice. */
+static V ft_join(V xs, V sep) {
+  if (xs.t != T_LST) return ft_to_str(xs);
+  if (sep.t != T_STR) sep = ft_to_str(sep);
+  int sepl = ft_str_len(sep.v);
+  const char* q = ft_str_ptr(sep.v);
+  int n = ft_list_len(xs.v);
+  int conv = ft_list_new(n + 1);
+  for (int i = 0; i < n; i++) {
+    V e = ft_list_get(xs.v, i);
+    if (e.t != T_STR) e = ft_to_str(e);
+    ft_list_push(conv, e);
+  }
+  int start = ft_sp;
+  for (int i = 0; i < n; i++) {
+    if (i > 0) {
+      for (int k = 0; k < sepl && ft_sp < FT_SBUF; k++) ft_sbuf[ft_sp++] = q[k];
+    }
+    V e = ft_list_get(conv, i);
+    int l = ft_str_len(e.v);
+    const char* p = ft_str_ptr(e.v);
+    for (int k = 0; k < l && ft_sp < FT_SBUF; k++) ft_sbuf[ft_sp++] = p[k];
+  }
+  int h = ft_alloc(2);
+  ft_heap[h] = ft_sp - start;
+  ft_heap[h + 1] = start;
+  return ft_vs(h);
+}
+
 /* ---- numeric helpers ---- */
 static V ft_add(V a, V b) {
   if (a.t == T_STR || b.t == T_STR) return ft_str_cat2(a, b);

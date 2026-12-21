@@ -7,7 +7,7 @@
 `Assert(cond, msg)` 失败即报错；配合 `Ok/Err/Unwrap/IsErr` 的 Result 约定写可测逻辑。
 
 进阶：`ft build`→独立 JS、`ft buildc`/`ft native`→C、`ft buildw`→WASM 路径、
-`ft buildx`/`ft nativevm`→原生 ftvm exe——**要速度走这条**（`fib(22)` ~10 ms vs VM ~171 ms，
+`ft buildx`/`ft nativevm`→原生 ftvm exe——**要速度走这条**（`fib(22)` ~10 ms vs VM ~75 ms，
 例：`python -m ft nativevm ft_examples/fib.ft`）；
 `ft lsp` 起语言服务（诊断/补全/跳转，编辑器按 [`ft_docs/LSP.md`](../../ft_docs/LSP.md) 接入）、
 `ft repl` 交互、`ft doctor` 自检环境。

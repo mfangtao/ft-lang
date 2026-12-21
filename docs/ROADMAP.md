@@ -10,7 +10,7 @@ Public status for **FT 1.4.6** (2026-12-19). Internal planning lives in `ft_docs
 | **Language** | Glyph surface `F R V T ~ ? :`, records, lambdas, collections, `break/continue`, `Guard`, Result API |
 | **Toolchain** | `run` `check` `fmt` `build` `buildc` `buildw` `buildx` `nativevm` `native` `repl` `lsp` `test` `pkg` `doctor` |
 | **Backends** | Python stack VM · standalone **JS** · **native C99** (builtins **137/137** vs VM) · freestanding **WASM** (9 cookbook programs) |
-| **Native VM** | `ft_native/ftvm.c` — `fib(22)` ~10 ms vs ~380 ms on the Python VM |
+| **Native VM** | `ft_native/ftvm.c` — `fib(22)` ~10 ms vs ~75 ms on the Python VM |
 | **Concurrency** | `Go/Wait/Sleep`, `Chan/Put/Take`, `Par` on real OS threads (native ftvm **and** `ft buildc`) |
 | **Install** | Scoop (`ft-scoop`) · Homebrew (`homebrew-ft`) · zipapp; release tags auto-bump both taps |
 | **Examples** | 4 apps: `wordtool` `logtool` `csvq` `mdstats` · 85 runnable samples (cookbook 43 + golden 30 + root 12) |
