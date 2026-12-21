@@ -155,7 +155,9 @@ status (full apps: [`ft_examples/cli/todo.ft`](../ft_examples/cli/todo.ft)
 list-of-records; [`ft_examples/cli/inv.ft`](../ft_examples/cli/inv.ft)
 map-keyed + numeric fields + aggregation;
 [`ft_examples/cli/notes.ft`](../ft_examples/cli/notes.ft)
-nested tag lists + membership filter + tag counts):
+nested tag lists + membership filter + tag counts;
+plain-text form without JSON: [`ft_examples/cli/logs.ft`](../ft_examples/cli/logs.ft)
+log rotation via `Read`/`App`/`Lines`/`Exist`):
 
 ```text
 F main(){

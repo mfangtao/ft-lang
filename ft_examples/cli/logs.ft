@@ -1,0 +1,233 @@
+// logs.ft — a log-rotation CLI written in FT.
+//
+// usage:
+//   python -m ft run ft_examples/cli/logs.ft <command> [args]
+//
+// commands:
+//   log <text>     append a line to app.log; print logged:<lines>
+//   show [n]       print app.log lines, or rotated file app.log.n (n=1..3)
+//   lines          print lines:<n> for the current log
+//   rotate         shift app.log -> .1 -> .2 -> .3 (oldest dropped)
+//   auto [max]     rotate only when lines >= max (default 50)
+//   stats          lines / bytes / rotations / stored
+//
+// files: app.log (current) plus app.log.1 .. app.log.3 (rotated).
+// Exit codes: 0 success, 1 missing rotation file, 2 bad usage / bad number.
+//
+// Fourth real-app form (after todo list-records, inv map-keyed inventory,
+// notes nested tags): plain-text file I/O — Read/App/Lines/Exist instead of
+// the JSON store recipe, line-oriented data, and numbered rotation files.
+
+F usage(){
+  O("logs — log rotation CLI")
+  O("usage: ft run logs.ft <command> [args]")
+  O("  log <text>     append a line; print logged:<lines>")
+  O("  show [n]       show current or rotated log n (1..3)")
+  O("  lines          line count of the current log")
+  O("  rotate         shift logs (rotated:1) or no-op (rotated:0)")
+  O("  auto [max]     rotate when lines >= max (default 50)")
+  O("  stats          lines / bytes / rotations / stored")
+}
+
+F curPath(){ "app.log" }
+
+F rotPath(i){ "app.log."+Sv(i) }
+
+F countLines(p){
+  T Exist(p)==false{return 0}
+  c=Read(p)
+  T c==null{return 0}
+  Z(Lines(c))
+}
+
+F rotCount(){
+  n=0
+  i=1
+  ~ i<=3{
+    T Exist(rotPath(i))==false{
+      break
+    }
+    n=n+1
+    i=i+1
+  }
+  n
+}
+
+F printLines(c){
+  ls=Lines(c)
+  T Z(ls)==0{
+    O("(empty)")
+    return
+  }
+  V l ls{
+    O(l)
+  }
+}
+
+// Shift .2 -> .3 (dropping the old .3), .1 -> .2, app.log -> .1,
+// then truncate app.log. Only files that exist are copied, so rotation
+// works from any consistent prefix state without a delete primitive.
+F doRotate(p){
+  i=2
+  ~ i>=1{
+    src=rotPath(i)
+    T Exist(src){
+      c=Read(src)
+      T c!=null{
+        Write(rotPath(i+1),c)
+      }
+    }
+    i=i-1
+  }
+  c=Read(p)
+  T c==null{c=""}
+  Write(rotPath(1),c)
+  Write(p,"")
+}
+
+F main(){
+  a=Argv()
+  T Z(a)==0{
+    usage()
+    return
+  }
+  cmd=a[0]
+  p=curPath()
+
+  T cmd=="log"{
+    T Z(a)<2{
+      O("error: log needs <text>")
+      Exit(2)
+    }
+    txt=a[1]
+    T txt==""{
+      O("error: empty line")
+      Exit(2)
+    }
+    T Exist(p){
+      raw=Read(p)
+      T raw!=null{
+        T Z(raw)>0{
+          // hand-edited file without a trailing newline: close it first
+          T Ends(raw,"\n")==false{
+            App(p,"\n")
+          }
+        }
+      }
+    }
+    App(p,txt+"\n")
+    O("logged:"+Sv(countLines(p)))
+    return
+  }
+
+  T cmd=="show"{
+    T Z(a)>2{
+      O("error: show takes [n]")
+      Exit(2)
+    }
+    T Z(a)==1{
+      T Exist(p)==false{
+        O("(empty)")
+        return
+      }
+      c=Read(p)
+      T c==null{
+        O("(empty)")
+        return
+      }
+      printLines(c)
+      return
+    }
+    n=Guard(Iv(a[1]),-1)
+    T n<1||n>3{
+      O("error: bad rotation "+a[1])
+      Exit(2)
+    }
+    rp=rotPath(n)
+    T Exist(rp)==false{
+      O("error: no "+rp)
+      Exit(1)
+    }
+    c=Read(rp)
+    T c==null{
+      O("(empty)")
+      return
+    }
+    printLines(c)
+    return
+  }
+
+  T cmd=="lines"{
+    T Z(a)>1{
+      O("error: lines takes no args")
+      Exit(2)
+    }
+    O("lines:"+Sv(countLines(p)))
+    return
+  }
+
+  T cmd=="rotate"{
+    T Z(a)>1{
+      O("error: rotate takes no args")
+      Exit(2)
+    }
+    T countLines(p)==0{
+      O("rotated:0")
+      return
+    }
+    doRotate(p)
+    O("rotated:1")
+    return
+  }
+
+  T cmd=="auto"{
+    T Z(a)>2{
+      O("error: auto takes [max]")
+      Exit(2)
+    }
+    mx=50
+    T Z(a)==2{
+      mx=Guard(Iv(a[1]),-1)
+      T mx<1{
+        O("error: bad max "+a[1])
+        Exit(2)
+      }
+    }
+    T countLines(p)<mx{
+      O("rotated:0")
+      return
+    }
+    doRotate(p)
+    O("rotated:1")
+    return
+  }
+
+  T cmd=="stats"{
+    T Z(a)>1{
+      O("error: stats takes no args")
+      Exit(2)
+    }
+    lc=countLines(p)
+    bytes=0
+    T Exist(p){
+      c=Read(p)
+      T c!=null{bytes=Z(c)}
+    }
+    rc=rotCount()
+    stored=lc
+    i=1
+    ~ i<=rc{
+      stored=stored+countLines(rotPath(i))
+      i=i+1
+    }
+    O("lines:"+Sv(lc))
+    O("bytes:"+Sv(bytes))
+    O("rotations:"+Sv(rc))
+    O("stored:"+Sv(stored))
+    return
+  }
+
+  O("error: unknown command "+cmd)
+  usage()
+  Exit(2)
+}

@@ -26,12 +26,13 @@
 - **N≥20 Pro 档首稿采样评测**：`ft_bench/multimodel/sample_eval.py`（N 样本×30 题、断点续跑、均值/样本方差/std + 逐题通过率）；`vendors/ark_dsv4pro_n20/`（deepseek-v4-pro-ga-260813，T=0.2，带卡，**20 样本 mean 26.2/30=87.3%、var 2.17、std 1.47、23–28**，600 解零 API 错）；掉分主力 t19_cal 5% / t20_records 20% / t30_rank_stats 35%
 - **CLI 真实示例（形态三 · 笔记标签）**：`ft_examples/cli/notes.ft`（列表记录 + 嵌套 `tags` 子列表 + `Cn` 成员过滤 `list <tag>` + 标签频次 `tags`/`stats` + `tag`/`untag`）；`ft_tests/test_cli_notes.py` **9 项**契约（往返+标签/list 过滤/tag·untag/rm·空店/tags·stats 聚合/存储形状/错误路径/坏文件恢复/坏条目回退）挂进 acceptance2；cli README / AGENT_CARD / site `#apps` 三形态表 / tutorial 学后路径同步；acceptance2 **53/53**
 - **掉分题机械错误固化为 lint L014–L017**（依据 `vendors/ark_dsv4pro_n20` 62 个失败样本诊断）：L014 裸 map 键→串键（AST 定位 + `["k"]` 证据门控，救 t27 **8/8**）、L015 表达式位 `T` 删除（错误类门控，救 t30×2）、L016 解析器拒绝的多余括号删除（错误类+位置字符门控，救 t25×2）、L017 `C(a,b,c)` 左嵌套（二元内置，救 t25×1）；真实 `lint_source` 复测 **13/62 救回**，新增 11 项测试挂进 test_lint_fix（64/64），acceptance2 **53/53**；t19/t20 剩余为逻辑错误（分支极性/去重）属 repair 阶段，lint 不可机械修复
+- **CLI 真实示例（形态四 · 日志轮转）**：`ft_examples/cli/logs.ft`（**纯文本无 JSON**：`Read`/`App`/`Lines`/`Exist`；`log`/`show [n]`/`lines`/`rotate`（KEEP=3，编号文件下移覆盖丢最旧、无需删除原语）/`auto [max]` 阈值轮转/`stats`（Exist 探测 rotations + 跨文件行数折叠 stored）；无尾换行手改文件自动补换行）；`ft_tests/test_cli_logs.py` **10 项**契约（往返/追加顺序/缺换行追加/4 代轮转丢最旧/空日志 no-op/auto 阈值/show 错误路径/stats 计数/错误路径/原始文件布局）挂进 acceptance2；cli README / AGENT_CARD / site `#apps` 四形态表 / tutorial 学后路径同步；acceptance2 **54/54**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **优先做 1–3；没有依赖或环境限制就不要跳去 VM 微优化。**
 
-1. **Cookbook/示例再补 1 个真实应用第四形态**（如日志轮转 CLI，含契约测试挂 acceptance2）— 生态可见、可开发好用
+1. **Cookbook/示例再补 1 个真实应用第五形态**（如词频/统计类 CLI 或 cookbook 新配方，含契约测试挂 acceptance2）— 生态可见、可开发好用
 2. （可选，低于以上）VM 微雕 / wasm Sp/J / native 默认叙事再润色
 3. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
@@ -49,6 +50,7 @@
 > 已完成：`N≥20 Pro 档首稿采样评测`（2026-12-21 sample_eval.py + ark_dsv4pro_n20 20 样本 mean 26.2/30 std 1.47）；API key 本轮可用，第 1 项直接做。
 > 已完成：`真实应用补全第三形态（笔记标签 CLI）`（2026-12-21 notes.ft + test_cli_notes 9 项 + 三形态文档）。
 > 已完成：`掉分题机械错误固化为 lint L014–L017`（2026-12-21 诊断 62 失败样本 → 4 条规则救回 13，test_lint_fix 64/64，acceptance2 53/53）；t19/t20 逻辑错误归 repair 阶段（流水线已具备），清单第 1 项完成。
+> 已完成：`真实应用补全第四形态（日志轮转 CLI）`（2026-12-21 logs.ft 纯文本轮转 + test_cli_logs 10 项 + 四形态文档）。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -76,6 +78,7 @@
 | 2026-12-21 N≥20 采样评测 | OK | 按优先级做第 1 项（API key 本轮可用，未顺延）；N=20 首稿均值/方差给评测协议提供多次平均证据，掉分题直接指向后续 lint/repair 治理，对齐「AI 生成好用 + 生态级」 | — |
 | 2026-12-21 CLI 形态三 notes.ft | OK | 按优先级做清单第 1 项（真实应用第三形态）；嵌套 tags + 成员过滤 + 标签频次聚合，9 项契约挂 acceptance2，三形态文档同步，对齐「生态级 + 可开发好用」 | — |
 | 2026-12-21 lint L014–L017 | OK | 按优先级做清单第 1 项（掉分题治理的 lint 半边）；诊断 N=20 的 62 个失败样本，4 条错误类门控规则机械救回 13 个（t27 全数），剩余 t19/t20 为逻辑错误归既有 repair 阶段，对齐「AI 生成好用 + 生态级」 | — |
+| 2026-12-21 CLI 形态四 logs.ft | OK | 按优先级做清单第 1 项（真实应用第四形态）；纯文本日志轮转 CLI（无 JSON，Read/App/Lines/Exist + 编号文件覆盖轮转）+ 10 项契约挂 acceptance2 + 四形态文档同步，对齐「生态级 + 可开发好用 + AI 好用」 | — |
 
 
 ## 执行约定（定时任务）

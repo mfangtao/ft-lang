@@ -189,3 +189,70 @@ python -m ft run ft_examples/cli/notes.ft stats
 `ft_tests/test_cli_notes.py` drives this same contract as a regression suite
 (9 cases: roundtrip+tags, list filter, tag/untag, rm/empty, tags/stats
 aggregation, store shape, error paths, corrupt recovery, bad-note shape).
+
+## `logs.ft` — log rotation CLI
+
+The fourth real-app form: **plain-text file I/O** instead of a JSON store.
+Lines live in `app.log`; rotation shifts them through numbered files
+`app.log.1` … `app.log.3` (the oldest generation is dropped by overwrite),
+using only `Read` / `App` / `Lines` / `Exist` — no `JsonP`/`JsonS` at all.
+
+```text
+python -m ft run ft_examples/cli/logs.ft <command> [args]
+```
+
+| Command | Effect |
+|---|---|
+| `log <text>` | append a line to `app.log`; print `logged:<lines>` |
+| `show [n]` | print current lines, or rotated file `app.log.n` (n = 1..3) |
+| `lines` | print `lines:<n>` for the current log |
+| `rotate` | shift `.2→.3` (old `.3` dropped) `.1→.2` `app.log→.1`, truncate; `rotated:1`, or `rotated:0` when empty |
+| `auto [max]` | rotate only when lines ≥ max (default 50); `rotated:1`/`rotated:0` |
+| `stats` | print `lines:` / `bytes:` / `rotations:` / `stored:` |
+| *(no args)* | usage |
+
+Exit codes: `0` success, `1` missing rotation file (`show n`), `2` bad
+usage / bad number.
+
+### File layout
+
+```text
+app.log       current lines, one per line, always newline-terminated
+app.log.1     previous generation
+app.log.2     generation before that
+app.log.3     oldest kept generation (KEEP = 3)
+```
+
+`log` never trusts disk either: a hand-edited `app.log` without a trailing
+newline gets one appended before the new line, so lines never glue together.
+`rotate` on a zero-line log is a no-op (`rotated:0`) and creates no files.
+
+### What it demonstrates
+
+- **Plain-text I/O** — `App(path, text)` appends, `Lines(content)` splits on
+  newlines, `Exist`/`Read` probe files; the text counterpart of the JSON
+  store recipe in todo/inv/notes.
+- **Numbered-file rotation without a delete primitive** — shift by copying
+  `app.log.i → app.log.i+1` from the top down, then truncate the current
+  file; the oldest generation disappears because it is overwritten.
+- **Threshold policy (`auto`)** — same rotate logic behind a line-count
+  guard, the shape of a real logrotate config.
+- **Derived stats** — `rotations` is an `Exist` probe over the numbered
+  files; `stored` folds line counts across current + rotated files.
+
+### Try it
+
+```text
+python -m ft run ft_examples/cli/logs.ft log "boot"
+python -m ft run ft_examples/cli/logs.ft log "listening on :8080"
+python -m ft run ft_examples/cli/logs.ft show
+python -m ft run ft_examples/cli/logs.ft rotate
+python -m ft run ft_examples/cli/logs.ft show 1
+python -m ft run ft_examples/cli/logs.ft auto 1
+python -m ft run ft_examples/cli/logs.ft stats
+```
+
+`ft_tests/test_cli_logs.py` drives this same contract as a regression suite
+(10 cases: roundtrip, append order, missing-newline append, 4-generation
+rotate/drop, empty no-op, auto threshold, show error paths, stats counts,
+error paths/exit codes, raw file layout).
