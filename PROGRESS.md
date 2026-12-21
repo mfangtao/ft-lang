@@ -7,7 +7,7 @@
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
 - 门禁：`acceptance2` **57/57** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
 - 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~10ms）
-- VM 已多轮优化至 fib22 **~76ms**（superop、Frame 复用、`_exec_tern` 等）
+- VM 已多轮优化至 fib22 **~68ms**（superop、Frame 复用、free 池下穿、`_exec_tern` 等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
 - `ft lint --fix` L001–L018；发版自动 bump Scoop/Homebrew
 - **语句位裸列表字面量**：`[a,b,c]` 可作语句（parser 对 `[` 同 `(` 打断粘连）；AGENT_CARD 已注明
@@ -34,12 +34,13 @@
 - **端到端残余 3 败治理 → 30/30**：诊断三根因——s02/t25 多余 `}` 令 `~i<n` 提前闭合（`i=i+1` 逃逸，L016 误删 main 合法闭括号）、s08/t28 `merged=bm` 共享存储致 `Z(K(bm))` 计数漂移、s11/t19 两臂字面量互换；治理 = **lint L018**（循环增量逃逸，整文件 parse-oracle，排 L016 前）+ **AGENT_CARD 陷阱 22**（map/list 赋值共享存储）+ repair checklist 三 bullet（Swapped arm literals / Aliased count / Unflushed buffer）；`residual_fix.py` 定向复测（只重修 3 对，597 通过结果不动）→ **3/3 救回**（s11 pass1、s02/s08 pass2），e2e repair **29.85 → 30.0（600/600）**；L018 全量扫描 600 首稿仅命中 s02/t25；test_lint_fix **69/69**、test_repair_prompt **18/18**，acceptance2 **57/57**
 - **wasm Sp/J（freestanding 子集补齐）**：`ft/wasm_min.py` 增 `ft_split`/`ft_join`（Python `str.split`/`str.join` 语义：空 sep 逐字符、sep/元素 `to_str`、子串共享源串字节池 offset 零拷贝；join **先物化非串元素再开 join 区**，避免 `to_str` 草稿字节落入 `[start,ft_sp)` 致结果双计——本地诊断 `J([1,2,3],"")` 曾输出 `112233`）；`Sp`/`split`/`J`/`join` 接线 + 1 参默认分隔符（`" "`/`""`）；`test_wasm_more` 增 `test_wasm_sp_j`（12 输出用例：默认/自定义/空 sep、前后及连续逗号、join 空表/整数/round-trip、别名，wasm vs VM 逐字节对齐）；acceptance2 **57/57**
 - **native 默认叙事再润色（性能口径刷新）**：实测 fib22 进程内 VM **75.1/77.1/74.5ms**、native **9.7ms**（约 8×），sum1e5 VM ~119ms / native ~8ms（约 15×），`python -m ft run` 子进程 ~210ms——README/README.en/ADOPTION/tutorial08/SHOWCASE 的过时 **171ms/17×** 与 ROADMAP/NATIVE_VM 的 **380ms** 全量刷新为 75ms/8×（历史 CHANGELOG/1.4.2 博客保留原值）；AUDIT 性能表改实测双列（native sum1e5 补 ~8ms）+ `ft run` 子进程口径脚注 + 差距根因注明 12-19 旧值已因 superop/Frame 优化过时；另补提交上轮遗漏的 12 个再生成 wasm C 产物（`ft_split`/`ft_join` 运行时）；acceptance2 **57/57**
+- **VM 微雕：child-frame 池沿递归下穿**：`_exec_tern`/`_exec_tern_s` 的子 frame `free` 列表由「每次激活本地」改为「沿嵌套 shape 调用下穿」——同一激活链共享一个 LIFO（首入时创建、纯局部变量、天然不跨线程，`Go` 线程各自新建），复用帧清 `locals`、`nslots==0` 复位 `slot_of/slots`（防跨 proto 旧映射遮蔽）；fib22 进程内 VM **75.3→67.6ms（-10%）**（Frame 创建 28659→约峰值深度 次/轮），文档口径 **75ms/8×→68ms/7×** 八处同步（README×2/ADOPTION/tutorial08/SHOWCASE/AUDIT/ROADMAP/NATIVE_VM，历史 CHANGELOG/博客不动）；acceptance2 **57/57**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
-1. （可选）VM 微雕（fib22 ~75ms 再压，仅低风险热点；wasm Sp/J 与 native 叙事子项已完成）
+1. （可选）VM 微雕（fib22 ~68ms 再压，仅低风险热点；wasm Sp/J 与 native 叙事子项已完成）
 2. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
@@ -64,6 +65,7 @@
 > 已完成：`端到端残余 3 败治理`（2026-12-21 诊断三根因 → lint L018 循环增量逃逸 + AGENT_CARD 陷阱 22 赋值共享 + repair checklist 三 bullet；residual_fix.py 定向复测 3/3 救回，e2e repair **29.85→30.0（600/600）**；test_lint_fix 69、test_repair_prompt 18，acceptance2 57/57）；清单第 1 项完成，剩余均为可选打磨项。
 > 已完成：`wasm Sp/J（freestanding 子集）`（2026-12-22 ft_split/ft_join + Sp/J 接线 + test_wasm_sp_j 12 用例 wasm↔VM 对齐；acceptance2 57/57）；清单第 1 项子项完成，剩 VM 微雕 / native 叙事。
 > 已完成：`native 默认叙事再润色`（2026-12-22 实测 fib22 VM 75ms/native 10ms≈8×、sum1e5 ≈15×，README×2/ADOPTION/tutorial08/SHOWCASE 171ms·17×→75ms·8×，ROADMAP/NATIVE_VM 380→75，AUDIT 双列+`ft run` 子进程口径；acceptance2 57/57）；清单第 1 项子项完成，剩 VM 微雕。
+> 已完成：`VM 微雕 free 池下穿`（2026-12-22 `_exec_tern`/`_exec_tern_s` 递归共享子 frame LIFO + 复用清 locals/复位 slot，fib22 75.3→67.6ms **-10%**，文档口径 75/8→68/7 八处同步；acceptance2 57/57）；清单第 1 项子项完成。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -99,6 +101,7 @@
 | 2026-12-21 残余 3 败治理 | OK | 按优先级做清单第 1 项（API key 可用未顺延）；诊断三根因（L016 误删/赋值共享/臂字面量互换）→ lint L018 + AGENT_CARD 陷阱 22 + repair checklist 三 bullet，`residual_fix.py` 定向复测 3/3 救回（597 通过结果不动），端到端 repair **29.85→30.0（600/600）**，acceptance2 57/57，直接对齐「AI 生成好用 + 生态级」 | — |
 | 2026-12-22 wasm Sp/J | OK | 按优先级做清单第 1 项子项（wasm Sp/J，可选打磨首项内，非默认 VM 微优化）；freestanding wasm 后端补齐 split/join 与 VM 逐字节对齐（E4 运行时子集更完整），对齐「生态级 + AI 好用」 | — |
 | 2026-12-22 native 默认叙事润色 | OK | 按优先级做清单第 1 项子项（native 叙事，非 VM 默认微优化）；诊断出文档性能口径停留在 12-19 的 171ms/17×（VM 其后三轮优化至 75ms），实测刷新 README×2/ADOPTION/tutorial08/SHOWCASE/AUDIT/ROADMAP/NATIVE_VM 七处并补 `ft run` 子进程口径，文档可信度对齐「生态级 + 可开发」 | — |
+| 2026-12-22 VM 微雕 free 池下穿 | OK | 按优先级做清单第 1 项（列表首项即 VM 微雕，属「该项就是列表第一项」豁免）；微基准定位子 frame 分配/池化热点 → 低风险改法（free 沿递归下穿、纯局部不跨线程），fib22 **-10%** 直接提速开发迭代，文档口径同步八处，acceptance2 57/57，对齐「可开发 + 生态级」 | — |
 
 
 ## 执行约定（定时任务）

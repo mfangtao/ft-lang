@@ -669,16 +669,22 @@ class VM:
                 fl[pname] = val
         return fc
 
-    def _exec_tern(self, fc: Any, frame: Frame, proto: Proto) -> Any:
+    def _exec_tern(self, fc: Any, frame: Frame, proto: Proto,
+                   free: Optional[List[Any]] = None) -> Any:
         """Whole-body fast path for `cn OP c ? rn : f1(a1 OP1 c1) OP3 f2(a2
         OP2 c2)` (fc.shape == 1 — the fib / divide-and-conquer ternary).
         Runs the three fused ops as straight-line code with no opcode loop.
         Semantics mirror the generic SP_NAME_CONST_BINOP_JIF /
         SP_LOAD_NAME_RETURN / SP_CALL1_CALL1_BINOP_RETURN handlers exactly.
-        Shapes 2-5 share the same contract via _exec_tern_s."""
+        Shapes 2-5 share the same contract via _exec_tern_s.
+
+        `free` is the child-frame pool threaded through nested shape calls
+        so one activation chain shares a single LIFO of closure-free frames
+        (created lazily at first entry; a local — never shared across
+        threads). Reused frames reset locals/slot state."""
         sh = fc.shape
         if sh != 1:
-            return self._exec_tern_s(fc, frame, proto, sh)
+            return self._exec_tern_s(fc, frame, proto, sh, free)
         args = fc.args
         consts = fc.consts
         names = fc.names
@@ -772,7 +778,8 @@ class VM:
             cur_col = cn
             self.cur_col = cn
         f1, a1, c1, s1, f2, a2, c2, s2, s3 = args[2]
-        free: List[Any] = []
+        if free is None:
+            free = []
         si = ns[f1]
         if si >= 0:
             fn = slots[si]
@@ -837,6 +844,8 @@ class VM:
                 raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
             if free and not ffc.makes_closure:
                 nframe = free.pop()
+                if nframe.locals:
+                    nframe.locals.clear()
                 nframe.parent = fn.closure or self.globals
             else:
                 nframe = Frame(parent=fn.closure or self.globals)
@@ -846,10 +855,12 @@ class VM:
                 nframe.slots = sl
                 sl[ffc.param_slots[0]] = av
             else:
+                nframe.slot_of = None
+                nframe.slots = None
                 nframe.locals[fproto.params[0]] = av
             try:
                 if ffc.shape:
-                    left = self._exec_tern(ffc, nframe, fproto)
+                    left = self._exec_tern(ffc, nframe, fproto, free)
                 else:
                     left = exec_proto(fproto, nframe, ffc)
             except RecursionError:
@@ -924,6 +935,8 @@ class VM:
                 raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
             if free and not ffc.makes_closure:
                 nframe = free.pop()
+                if nframe.locals:
+                    nframe.locals.clear()
                 nframe.parent = fn.closure or self.globals
             else:
                 nframe = Frame(parent=fn.closure or self.globals)
@@ -933,10 +946,12 @@ class VM:
                 nframe.slots = sl
                 sl[ffc.param_slots[0]] = av
             else:
+                nframe.slot_of = None
+                nframe.slots = None
                 nframe.locals[fproto.params[0]] = av
             try:
                 if ffc.shape:
-                    right = self._exec_tern(ffc, nframe, fproto)
+                    right = self._exec_tern(ffc, nframe, fproto, free)
                 else:
                     right = exec_proto(fproto, nframe, ffc)
             except RecursionError:
@@ -964,7 +979,8 @@ class VM:
                 return left % right
         return apply_binop(binop, s3, left, right)
 
-    def _exec_tern_s(self, fc: Any, frame: Frame, proto: Proto, sh: int) -> Any:
+    def _exec_tern_s(self, fc: Any, frame: Frame, proto: Proto, sh: int,
+                     free: Optional[List[Any]] = None) -> Any:
         """Whole-body fast path for fc.shape 2-5 (see _build_fast recognition).
         Shape 2: no-cond double-call tail `f1(a1 OP1 c1) OP3 f2(a2 OP2 c2)`.
         Shape 3: single-call ternary `cn OP c ? rn : f(a OP1 c1)`.
@@ -973,7 +989,7 @@ class VM:
         Straight-line code, no opcode loop; semantics mirror the generic
         SP_CALL1_CALL1_BINOP_RETURN / SP_CALL1_RETURN / SP_CALL1_BINOP_RETURN
         handlers exactly (int fast paths / apply_binop fallback / name_cache
-        pin / _dyn guard / recursion limit / non-closure frame reuse)."""
+        pin / _dyn guard / recursion limit / non-closure frame reuse; free = child-frame pool threaded down)."""
         args = fc.args
         consts = fc.consts
         names = fc.names
@@ -1009,7 +1025,8 @@ class VM:
                 cur_col = cn
                 self.cur_col = cn
             f1, a1, c1, s1, f2, a2, c2, s2, s3 = args[0]
-            free: List[Any] = []
+            if free is None:
+                free = []
             si = ns[f1]
             if si >= 0:
                 fn = slots[si]
@@ -1074,6 +1091,8 @@ class VM:
                     raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
                 if free and not ffc.makes_closure:
                     nframe = free.pop()
+                    if nframe.locals:
+                        nframe.locals.clear()
                     nframe.parent = fn.closure or self.globals
                 else:
                     nframe = Frame(parent=fn.closure or self.globals)
@@ -1083,10 +1102,12 @@ class VM:
                     nframe.slots = sl
                     sl[ffc.param_slots[0]] = av
                 else:
+                    nframe.slot_of = None
+                    nframe.slots = None
                     nframe.locals[fproto.params[0]] = av
                 try:
                     if ffc.shape:
-                        left = self._exec_tern(ffc, nframe, fproto)
+                        left = self._exec_tern(ffc, nframe, fproto, free)
                     else:
                         left = exec_proto(fproto, nframe, ffc)
                 except RecursionError:
@@ -1161,6 +1182,8 @@ class VM:
                     raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
                 if free and not ffc.makes_closure:
                     nframe = free.pop()
+                    if nframe.locals:
+                        nframe.locals.clear()
                     nframe.parent = fn.closure or self.globals
                 else:
                     nframe = Frame(parent=fn.closure or self.globals)
@@ -1170,10 +1193,12 @@ class VM:
                     nframe.slots = sl
                     sl[ffc.param_slots[0]] = av
                 else:
+                    nframe.slot_of = None
+                    nframe.slots = None
                     nframe.locals[fproto.params[0]] = av
                 try:
                     if ffc.shape:
-                        right = self._exec_tern(ffc, nframe, fproto)
+                        right = self._exec_tern(ffc, nframe, fproto, free)
                     else:
                         right = exec_proto(fproto, nframe, ffc)
                 except RecursionError:
@@ -1304,7 +1329,8 @@ class VM:
         if cn != cur_col:
             cur_col = cn
             self.cur_col = cn
-        free: List[Any] = []
+        if free is None:
+            free = []
         si = ns[f1]
         if si >= 0:
             fn = slots[si]
@@ -1375,6 +1401,8 @@ class VM:
                 raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
             if free and not ffc.makes_closure:
                 nframe = free.pop()
+                if nframe.locals:
+                    nframe.locals.clear()
                 nframe.parent = fn.closure or self.globals
             else:
                 nframe = Frame(parent=fn.closure or self.globals)
@@ -1384,10 +1412,12 @@ class VM:
                 nframe.slots = sl
                 sl[ffc.param_slots[0]] = av
             else:
+                nframe.slot_of = None
+                nframe.slots = None
                 nframe.locals[fproto.params[0]] = av
             try:
                 if ffc.shape:
-                    rv = self._exec_tern(ffc, nframe, fproto)
+                    rv = self._exec_tern(ffc, nframe, fproto, free)
                 else:
                     rv = exec_proto(fproto, nframe, ffc)
             except RecursionError:

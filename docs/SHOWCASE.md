@@ -13,7 +13,7 @@
 | 项目 | 数据 |
 |---|---|
 | Token 经济（6 等价算法） | **FT 293** vs JS 305 / Lua 338 / Python 377 |
-| 原生 ftvm `fib(22)` | **~10 ms**（Python VM ~75 ms，约 8×） |
+| 原生 ftvm `fib(22)` | **~10 ms**（Python VM ~68 ms，约 7×） |
 | 生成实测（22 题） | 一次写成语义 100% 归因通过；字符省约 34% |
 | 并发（1.4.3/1.4.4） | `Go/Wait/Sleep`、`Chan/Put/Take`、`Par` 在 native ftvm 与 `ft buildc` 均为**真 OS 线程** |
 
@@ -24,8 +24,8 @@ The default Python VM is fine for iteration; ship on **native ftvm** for speed.
 
 | 运行时 / runtime | `fib(22)` | 用途 / use for |
 |---|---:|---|
-| Python VM（进程内，含编译） | ~75 ms | 开发迭代 / iteration |
-| **native ftvm**（`buildx`/`nativevm`） | **~10 ms** | **速度首选**（约 8×）/ shipped speed |
+| Python VM（进程内，含编译） | ~68 ms | 开发迭代 / iteration |
+| **native ftvm**（`buildx`/`nativevm`） | **~10 ms** | **速度首选**（约 7×）/ shipped speed |
 
 ```bash
 python -m ft nativevm ft_examples/fib.ft         # build to temp and run
