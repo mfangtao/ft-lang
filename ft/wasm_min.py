@@ -6,7 +6,7 @@ Supports a practical subset used by cookbook-style programs:
   lists as tagged values in linear memory (nested lists ok),
   short ASCII strings (literals, ``Sv``/``to_str``, ``C``/``+`` concat,
   ``O`` print, ``Z`` len, ``==``),
-  builtins: O Z G P Sm Mn Mx Ab Iv Srt Rv Sl Lo Rg Sv C.
+  builtins: O Z G P Sm Mn Mx Ab Iv Srt Rv Sl Lo Rg Sv C Sp J.
 
   Values are null / bool / int / list / str (tags T_NUL/T_BOO/
   T_INT/T_LST/T_STR).  Freestanding deliberately EXCLUDES floats, maps
@@ -15,12 +15,15 @@ Supports a practical subset used by cookbook-style programs:
   STRING SLICE (landed, ASCII-only): heap string header (len + pool
   offset) + byte pool; ``A.Str`` literals, ``ft_fmt`` T_STR, ``Sv(x)``
   = VM ``to_str``, ``C``/``+`` concat with ``to_str`` on both sides
-  when either side is a string, ``Z``/``==`` on strings.  Non-ASCII
-  string literals are rejected (``WasmMinError``) so ``Z`` cannot
-  silently diverge from the VM's codepoint length
-  (``len("中") == 1`` vs UTF-8 3 bytes).  ``Sp``/``J``/UTF-8 length
-  stay out of subset — use the full C path (``ft buildc``) or the JS
-  backend for those.
+  when either side is a string, ``Z``/``==`` on strings.  ``Sp``/``J``
+  (split/join, Python ``str.split``/``str.join`` semantics, elements
+  and separators ``to_str``'d; empty sep splits into single chars)
+  are landed too — substrings share the source's pool offset, join
+  appends into the pool.  Non-ASCII string literals are rejected
+  (``WasmMinError``) so ``Z`` cannot silently diverge from the VM's
+  codepoint length (``len("中") == 1`` vs UTF-8 3 bytes); UTF-8 length
+  stays out of subset — use the full C path (``ft buildc``) or the JS
+  backend for that.
 
 Produced .wasm is imported into Node (env.print / env.print_str) or
 any host that provides those two imports.  Used to produce REAL .wasm
@@ -229,6 +232,80 @@ static V ft_str_cat2(V a, V b) {
   for (int i = 0; i < la && n < (int)sizeof(tmp); i++) tmp[n++] = pa[i];
   for (int i = 0; i < lb && n < (int)sizeof(tmp); i++) tmp[n++] = pb[i];
   return ft_vs(ft_str_from(tmp, n));
+}
+
+/* substring sharing the source's pool offset (pool is append-only) */
+static V ft_substr(int off, int len) {
+  int h = ft_alloc(2);
+  ft_heap[h] = len;
+  ft_heap[h + 1] = off;
+  return ft_vs(h);
+}
+
+/* Sp(s, sep) -> list of substrings (Python str.split semantics;
+   empty sep splits into single chars).  Substrings share the source
+   string's byte-pool offset — no copying. */
+static V ft_split(V s, V sep) {
+  if (s.t != T_STR) s = ft_to_str(s);
+  if (sep.t != T_STR) sep = ft_to_str(sep);
+  int sl = ft_str_len(s.v);
+  int base = ft_heap[s.v + 1];
+  const char* p = ft_str_ptr(s.v);
+  int sepl = ft_str_len(sep.v);
+  const char* q = ft_str_ptr(sep.v);
+  int out = ft_list_new(8);
+  if (sepl == 0) {
+    for (int i = 0; i < sl; i++) ft_list_push(out, ft_substr(base + i, 1));
+    return ft_vl(out);
+  }
+  int start = 0;
+  for (;;) {
+    int j = -1;
+    for (int i = start; i + sepl <= sl; i++) {
+      int ok = 1;
+      for (int k = 0; k < sepl; k++) if (p[i + k] != q[k]) { ok = 0; break; }
+      if (ok) { j = i; break; }
+    }
+    if (j < 0) {
+      ft_list_push(out, ft_substr(base + start, sl - start));
+      break;
+    }
+    ft_list_push(out, ft_substr(base + start, j - start));
+    start = j + sepl;
+  }
+  return ft_vl(out);
+}
+
+/* J(xs, sep) -> joined string; each element and the sep to_str'd.
+   Non-string elements are materialized BEFORE the join region opens:
+   to_str scratch bytes must not land inside [start, ft_sp) or the
+   joined result would include them twice. */
+static V ft_join(V xs, V sep) {
+  if (xs.t != T_LST) return ft_to_str(xs);
+  if (sep.t != T_STR) sep = ft_to_str(sep);
+  int sepl = ft_str_len(sep.v);
+  const char* q = ft_str_ptr(sep.v);
+  int n = ft_list_len(xs.v);
+  int conv = ft_list_new(n + 1);
+  for (int i = 0; i < n; i++) {
+    V e = ft_list_get(xs.v, i);
+    if (e.t != T_STR) e = ft_to_str(e);
+    ft_list_push(conv, e);
+  }
+  int start = ft_sp;
+  for (int i = 0; i < n; i++) {
+    if (i > 0) {
+      for (int k = 0; k < sepl && ft_sp < FT_SBUF; k++) ft_sbuf[ft_sp++] = q[k];
+    }
+    V e = ft_list_get(conv, i);
+    int l = ft_str_len(e.v);
+    const char* p = ft_str_ptr(e.v);
+    for (int k = 0; k < l && ft_sp < FT_SBUF; k++) ft_sbuf[ft_sp++] = p[k];
+  }
+  int h = ft_alloc(2);
+  ft_heap[h] = ft_sp - start;
+  ft_heap[h + 1] = start;
+  return ft_vs(h);
 }
 
 /* ---- numeric helpers ---- */
@@ -691,7 +768,7 @@ class WasmMinGen:
             if o > 126 or (o < 32 and ch not in "\n\t\r"):
                 raise WasmMinError(
                     "non-ASCII string literal not in freestanding subset "
-                    "(ASCII-only; Sp/J/UTF-8 length deferred)"
+                    "(ASCII-only; UTF-8 length deferred)"
                 )
         out: List[str] = []
         for ch in s:
@@ -748,6 +825,20 @@ class WasmMinGen:
             return f"ft_len({self.expr(args[0])})"
         if name in ("Sv", "str"):
             return f"ft_to_str({self.expr(args[0])})"
+        if name in ("Sp", "split"):
+            if len(args) == 2:
+                return f"ft_split({self.expr(args[0])}, {self.expr(args[1])})"
+            if len(args) == 1:
+                # VM default sep is " "
+                return f'ft_split({self.expr(args[0])}, ft_vs(ft_str_from(" ", 1)))'
+            raise WasmMinError("Sp() one or two args in subset")
+        if name in ("J", "join"):
+            if len(args) == 2:
+                return f"ft_join({self.expr(args[0])}, {self.expr(args[1])})"
+            if len(args) == 1:
+                # VM default sep is ""
+                return f'ft_join({self.expr(args[0])}, ft_vs(ft_str_from("", 0)))'
+            raise WasmMinError("J() one or two args in subset")
         if name in ("C", "concat"):
             if len(args) != 2:
                 raise WasmMinError("C() two args in subset")

@@ -170,6 +170,59 @@ def test_wasm_strings_slice():
     assert got == expect, f"wasm={got!r} vm={expect!r} err={r.stderr!r}"
 
 
+def test_wasm_sp_j():
+    """Sp/J (split/join) on the freestanding wasm backend match the VM.
+
+    Covers: default sep (1-arg), custom sep, empty sep (char split),
+    leading/double/trailing separators (Python str.split semantics),
+    join with/without sep, join of ints, empty list join, round-trip
+    J(Sp(...)).
+    """
+    src = (
+        "F main(){\n"
+        '  O(Sp("a,b,,c",","))\n'
+        '  O(Sp("hi there"," "))\n'
+        '  O(Sp("abc",""))\n'
+        '  O(Sp("x"))\n'
+        '  O(Sp(",lead,",","))\n'
+        '  O(J(["a","b","c"],"-"))\n'
+        "  O(J([1,2,3],\"\"))\n"
+        '  O(J(Sp("p,q,r",","),"/"))\n'
+        '  O(J([],"-"))\n'
+        '  O(Sp("no-sep",","))\n'
+        '  O(J(["only"],","))\n'
+        '  O(J(Sp("a-b-c","-"),""))\n'
+        "}\n"
+    )
+    expect = _vm_output(src)
+    c = emit_freestanding_c(src)
+    assert "ft_split" in c and "ft_join" in c
+    # aliases split/join route to the same runtime
+    c2 = emit_freestanding_c(
+        'F main(){O(split("a b"," ")) O(join(["x","y"],","))}\n'
+    )
+    assert "ft_split" in c2 and "ft_join" in c2
+
+    clang = find_clang()
+    if not clang:
+        return _skip("no clang")
+    node = shutil.which("node")
+    if not node:
+        return _skip("no node")
+    c_path = ROOT / "ft_examples" / "_wsm_spj.c"
+    w_path = ROOT / "ft_examples" / "_wsm_spj.wasm"
+    c_path.write_text(c, encoding="utf-8")
+    ok, msg = compile_wasm(str(c_path), str(w_path), clang)
+    if not ok:
+        return _skip(f"compile failed: {msg[:120]}")
+    r = subprocess.run(
+        [node, str(RUNNER), str(w_path)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    got = (r.stdout or "").strip()
+    assert got == expect, f"wasm={got!r} vm={expect!r} err={r.stderr!r}"
+
+
 if __name__ == "__main__":
     for n, fn in list(globals().items()):
         if n.startswith("test_") and callable(fn):
