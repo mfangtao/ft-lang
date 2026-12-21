@@ -74,11 +74,13 @@
 3. 跑相关测试，尽量 `python ft_bench/acceptance2.py` 全绿
 4. 更新本文件「当前进度」（简短）与「下一步」
 5. `git add` 相关文件（勿密钥）→ `git commit -m "auto: ..."` → `git push origin main`，push 失败重试一次
-6. **方向判对**：对照「生态级 + AI 好用 + 可开发」；偏航（连续 VM 微雕/跳过优先级）则写「方向纠偏」并调优先级
-7. 用 3–6 句总结：做了什么、门禁数字、方向 ok/fix、下一步第一项
+6. **方向判对**：对照「生态级 + AI 好用 + 可开发」；偏航则写「方向纠偏」并调优先级
+7. **CI 硬门禁**：push 后必须用 `.tools/gh/bin/gh.exe`（或 PATH 的 gh）`run list` / `run watch <id> --exit-status` 确认 **conclusion=success** 才算完成。失败则 `run view --log-failed` 本地修复再 push，直到绿；连续 2 轮修不好则 revert 本轮 commit。**CI 红/in_progress 时禁止结束任务**
+8. 用 3–6 句总结：做了什么、门禁数字、**CI run id 与结果**、方向 ok/fix、下一步第一项
 
 ## 最近提交（示例）
 
-- `a2a0552` auto: VM _exec_tern 扩形态 …
-- `20f708d` auto: VM 调用路径压缩 fib22 98.5→~76ms
-- `42724c7` auto: lint --fix 接入生成流水线
+- `6cf0369` fix(ci): 2^64 literal gcc may compile
+- `3491863` fix(ci): native_vm fib22 CI threshold
+- `40b563c` fix(ci): gnu99+_GNU_SOURCE for gcc pthread
+- `f4078f8` fix(ci): CLI tests utf-8 + gentask pytest stub
