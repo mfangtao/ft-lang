@@ -1,17 +1,22 @@
 {
-  "model": "deepseek-v4-pro-ga-260813",
-  "prompt": "repair_user_message (line diff + failure-mode checklist)",
+  "model": "deepseek-v4-pro",
+  "prompt": "repair_user_message pass1=evidence+diagnosis, pass2+=+REPAIR_COUNTER when input unchanged",
   "tasks": [
     "t19_cal",
     "t20_records"
   ],
+  "max_repairs": 2,
   "failed_before": 35,
-  "rescued": 31,
-  "rescue_rate": 0.8857,
+  "rescued": 35,
+  "rescue_rate": 1.0,
+  "pass1_rescued": 34,
+  "pass2_attempted": 1,
+  "pass2_rescued": 1,
+  "stuck_attempts": 1,
   "by_task": {
     "t19_cal": {
       "failed_before": 19,
-      "rescued": 15
+      "rescued": 19
     },
     "t20_records": {
       "failed_before": 16,
@@ -23,246 +28,567 @@
       "task": "t19_cal",
       "sample": "s01",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
-      "ok": false,
-      "after_err": "L2: expected='leap_1900:false' got='leap_1900:true'"
+      "ok": true,
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s02",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s03",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s04",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s05",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
-      "ok": false,
-      "after_err": "L2: expected='leap_1900:false' got='leap_1900:true'"
+      "ok": true,
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s06",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
-      "ok": false,
-      "after_err": "L2: expected='leap_1900:false' got='leap_1900:true'"
+      "ok": true,
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s07",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s08",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s09",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s10",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s11",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s12",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s13",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s14",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s15",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": false,
+          "stuck": false,
+          "after_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
+          "identical_to_input": true
+        },
+        "2": {
+          "ok": true,
+          "stuck": true,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 2
     },
     {
       "task": "t19_cal",
       "sample": "s16",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
-      "ok": false,
-      "after_err": "L2: expected='leap_1900:false' got='leap_1900:true'"
+      "ok": true,
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s17",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s18",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t19_cal",
       "sample": "s19",
       "before_err": "L2: expected='leap_1900:false' got='leap_1900:true'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s02",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s03",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s04",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s05",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s06",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s07",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s09",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s10",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s11",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s13",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s14",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s15",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s16",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s17",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s18",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     },
     {
       "task": "t20_records",
       "sample": "s19",
       "before_err": "L5: expected='rec4:email,qty' got='rec4:email,email,qty'",
       "ok": true,
-      "after_err": ""
+      "after_err": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "stuck": false,
+          "after_err": "",
+          "identical_to_input": false
+        }
+      },
+      "rescued_at": 1
     }
   ]
 }

@@ -57,6 +57,22 @@ keeping its control flow around the failing line keeps the failure.
 - Re-read expected.txt line by line and confirm your program produces each
   line literally, in order."""
 
+# Pass-2+ counter-evidence: the model re-emitted byte-identical source and
+# failed again (t19 residual: fixed wrong belief such as "1900 is leap").
+# Re-asserting the belief cannot help; force literal evaluation of the
+# model's OWN condition on the concrete input from the diff.
+REPAIR_COUNTER = """## Counter-evidence (stuck: your last fix changed nothing)
+Your previous repair reply produced source IDENTICAL to the program that
+failed. The diff above comes from that exact program — emitting it again
+produces the same wrong output. You must change the code at the failing line.
+In your diagnosis, take the concrete input from the first mismatching line
+and evaluate YOUR condition expression literally, operand by operand, from
+the source as written — show each intermediate value (e.g. year%4,
+year%100, year%400 for a leap-year check). If that arithmetic contradicts
+what you believe to be true, the arithmetic from your source wins: fix the
+source, never the expectation.
+"""
+
 
 def line_diff(exp: str, got: str, cap: int = 12) -> str:
     """Compact line-level diff of expected vs actual stdout (mismatches only)."""
@@ -74,8 +90,13 @@ def line_diff(exp: str, got: str, cap: int = 12) -> str:
     return "\n".join(out)
 
 
-def repair_user_message(t: dict, src: str, row: dict) -> str:
-    """Build the repair-turn user message (task + source + evidence)."""
+def repair_user_message(t: dict, src: str, row: dict,
+                        stuck: bool = False) -> str:
+    """Build the repair-turn user message (task + source + evidence).
+
+    stuck=True appends REPAIR_COUNTER: use on pass 2+ when the previous
+    repair reply was byte-identical to its input (re-asserted wrong belief).
+    """
     msg = (
         "Your FT program failed exact-output grading. Fix it.\n"
         f"## Task\n{t['prompt']}\n"
@@ -88,6 +109,8 @@ def repair_user_message(t: dict, src: str, row: dict) -> str:
     )
     if row.get("diff"):
         msg += f"## Line diff (expected vs got)\n{row['diff']}\n"
+    if stuck:
+        msg += REPAIR_COUNTER
     msg += (
         f"## Expected stdout (must match exactly)\n```\n{t['expected']}\n```\n"
         f"{REPAIR_CHECKLIST}\n"
@@ -335,6 +358,8 @@ def main() -> int:
 
     by_id = {t["id"]: t for t in tasks}
     repair_history: list[dict] = []
+    prev_in: dict[str, str] = {}
+    prev_out: dict[str, str] = {}
     g1 = gl
     for pass_no in range(1, max(1, args.max_repairs) + 1):
         fails = [r for r in g1.get("rows", []) if not r.get("ok")]
@@ -346,11 +371,13 @@ def main() -> int:
             t = by_id[tid]
             src = (sol1 / f"{tid}.ft").read_text(encoding="utf-8") \
                 if (sol1 / f"{tid}.ft").exists() else (seed_dir / f"{tid}.ft").read_text(encoding="utf-8")
-            print(f"repair {tid} ...", flush=True)
+            stuck = (pass_no > 1 and tid in prev_out
+                     and prev_out[tid] == prev_in[tid])
+            print(f"repair {tid}{' [stuck]' if stuck else ''} ...", flush=True)
             try:
                 raw = api_chat(
                     api_key, args.model,
-                    repair_user_message(t, src, r),
+                    repair_user_message(t, src, r, stuck=stuck),
                     args.temperature,
                     system=sys_msg,
                 )
@@ -368,6 +395,8 @@ def main() -> int:
                     lint_stats[tid]["n_fixes"] += len(rfixes)
                     print(f"  lint {tid}: {len(rfixes)} fix(es) on repair output")
             (sol1 / f"{tid}.ft").write_text(out_src, encoding="utf-8")
+            prev_in[tid] = src
+            prev_out[tid] = out_src
 
         g1 = grade(sol1, vdir / f"results_repair{pass_no}.json", tasks, tasks_root)
         # keep results_repair.json as pass-1 alias for older readers

@@ -98,6 +98,41 @@ def test_repair_message_without_diff_still_valid():
     assert "How to fix" in msg
 
 
+# ---- pass-2 stuck / counter-evidence -----------------------------------------
+
+def test_stuck_flag_appends_counter_evidence():
+    mod = _load_pipeline()
+    t, src, row = _task_row()
+    row["out"] = "leap_1900:true\nleap_2000:true"
+    msg = mod.repair_user_message(t, src, row, stuck=True)
+    assert "## Counter-evidence" in msg
+    assert "IDENTICAL" in msg
+    assert "operand by operand" in msg
+    assert "arithmetic from your source wins" in msg
+    # still carries the pass-1 evidence blocks
+    assert "## Line diff (expected vs got)" in msg
+    assert "Step 1 — diagnose" in msg
+
+
+def test_default_message_has_no_counter_evidence():
+    mod = _load_pipeline()
+    t, src, row = _task_row()
+    msg = mod.repair_user_message(t, src, row)          # stuck defaults False
+    msg2 = mod.repair_user_message(t, src, row, stuck=False)
+    assert "## Counter-evidence" not in msg
+    assert "## Counter-evidence" not in msg2
+
+
+def test_counter_evidence_position_before_checklist():
+    mod = _load_pipeline()
+    t, src, row = _task_row()
+    msg = mod.repair_user_message(t, src, row, stuck=True)
+    i_counter = msg.index("## Counter-evidence")
+    i_checklist = msg.index("## How to fix")
+    assert i_counter < i_checklist
+    assert i_counter > msg.index("## Line diff")
+
+
 # ---- extract_ft_repair (diagnosis-first replies may have snippet fences) -----
 
 def test_extract_ft_repair_prefers_main_block():
