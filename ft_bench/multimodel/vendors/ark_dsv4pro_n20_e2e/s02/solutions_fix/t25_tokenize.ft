@@ -9,15 +9,15 @@ F main(){
     T c==" "{
       T cur!=""{P(tokens,["num",cur]) cur=""}
     }:{
-      T c=="("{P(tokens,["lparen","("])}
-      :{T c==")"{P(tokens,["rparen",")"])}
-      :{T c=="+"{P(tokens,["op","+"])}
-      :{T c=="-"{P(tokens,["op","-"])}
-      :{T c=="*"{P(tokens,["op","*"])}
-      :{T c=="/"{P(tokens,["op","/"])}
+      T c=="("{T cur!=""{P(tokens,["num",cur]) cur=""} P(tokens,["lparen","("])}
+      :{T c==")"{T cur!=""{P(tokens,["num",cur]) cur=""} P(tokens,["rparen",")"])}
+      :{T c=="+"{T cur!=""{P(tokens,["num",cur]) cur=""} P(tokens,["op","+"])}
+      :{T c=="-"{T cur!=""{P(tokens,["num",cur]) cur=""} P(tokens,["op","-"])}
+      :{T c=="*"{T cur!=""{P(tokens,["num",cur]) cur=""} P(tokens,["op","*"])}
+      :{T c=="/"{T cur!=""{P(tokens,["num",cur]) cur=""} P(tokens,["op","/"])}
       :{cur=C(cur,c)}
       }}}}}}
-    }
+    
     i=i+1
   }
   T cur!=""{P(tokens,["num",cur])}
@@ -29,4 +29,4 @@ F main(){
     j=j+1
   }
   O(C("count:",Sv(m)))
-
+}

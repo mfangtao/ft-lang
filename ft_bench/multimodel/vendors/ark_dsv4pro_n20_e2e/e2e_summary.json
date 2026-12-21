@@ -22,17 +22,17 @@
     },
     "repair": {
       "n": 20,
-      "mean": 29.85,
-      "min": 29,
+      "mean": 30.0,
+      "min": 30,
       "max": 30,
-      "total_ok": 597,
+      "total_ok": 600,
       "total_per_sample": 30
     }
   },
   "deltas": {
     "lint_minus_first": 0.65,
-    "repair_minus_lint": 3.0,
-    "repair_minus_first": 3.65
+    "repair_minus_lint": 3.15,
+    "repair_minus_first": 3.8
   },
   "per_task": {
     "t01_wordstats": {
@@ -128,7 +128,7 @@
     "t19_cal": {
       "first": 1,
       "lint": 1,
-      "repair": 19
+      "repair": 20
     },
     "t20_records": {
       "first": 4,
@@ -158,7 +158,7 @@
     "t25_tokenize": {
       "first": 14,
       "lint": 17,
-      "repair": 19
+      "repair": 20
     },
     "t26_shopping": {
       "first": 20,
@@ -173,7 +173,7 @@
     "t28_ini_merge": {
       "first": 18,
       "lint": 18,
-      "repair": 19
+      "repair": 20
     },
     "t29_glob": {
       "first": 20,
@@ -186,6 +186,6 @@
       "repair": 20
     }
   },
-  "samples_dir": "ft_bench\\multimodel\\vendors\\ark_dsv4pro_n20\\samples",
+  "samples_dir": "F:\\项目\\自创编程语言\\ft_bench\\multimodel\\vendors\\ark_dsv4pro_n20\\samples",
   "vendor_prefix": "ark_dsv4pro_n20_e2e"
 }

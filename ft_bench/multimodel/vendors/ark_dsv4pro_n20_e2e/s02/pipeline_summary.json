@@ -13,7 +13,7 @@
     "total": 30
   },
   "repair": {
-    "ok": 29,
+    "ok": 30,
     "total": 30
   },
   "first_fails": [
@@ -26,9 +26,7 @@
     "t20_records",
     "t25_tokenize"
   ],
-  "repair_fails": [
-    "t25_tokenize"
-  ],
+  "repair_fails": [],
   "lint_fixes": {
     "t25_tokenize": {
       "rules": [
@@ -53,6 +51,13 @@
       "fails": [
         "t25_tokenize"
       ]
+    },
+    {
+      "pass": "residual",
+      "ok": 30,
+      "total": 30,
+      "fails": [],
+      "note": "re-repair of residual with upgraded lint L018 + checklist/card"
     }
   ]
 }

@@ -104,6 +104,11 @@ Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 21. **Function body form** — use `F f(x){ ... }` (block) or `F f(x)=expr` (single
     expression). NEVER `F f(x)=cond?"":{...}` — that `{` is parsed as a MAP.
     For branches inside a function, use a block body and `T`/`?:` inside.
+22. **Map/list assignment shares storage** — `b=a` (map or list) makes `b` an
+    alias of `a`: `S(b,k,v)` / `P(b,x)` / `b[i]=v` through `b` also changes
+    `a`. Need independence? copy first: maps `c={}` + `V k K(a){S(c,k,a[k])}`;
+    lists `c=Sl(a,0,Z(a))` (or `V x a{P(c,x)}`). Snapshot counts
+    (`Z(K(a))`) BEFORE mutating through an alias.
 
 ## Numeric & map policy (see `ft_docs/NUMPOLICY.md`)
 

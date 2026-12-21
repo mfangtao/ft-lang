@@ -27,6 +27,11 @@ Rules (only applied when safe):
   L017  `C(a,b,c)` / `concat(a,b,c)` -> left-nested `C(C(a,b),c)` — both are
         strictly binary builtins (arity 2), so 3+ args always crash at runtime;
         skipped when the user redefines `F C(` / `C=`
+  L018  a `~` loop whose matching `}` is immediately followed by an
+        assignment to a loop-condition variable (`} i=i+1` — the increment
+        escaped the loop) -> remove that `}` (whole-file parse-oracle: the
+        file must fail to parse before and parse after, so a healthy program
+        whose increment legitimately follows the loop is never touched)
 
 Each rewrite is text-level and conservative: pattern-shape is checked so a
 ternary `c ? a : b`, an anchor `fn#a3f2`, or a string/comment body is never
@@ -36,6 +41,9 @@ must fail to parse and the rewritten span must parse — so map-else
 (`If(a, b) {`) are left alone. L015/L016 only act when the parse error class
 itself proves the token is illegal at that spot (the prefix before the error
 position already parsed), so they compose across files with several errors.
+L018 uses the same whole-file parse-oracle as L010-L012 and runs before
+L016, so the real extra `}` is removed instead of the parser-flagged
+trailing one.
 """
 from __future__ import annotations
 
@@ -846,6 +854,12 @@ def _fix_expr_T(src: str) -> Tuple[str, List[LintFix]]:
 _CLOSER_GOT_RE = re.compile(r"got '([)\]}])'")
 _CLOSER_UNEXP_RE = re.compile(r"unexpected token '([)\]}])'")
 
+# L018: a `~` loop head on one line (`~i<n{`). `~` never appears outside
+# loop heads in FT (strings/comments are masked before matching).
+_LOOP_HEAD_RE = re.compile(r"(?<![A-Za-z0-9_])~[^{\n]*\{")
+# assignment right after a closer: `i=i+1` / `i = i + 1` (not `==`)
+_LOOP_INCR_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)")
+
 
 def _fix_stray_closer(src: str) -> Tuple[str, List[LintFix]]:
     """L016: remove the `)` / `]` / `}` the parser explicitly rejected.
@@ -877,6 +891,68 @@ def _fix_stray_closer(src: str) -> Tuple[str, List[LintFix]]:
                              f"remove stray `{closer}` the parser rejected")]
     except Exception:
         return src, []
+
+
+def _fix_loop_incr(src: str) -> Tuple[str, List[LintFix]]:
+    """L018: a `~` loop closed before its own increment — remove that `}`.
+
+    Vendor shape (t25_tokenize): an extra `}` sits between the loop's
+    matching closer and the loop-variable increment (`~i<n{...}` `}`
+    `i=i+1`), so the increment escapes the loop and the next `}` closes
+    `F main` early — the parser then reports a stray trailing `}` /
+    top-level statements, and L016 would delete the *legitimate* main
+    closer instead of the real extra one. Gates: the file must fail to
+    parse, the statement right after the loop's `}` must be `var=...`
+    with `var` named in the loop condition, that assignment must be
+    immediately followed by `}`, and deleting the loop's `}` must make
+    the whole file parse (parse-oracle, like L010-L012). A healthy
+    program parses, so it is never touched.
+    """
+    if _parses(src):
+        return src, []
+    masked = _mask_code(src)
+    n = len(masked)
+    for m in _LOOP_HEAD_RE.finditer(masked):
+        open_pos = m.end() - 1  # the `{` that opens the loop body
+        close_pos = _match_brace(masked, open_pos)
+        if close_pos < 0:
+            continue
+        j = _skip_ws(masked, close_pos + 1)
+        am = _LOOP_INCR_RE.match(masked, j)
+        if not am:
+            continue  # next statement is not an assignment
+        var = am.group(1)
+        cond = masked[m.start():open_pos]  # `~i<n`
+        if not re.search(r"\b" + re.escape(var) + r"\b", cond):
+            continue  # assignment target is not in the loop condition
+        # the assignment statement must be immediately followed by `}`
+        # (so removing the loop closer swallows only the increment)
+        i2, depth = j, 0
+        while i2 < n:
+            c = masked[i2]
+            if c in "([{":
+                depth += 1
+            elif c == "}" and depth == 0:
+                break
+            elif c in ")]" and depth > 0:
+                depth -= 1
+            elif c == "\n" and depth == 0:
+                break
+            i2 += 1
+        if i2 >= n:
+            continue
+        if masked[i2] != "}":
+            k = _skip_ws(masked, i2)  # i2 is the statement-ending newline
+            if k >= n or masked[k] != "}":
+                continue  # other statements sit between increment and `}`
+        out = src[:close_pos] + src[close_pos + 1:]
+        if not _parses(out):
+            continue  # removing this `}` does not repair the file
+        line, col = _line_col(src, close_pos)
+        return out, [LintFix(line, col, "L018",
+                             f"remove `}}` that closed `~{var}` before its "
+                             f"increment (loop increment escaped)")]
+    return src, []
 
 
 _C_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])(C|concat)\(")
@@ -988,8 +1064,11 @@ def lint_source(src: str) -> Tuple[str, List[LintFix]]:
         _fix_hash_comments, _fix_q_if, _fix_let,
         _fix_v_in, _fix_while, _fix_print, _fix_len, _fix_return_kw,
         _fix_if_kw, _fix_w_while, _fix_w_write, _fix_f_ternary_block,
-        # parse-repair first so the AST-based L014 sees a parseable file
-        _fix_expr_T, _fix_stray_closer, _fix_bare_map_keys, _fix_cat_arity,
+        # parse-repair first so the AST-based L014 sees a parseable file;
+        # L018 before L016: remove the real extra `}` (escaped loop
+        # increment) before L016 touches the parser-flagged trailing one
+        _fix_expr_T, _fix_loop_incr, _fix_stray_closer,
+        _fix_bare_map_keys, _fix_cat_arity,
     )
     for _ in range(6):
         round_fixes: List[LintFix] = []

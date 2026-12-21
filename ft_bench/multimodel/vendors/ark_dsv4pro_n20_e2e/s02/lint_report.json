@@ -1,7 +1,7 @@
 {
   "t25_tokenize": {
     "rules": [
-      "L016"
+      "L018"
     ],
     "n_fixes": 1
   }

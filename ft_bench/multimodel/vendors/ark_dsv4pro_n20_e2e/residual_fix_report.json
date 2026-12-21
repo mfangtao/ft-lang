@@ -1,0 +1,70 @@
+{
+  "model": "deepseek-v4-pro-ga-260813",
+  "pairs": [
+    "s02/t25_tokenize",
+    "s08/t28_ini_merge",
+    "s11/t19_cal"
+  ],
+  "results": [
+    {
+      "sample": "s02",
+      "task": "t25_tokenize",
+      "lint_ok": false,
+      "lint_rules": [
+        "L018"
+      ],
+      "rescued": true,
+      "rescued_by": "repair pass 2",
+      "final_error": "",
+      "passes": {
+        "1": {
+          "ok": false,
+          "error": "L3: expected='t2:num:42' got='t2:num:4'\nL4: expected='t3:op:*' got='t3:num:2'\nL5: expected='t4:lparen:(' got='t4:op:*'\nL6: expected='t5:num:7' got='t5:lparen:('\nL7: expected='t6:op:-' got='t6:num:7'\nL8: expected='t7:num:1' got='t7:op:-'\nL9: expected='t8:rparen:)' got='t8:num:1'\nL10: expected='count:9' got='t9:rparen:)'\nL11: expected='<missing>' got='count:10'",
+          "identical_to_input": false
+        },
+        "2": {
+          "ok": true,
+          "error": "",
+          "identical_to_input": false
+        }
+      }
+    },
+    {
+      "sample": "s08",
+      "task": "t28_ini_merge",
+      "lint_ok": false,
+      "lint_rules": [],
+      "rescued": true,
+      "rescued_by": "repair pass 2",
+      "final_error": "",
+      "passes": {
+        "1": {
+          "ok": false,
+          "error": "L8: expected='overrides:3' got='overrides:4'",
+          "identical_to_input": false
+        },
+        "2": {
+          "ok": true,
+          "error": "",
+          "identical_to_input": false
+        }
+      }
+    },
+    {
+      "sample": "s11",
+      "task": "t19_cal",
+      "lint_ok": false,
+      "lint_rules": [],
+      "rescued": true,
+      "rescued_by": "repair pass 1",
+      "final_error": "",
+      "passes": {
+        "1": {
+          "ok": true,
+          "error": "",
+          "identical_to_input": false
+        }
+      }
+    }
+  ]
+}

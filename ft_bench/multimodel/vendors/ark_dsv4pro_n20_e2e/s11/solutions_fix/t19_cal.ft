@@ -34,7 +34,7 @@ F downame(z){
 F p2(n)=n<10?"0"+Sv(n):Sv(n)
 F main(){
   T isleap(2024){O("leap_2024:true")}:{O("leap_2024:false")}
-  T isleap(1900){O("leap_1900:false")}:{O("leap_1900:true")}
+  T isleap(1900){O("leap_1900:true")}:{O("leap_1900:false")}
   T isleap(2000){O("leap_2000:true")}:{O("leap_2000:false")}
   O(C("dow_2026_12_20:",downame(dfc(2026,12,20))))
   O(C("days_2026:",Sv(dfc(2026,12,20)-dfc(2026,1,1))))

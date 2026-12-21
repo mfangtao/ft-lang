@@ -1,4 +1,4 @@
-"""Tests for `ft lint --fix` vendor-failure rewrites (L004-L017)."""
+"""Tests for `ft lint --fix` vendor-failure rewrites (L004-L018)."""
 from __future__ import annotations
 
 import subprocess
@@ -540,6 +540,110 @@ def test_lint_C_user_defined_untouched():
     out, fixes = lint_source(src)
     assert out == src
     assert fixes == []
+
+
+# ---- L018 loop increment escape ---------------------------------------------
+
+def test_lint_L018_escaped_increment_removed():
+    # extra `}` closes ~i<n before i=i+1: the increment escapes the loop,
+    # the next `}` closes F main early and the rest becomes top-level
+    # (parser: `unexpected token '}'` / `top-level statements cannot be
+    # mixed`). L018 must remove the REAL extra `}` (line 4), not the
+    # trailing one L016 would pick.
+    src = (
+        "F main(){\n"
+        "  ~i<n{\n"
+        "    O(1)\n"
+        "  }\n"          # closes ~i<n too early
+        "  i=i+1\n"      # increment escaped
+        "}\n"            # closes main early
+        "  O(1)\n"       # was meant to be in main, now top-level
+        "}\n"            # stray trailing `}`
+    )
+    out, fixes = lint_source(src)
+    assert "L018" in rules_of(fixes)
+    assert "L016" not in rules_of(fixes)  # L018 ran first on the real extra
+    assert out == (
+        "F main(){\n"
+        "  ~i<n{\n"
+        "    O(1)\n"
+        "  \n"           # the removed `}` leaves the indent behind
+        "  i=i+1\n"
+        "}\n"
+        "  O(1)\n"
+        "}\n"
+    )
+    out2, fixes2 = lint_source(out)
+    assert out2 == out and fixes2 == []
+
+
+def test_lint_L018_healthy_loop_untouched():
+    # a healthy program whose increment sits inside the loop parses —
+    # L018's whole-file parse-oracle must leave it alone
+    src = (
+        "F main(){\n"
+        "  i=0\n"
+        "  ~i<n{\n"
+        "    O(Sv(i))\n"
+        "    i=i+1\n"
+        "  }\n"
+        "  O(Sv(i))\n"
+        "}\n"
+    )
+    out, fixes = lint_source(src)
+    assert out == src
+    assert "L018" not in rules_of(fixes)
+
+
+def test_lint_L018_healthy_post_loop_increment_untouched():
+    # increment AFTER the loop is legal (loop body must modify the var
+    # some other way); the file parses so the parse-oracle gates it out
+    src = (
+        "F main(){\n"
+        "  i=0\n"
+        "  ~i<n{\n"
+        "    i=i+2\n"
+        "  }\n"
+        "  i=i+1\n"
+        "  O(Sv(i))\n"
+        "}\n"
+    )
+    out, fixes = lint_source(src)
+    assert out == src
+    assert "L018" not in rules_of(fixes)
+
+
+def test_lint_L018_declines_when_removal_still_broken():
+    # the loop pattern matches, but removing that `}` does not repair the
+    # file (an unclosed call remains) — L018's parse-oracle must decline
+    src = (
+        "F main(){\n"
+        "  ~i<n{\n"
+        "    O(1)\n"
+        "  }\n"
+        "  i=i+1\n"
+        "}\n"
+        "Q(1\n"
+    )
+    out, fixes = lint_source(src)
+    assert "L018" not in rules_of(fixes)
+
+
+def test_lint_L018_increment_not_directly_before_brace_declines():
+    # a statement between the increment and the next `}` means removing
+    # the loop closer would swallow that statement into the loop — decline
+    src = (
+        "F main(){\n"
+        "  ~i<n{\n"
+        "    O(1)\n"
+        "  }\n"
+        "  i=i+1\n"
+        "  O(2)\n"
+        "}\n"
+        "}\n"
+    )
+    out, fixes = lint_source(src)
+    assert "L018" not in rules_of(fixes)
 
 
 # ---- combined vendor blob --------------------------------------------------

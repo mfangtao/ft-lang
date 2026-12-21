@@ -18,11 +18,15 @@ F main(){
   over="[log]\nlevel=debug\nfile=app.log\n\n[net]\nport=443"
   bm=parse(base)
   om=parse(over)
-  merged=bm
+  merged={}
+  V k K(bm){merged[k]=bm[k]}
   overrides=0
   V k K(om){
-    T H(merged,k)==false{overrides=overrides+1}
-    T H(merged,k){T merged[k]!=om[k]{overrides=overrides+1}}
+    T H(merged,k)==false{
+      overrides=overrides+1
+    }:{
+      T G(merged,k,null)!=om[k]{overrides=overrides+1}
+    }
     merged[k]=om[k]
   }
   ks=Srt(K(merged))

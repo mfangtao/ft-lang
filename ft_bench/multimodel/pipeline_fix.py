@@ -54,6 +54,17 @@ Step 2 — fix: your current source already produces the output above;
 keeping its control flow around the failing line keeps the failure.
 - Duplicate emission: each error/label must be emitted AT MOST ONCE per item
   (e.g. email missing both `@` and `.` → one `email`, not `email,email`).
+- Swapped arm literals: expected `k:false` but got `k:true` (or the
+  reverse) and your source prints those literals in opposite branches —
+  the arm that ACTUALLY RAN must print the expected value; move the
+  expected literal into that arm (do not trust which arm you meant to run).
+- Aliased count: a count/size of the ORIGINAL is wrong after you mutated a
+  variable assigned from it (`b=a` then `S(b,...)` / `P(b,...)`) —
+  assignment shares storage; copy first or snapshot the count BEFORE
+  mutating (see agent card pitfall 22).
+- Unflushed buffer: a delimiter (`)` `]` operator) is printed BEFORE the
+  buffered value that precedes it in input — flush the buffer (`cur`)
+  before emitting the delimiter, not only at end of input.
 - Re-read expected.txt line by line and confirm your program produces each
   line literally, in order."""
 

@@ -225,11 +225,11 @@
     {
       "id": "t25_tokenize",
       "ok": false,
-      "error": "FTParseError: 23:3: top-level statements cannot be mixed with F main",
-      "diff": "",
+      "error": "stdout mismatch (8/10 lines match)",
+      "diff": "L8: expected='t7:num:1' got='t7:rparen:)'\nL9: expected='t8:rparen:)' got='t8:num:1'",
       "chars": 627,
       "lines": 32,
-      "out": ""
+      "out": "t0:num:3\nt1:op:+\nt2:num:42\nt3:op:*\nt4:lparen:(\nt5:num:7\nt6:op:-\nt7:rparen:)\nt8:num:1\ncount:9"
     },
     {
       "id": "t26_shopping",

@@ -98,6 +98,46 @@ def test_repair_message_without_diff_still_valid():
     assert "How to fix" in msg
 
 
+def test_checklist_has_swapped_arm_hint():
+    # s11 t19 residual: model prints `k:true` where expected `k:false`
+    # because the two branch arms hold swapped literals
+    mod = _load_pipeline()
+    t, src, row = _task_row()
+    msg = mod.repair_user_message(t, src, row)
+    assert "Swapped arm literals" in msg
+    assert "ACTUALLY RAN" in msg
+
+
+def test_checklist_has_aliased_count_hint():
+    # s08 t28 residual: `merged=bm` shares storage, so Z(K(bm)) after the
+    # merge counts the merged keys (4) instead of base's own (3)
+    mod = _load_pipeline()
+    t, src, row = _task_row()
+    msg = mod.repair_user_message(t, src, row)
+    assert "Aliased count" in msg
+    assert "shares storage" in msg
+    assert "BEFORE" in msg
+
+
+def test_checklist_has_unflushed_buffer_hint():
+    # s02 t25 residual (post-L018): `)` is emitted before the buffered
+    # `1`, so t7/t8 come out swapped vs expected
+    mod = _load_pipeline()
+    t, src, row = _task_row()
+    msg = mod.repair_user_message(t, src, row)
+    assert "Unflushed buffer" in msg
+    assert "before emitting the delimiter" in msg
+
+
+def test_agent_card_documents_assignment_aliasing():
+    # the repair/generate system prompt must carry pitfall 22 — without it
+    # the model writes `merged=bm` and the original's count drifts
+    card = (ROOT / "ft_docs" / "AGENT_CARD.md").read_text(encoding="utf-8")
+    assert "Map/list assignment shares storage" in card
+    assert "pitfall 22" not in card  # numbered inline, not self-referential
+    assert "Snapshot counts" in card
+
+
 # ---- pass-2 stuck / counter-evidence -----------------------------------------
 
 def test_stuck_flag_appends_counter_evidence():

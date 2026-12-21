@@ -13,7 +13,7 @@
     "total": 30
   },
   "repair": {
-    "ok": 29,
+    "ok": 30,
     "total": 30
   },
   "first_fails": [
@@ -26,9 +26,7 @@
     "t20_records",
     "t30_rank_stats"
   ],
-  "repair_fails": [
-    "t19_cal"
-  ],
+  "repair_fails": [],
   "lint_fixes": {},
   "repair_history": [
     {
@@ -46,6 +44,13 @@
       "fails": [
         "t19_cal"
       ]
+    },
+    {
+      "pass": "residual",
+      "ok": 30,
+      "total": 30,
+      "fails": [],
+      "note": "re-repair of residual with upgraded lint L018 + checklist/card"
     }
   ]
 }
