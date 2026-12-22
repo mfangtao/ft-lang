@@ -876,6 +876,27 @@ def cmd_translate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doc(args: argparse.Namespace) -> int:
+    """Generate API docs (Markdown/HTML) from an entry .ft and its imports."""
+    from .doc import default_entry, generate
+
+    entry = args.entry or default_entry()
+    if not entry:
+        print("ft error: doc needs an entry .ft (or ft.json entry / main.ft)",
+              file=sys.stderr)
+        return 1
+    text = generate(entry, fmt=args.format, include_private=args.all)
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"wrote {args.output}")
+    else:
+        try:
+            sys.stdout.write(text)
+        except UnicodeEncodeError:
+            sys.stdout.buffer.write(text.encode("utf-8"))
+    return 0
+
+
 def cmd_lsp(args: argparse.Namespace) -> int:
     """Language Server Protocol server on stdio (JSON-RPC, Content-Length)."""
     from .lsp import serve_stdio
@@ -1039,6 +1060,17 @@ def main(argv=None) -> int:
     q = pkgsub.add_parser("list", help="list installed packages")
     q.add_argument("dir", nargs="?", default=".", help="project dir (default: .)")
     q.set_defaults(func=cmd_pkg, pkg_func=cmd_pkg_list)
+
+    p = sub.add_parser("doc", help="generate API docs (Markdown/HTML) from .ft sources")
+    p.add_argument("entry", nargs="?", default=None,
+                   help="entry .ft (default: ft.json entry or main.ft)")
+    p.add_argument("-o", "--output", default=None,
+                   help="write to file instead of stdout")
+    p.add_argument("--format", choices=("md", "html"), default="md",
+                   help="output format (default: md)")
+    p.add_argument("--all", action="store_true",
+                   help="include private (_-prefixed) declarations")
+    p.set_defaults(func=cmd_doc)
 
     p = sub.add_parser("lsp", help="Language Server over stdio (JSON-RPC)")
     p.add_argument("--stdio", action="store_true",

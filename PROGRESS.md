@@ -5,7 +5,7 @@
 ## 当前进度（截至 2026-12-22）
 
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
-- 门禁：`acceptance2` **57/57** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
+- 门禁：`acceptance2` **58/58** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
 - 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~7ms）
 - VM 已多轮优化至 fib22 **~45ms**（superop、Frame 复用、free 池下穿、`_exec_tern` 行列延迟/slots 复用等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
@@ -42,6 +42,7 @@
 - **native 帧池（Frame/Bind 线程本地自由链）**：诊断 fib22 native 子进程 best ~17ms（20ms 边界仅 15% 余量；`call_value` 每次调用 `frame_new`+`frame_define` 各一次 malloc，fib22 ≈57k 调用 ≈11.5 万次分配）→ `frame_acquire`/`frame_release` TLS 自由链 + binds 回收进 `spare` 免二次 malloc；**闭包捕获帧 `pinned` 不入池**（去 pin 复现验证：逃逸帧被复用成自己子调用的父帧 → `frame_get` 父链成环死循环）；同机交错 A/B fib22 子进程 best **10.1→6.9ms（-32%）**、进程内 9.7→7.55ms，20ms 边界余量 15%→~65%；新增 `closure_escape` 奇偶回归用例（`mk(5)/mk(9)/mk(7)` 后闭包仍各持其值）；文档口径 **~10ms/~5× → ~7ms/~6×** 共 13 处（README×2/ADOPTION/AUDIT/ROADMAP/SHOWCASE/tutorial08/NATIVE_VM+帧池注记/index.html；历史 CHANGELOG/1.4.2 博客不动）；acceptance2 **57/57**
 - **JS `JsonP` 数值装箱对齐 VM/C（ROADMAP P0 残留）**：诊断两处 JS 后端 `JsonP` 与参考语义（VM/native/C）分歧——① `Y(JsonP("2.0"))`/`1e2`/`-0.5` 给 `n`（`JSON.parse` 把 `2.0` 塌成 `2`，`FT_jfix` 只按 `!Number.isInteger` 装箱）② `JsonP("NaN")`/`"Infinity"`/`"-Infinity"` 直接抛 invalid JSON（`JSON.parse` 拒非常量，VM/C/native 均接受且 `Y=f`）→ codegen_js 运行时增 **`FT_jpre` 预扫描**（跟踪字符串/转义 + `{[`:,` 结构状态机，仅值位改写：float 形态数 token 与 NaN/Infinity 包成 `\x01` 标记串，键位/字符串内不动、非法 JSON 仍抛）+ `FT_jfix` 解标记还原 `FT_fl(parseFloat/NaN/Infinity)`；探针 26 例 VM↔JS 全对齐（含嵌套、字符串值 `"2.0"` 不误装、`02`/`2.`/`{bad` 仍报错、`+Infinity` 仍报错）；`test_floatbox` 增 4 组 JsonP 装箱回归 → **24/24**；acceptance2 **57/57**；剩余 VM≠JS 仅 `true`/`1` 键折叠（LIMITS L1 已文档化 VM Python-dict quirk，不修）
 - **公开状态刷新：JS/C 语义对齐（ROADMAP P0 / LIMITS L2·L3·L6·L7）**：cProfile 复测 fib22 无新子热点（`_exec_tern` tottime ~89%，pop/append 外零子热点，best 35.0ms 持平）→ 按第 1 项自带条件顺延 → 「确认更高价值用户可见缺口」发现**公开文档失真**：ROADMAP P0「JS numeric boxing + map-key folding」与多厂商评测均已实际完成，LIMITS L2/L3/L6/L7、C_LIMITS §2·§3 仍标 open/分歧 → **31 例 VM↔JS + 6 例 C 探针 0 分歧**证实已修（`FT_map`→`new Map`+`ft_eq`、`FT_fl` 装箱、缺键三后端均抛 `key not found`、C 137/137）→ 刷新 ROADMAP（P0 两项移入 Done、状态 1.4.7 / acceptance2 57/57 / 91 例）+ LIMITS（L2/L3/L6 标 FIXED、L7 三后端一致、示例清单 43+13+5+30=91）+ C_LIMITS §2·§3 + ACCEPTANCE_ECOSYSTEM 残留 6 + 1.4 博客 Limits 两 bullet；**固化**：diff 集增 `mapkey_float`（40→41，VM/JS/C 键类型+浮点装箱三后端对齐）+ `test_c_mapkey_strict_and_miss_throw_parity`（C 缺键抛错专项，vcvars 感知）；acceptance2 **57/57**
+- **`ft doc` API 文档生成（ROADMAP P1 / #408）**：cProfile 复测 fib22 无新子热点（`_exec_tern` tottime ~89%，除 pop/append 零子热点）按第 1 项自带条件顺延 → 确认更高价值用户可见缺口为 P1 `ft doc`（ACCEPTANCE X2 #408 标未落）→ `ft/doc.py`（`collect_modules` 遍历入口+传递 import → 公开 `F`/`R` 声明 + 紧邻上方 `//`/`#` 文档注释（空行截断）+ `ft.pkg`/`ft.json` 标题/描述；MD/HTML 双渲染，HTML 全量转义）+ CLI `ft doc [entry] [--format md|html] [-o] [--all]`（默认入口 ft.json entry→main.ft）+ `ft_tests/test_doc.py` **10 项**挂进 acceptance2 → **58/58**；文档同步：TOOLCHAIN 命令表、ROADMAP Done（Toolchain 加 `doc`、移除 P1「Module visibility + ft doc」行）、ACCEPTANCE X2 #408 ✅ / X4 #423 可见性 ✅（E202 本就已落）、DIAG_CODES 补 E202 行（修 visibility.py 悬空引用）
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
@@ -79,6 +80,7 @@
 > 已完成：`native 20ms 边界调优（帧池）`（2026-12-22 第 1 项 cProfile 无新子热点按规则顺延 → `call_value` Frame/Bind TLS 自由链 + 闭包 pin；同机 A/B fib22 子进程 best **10.1→6.9ms（-32%）**、20ms 边界余量 15%→~65%，closure_escape 回归用例，文档 13 处 ~10ms/~5×→~7ms/~6×；acceptance2 57/57）；清单第 2 项完成，剩第 1 项 VM 微雕（cProfile 无明确热点）。
 > 已完成：`JS JsonP 数值装箱对齐 VM/C`（2026-12-22 第 1 项 cProfile 复测仍无新热点按规则顺延 → 「确认更高价值用户可见缺口」发现 ROADMAP P0 残留：JS `Y(JsonP("2.0"))`=`n`/`NaN` 抛错 vs VM `f`/接受；`FT_jpre` 结构状态机预扫描 + `FT_jfix` 解标记，26 探针 VM↔JS 全对齐，test_floatbox 24/24，acceptance2 57/57）；剩余 VM≠JS 仅 L1 已文档化 quirk。
 > 已完成：`公开状态刷新（JS/C 语义对齐 P0/L2/L3/L6/L7 文档+固化）`（2026-12-22 第 1 项 cProfile 无新热点顺延 → 31+6 探针 0 分歧证实 ROADMAP P0/LIMITS 多项已修但文档标 open → ROADMAP/LIMITS/C_LIMITS/ACCEPTANCE_ECOSYSTEM/博客刷新 + diff 41 例 + C 缺键抛错专项；acceptance2 57/57）；清单第 1 项 cProfile 无热点继续顺延。
+> 已完成：`ft doc API 文档生成`（2026-12-22 第 1 项 cProfile 无新热点顺延 → P1/#408 用户可见缺口；ft/doc.py + CLI + test_doc 10 项 → acceptance2 **58/58**；TOOLCHAIN/ROADMAP/ACCEPTANCE/DIAG_CODES 同步）；清单第 1 项 cProfile 无热点继续顺延。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -122,6 +124,7 @@
 | 2026-12-22 native 帧池边界调优 | OK | 按优先级做清单第 2 项（第 1 项 cProfile 复测无新子热点，按该项自带条件顺延）；`call_value` 每调用 2 次 malloc → Frame/Bind TLS 池化 + 闭包 pin，fib22 同机 A/B **-32%**、20ms 边界余量 15%→~65%，closure_escape 回归守住逃逸帧语义，文档 13 处口径同步，对齐「可开发 + 生态级」 | — |
 | 2026-12-22 JS JsonP 数值装箱对齐 | OK | 按优先级做清单第 1 项（cProfile 复测无新热点，按该项自带条件顺延）→ 按「确认更高价值用户可见缺口」发现 ROADMAP P0 残留：JS 后端 `JsonP("2.0")` 丢 float 标签、`JsonP("NaN")` 抛错（VM/C/native 均 `f`/接受）；`FT_jpre` 预扫描 + `FT_jfix` 解标记使 JS 与参考语义对齐，26 探针全对齐、test_floatbox 24/24、acceptance2 57/57，直接对齐「生态级 + AI 好用」（跨后端 JSON 语义一致） | — |
 | 2026-12-22 公开状态刷新（JS/C 语义对齐文档） | OK | 第 1 项 cProfile 无新热点按自带条件顺延 → 「确认更高价值用户可见缺口」发现 ROADMAP 两个 P0 与 LIMITS L2/L3/L6/L7、C_LIMITS §2·§3 均标 open/分歧但实测已修（31 例 VM↔JS + 6 例 C 探针 0 分歧），公开状态失真会误导贡献者与读文档的生成器；刷新 5 处文档 + 2 处测试固化（diff 41 例三后端 + C 缺键抛错专项），acceptance2 57/57，对齐「生态级 + AI 好用」 | — |
+| 2026-12-22 `ft doc` API 文档生成 | OK | 第 1 项 cProfile 复测无新热点按自带条件顺延 → 「确认更高价值用户可见缺口」命中 ROADMAP P1 / ACCEPTANCE X2 #408 `ft doc`（包生态公开缺口）；MD/HTML 双格式 + 文档注释提取 + 私有边界（E202 同源 `_` 约定），test_doc 10 项挂 acceptance2 → **58/58**，直接对齐「生态级 + 可开发」（包作者一键出 API 文档） | — |
 
 
 ## 执行约定（定时任务）

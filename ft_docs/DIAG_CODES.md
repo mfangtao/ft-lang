@@ -13,6 +13,7 @@
 | **E004** | 语法错误（parse） | `expected ')', got '}'` |
 | **E005** | 词法错误（lex） | `unterminated string` / `bad char '@'` |
 | **E201** | 二元运算字面量类型不兼容 | `cannot apply '+' to int and str literals` |
+| **E202** | 跨模块使用私有名（`F _name` / `R _Name` 仅本文件可见） | `private name '_helper' of lib.ft is not visible here` |
 
 ## 警告（severity: `warn`，退出码 0）
 

@@ -8,7 +8,7 @@ Public status for **FT 1.4.7** (2026-12-22). Internal planning lives in `ft_docs
 | Area | Shipped |
 |---|---|
 | **Language** | Glyph surface `F R V T ~ ? :`, records, lambdas, collections, `break/continue`, `Guard`, Result API |
-| **Toolchain** | `run` `check` `fmt` `build` `buildc` `buildw` `buildx` `nativevm` `native` `repl` `lsp` `test` `pkg` `doctor` |
+| **Toolchain** | `run` `check` `fmt` `build` `buildc` `buildw` `buildx` `nativevm` `native` `repl` `lsp` `test` `pkg` `doctor` `doc` |
 | **Backends** | Python stack VM · standalone **JS** · **native C99** (builtins **137/137** vs VM) · freestanding **WASM** (9 cookbook programs) |
 | **JS ↔ VM 语义对齐** | map 键端到端类型严格（`FT_map`→`new Map` + `ft_eq` 查找，`{1:0}` ≢ `{"1":0}`，缺键抛 `key not found`）· float 装箱 `Y(2.0)=="f"`（`FT_fl` + `JsonP` `FT_jpre`）——31 例探针 0 分歧，`test_semdec_j1`/`test_floatbox` 固化（was items 157/242, LIMITS L2/L3/L7） |
 | **Native VM** | `ft_native/ftvm.c` — `fib(22)` ~7 ms vs ~45 ms on the Python VM |
@@ -18,14 +18,13 @@ Public status for **FT 1.4.7** (2026-12-22). Internal planning lives in `ft_docs
 | **Examples** | 5 CLI forms (`todo` `inv` `notes` `logs` `wc`) · 91 runnable samples (cookbook 43 + golden 30 + root 13 + cli 5) |
 | **Quality** | 1000+ tests · acceptance2 **57/57** · `run_all_evals` **97/97** · fuzz (0 crashes) · golden 30/30 |
 | **Ecosystem gates** | E1–E10 green ([ft_docs/ACCEPTANCE_ECOSYSTEM.md](../ft_docs/ACCEPTANCE_ECOSYSTEM.md)) |
-| **Docs / site** | 8-lesson tutorial · API + Py/JS→FT migrate pages · AGENT_CARD · SHOWCASE · ADOPTION · blog |
+| **Docs / site** | 8-lesson tutorial · API + Py/JS→FT migrate pages · AGENT_CARD · SHOWCASE · ADOPTION · blog · **`ft doc`** API 文档生成（MD/HTML，E202 可见性边界） |
 
 ## Next · 下一步
 
 | Priority | Item |
 |---|---|
 | **P1** | Stronger gradual type checker (catch real type errors without changing runtime semantics) |
-| **P1** | Module visibility / export rules + `ft doc` package docs |
 | **P1** | Performance: VM hot-path work and a documented C `O2` release path |
 | **P2** | More installable sample packages (`ft pkg`) |
 | **P2** | CI matrix live on Win/Linux/macOS (local Win fully verified today; CI documented in `ft_docs/CI.md`) |

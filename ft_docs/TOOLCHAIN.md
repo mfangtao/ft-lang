@@ -13,6 +13,7 @@ python -m ft check --json file.ft  # 同上，JSON 诊断数组（见 DIAG_CODES
 python -m ft fmt --check file.ft   # CI：已格式化则 0，否则 1 并打印 diff
 python -m ft test [dir|file]   # 跑 *_test.ft / 含 Assert / // test: 的程序
 python -m ft lint --fix file.ft [-w]  # 安全修复：# 注释、?→T、去 let、伪关键字 W/If、裸 map 键、表达式位 T、多余括号、C 三参、循环增量逃逸等 L001–L018
+python -m ft doc file.ft        # 生成 API 文档（Markdown；--format html、-o 文件、--all 含私有）
 python -m ft parse file.ft     # 仅语法
 python -m ft disasm file.ft    # 字节码
 python -m ft new demo_app      # 脚手架：main.ft + ft.json + README + 测试
