@@ -330,6 +330,33 @@ def test_gen_fix_still_reports_check_fail(tmp_path):
     assert "[gen] FAIL check" in r.stderr
 
 
+# ---- release O2 path -------------------------------------------------------
+
+def test_release_o2_flags():
+    """Release path contract (ft_docs/TOOLCHAIN.md「发布构建」):
+    ft native / ft buildx compile commands are fixed at O2; buildc's manual
+    reference commands are documented O2. Fake compilers: the command string
+    is built before the subprocess runs — a missing binary just returns
+    ok=False with cmd intact (temp dir keeps obj-cleanup harmless)."""
+    import tempfile
+    from ft.codegen_c import compile_c_to_exe
+    from ft.codegen_native import compile_multi_to_exe
+
+    fake_gcc = {"kind": "gcc", "cc": "ft-no-such-cc", "vcvars": None}
+    fake_cl = {"kind": "cl", "cc": "cl", "vcvars": None}
+    with tempfile.TemporaryDirectory() as d:
+        c = str(Path(d) / "no_such.c")
+        exe = str(Path(d) / "no_such.exe")
+        _, cmd, _ = compile_c_to_exe(c, exe, fake_gcc)
+        assert "-O2" in cmd and "-std=c99" in cmd, cmd
+        _, cmd, _ = compile_c_to_exe(c, exe, fake_cl)
+        assert "/O2" in cmd and "/std:c11" in cmd, cmd
+        _, cmd, _ = compile_multi_to_exe([c], exe, fake_gcc)
+        assert "-O2" in cmd and "-std=gnu99" in cmd, cmd
+        _, cmd, _ = compile_multi_to_exe([c], exe, fake_cl)
+        assert "/O2" in cmd and "/std:c11" in cmd, cmd
+
+
 if __name__ == "__main__":
     import sys as _sys
     _sys.path.insert(0, str(ROOT))

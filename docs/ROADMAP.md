@@ -16,18 +16,18 @@ Public status for **FT 1.4.7** (2026-12-22). Internal planning lives in `ft_docs
 | **Generation eval** | generate→lint→grade→repair 流水线 · multimodel **30 题** · 多厂商评测（DeepSeek / 豆包 / ark N=20）e2e repair **30/30** |
 | **Install** | Scoop (`ft-scoop`) · Homebrew (`homebrew-ft`) · zipapp; release tags auto-bump both taps |
 | **Examples** | 5 CLI forms (`todo` `inv` `notes` `logs` `wc`) · 91 runnable samples (cookbook 43 + golden 30 + root 13 + cli 5) |
-| **Quality** | 1000+ tests · acceptance2 **57/57** · `run_all_evals` **97/97** · fuzz (0 crashes) · golden 30/30 |
+| **Quality** | 1000+ tests · acceptance2 **59/59** · `run_all_evals` **97/97** · fuzz (0 crashes) · golden 30/30 |
 | **Ecosystem gates** | E1–E10 green ([ft_docs/ACCEPTANCE_ECOSYSTEM.md](../ft_docs/ACCEPTANCE_ECOSYSTEM.md)) |
 | **Docs / site** | 8-lesson tutorial · API + Py/JS→FT migrate pages · AGENT_CARD · SHOWCASE · ADOPTION · blog · **`ft doc`** API 文档生成（MD/HTML，E202 可见性边界） |
 | **Packages** | 8 installable sample packages (`math` `text` `jsonx` `stat` `timefmt` `path` `rand` `listx`) |
 | **CI matrix** | Live on Win/Linux/macOS (`.github/workflows/ci.yml`: `unit-windows`/`unit-macos`/ubuntu `acceptance` run `acceptance2`, plus `pages` deploy) |
+| **Performance** | VM hot-path rounds (fib22 ~45 ms in-process) · documented **C `O2` release path** — `ft native`/`buildx` default O2, `buildc` manual O2 commands in [TOOLCHAIN](../ft_docs/TOOLCHAIN.md#发布构建o2-release-path), locked by `test_release_o2_flags` |
 
 ## Next · 下一步
 
 | Priority | Item |
 |---|---|
 | **P1** | Stronger gradual type checker (catch real type errors without changing runtime semantics) |
-| **P1** | Performance: VM hot-path work and a documented C `O2` release path |
 
 Non-goals for now: macros/metaprogramming, BigInt in the VM, JIT (prefer the C backend / `nativevm` path).
 

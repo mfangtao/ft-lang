@@ -4,9 +4,9 @@
 python -m ft run file.ft       # 栈式 VM 执行
 python -m ft build file.ft     # 编译为独立 file.js（Node 可跑，无 Python）
 python -m ft buildc file.ft    # 编译为独立 file.c（C99，单文件内嵌运行时）
-python -m ft native file.ft    # 生成 .c → 调本机 C 编译器 → 生成 .exe 并运行
-python -m ft buildc file.ft    # 编译为独立 file.c（C99 单文件）
-python -m ft native file.ft    # 生成 .c → 本机 C 编译器（MSVC/gcc/clang）→ 运行 exe
+python -m ft native file.ft    # 生成 .c → 调本机 C 编译器（O2）→ 生成 .exe 并运行
+python -m ft buildx file.ft    # 字节码链入 ftvm → 独立 exe（O2）
+python -m ft nativevm file.ft  # 同 buildx，构建到临时目录并直接运行
 python -m ft gen file.ft       # 生成管道：check → fmt --check → run（任一步失败退出非 0）
 python -m ft check file.ft     # 静态检查（未定义名、参数个数、记录字段）
 python -m ft check --json file.ft  # 同上，JSON 诊断数组（见 DIAG_CODES.md）
@@ -92,7 +92,7 @@ F add#a1(a,b)=a+b   # #a1 为稳定 ID，改名时 AI 可锚定，词法忽略
 - 记录字段是否声明
 - 未知类型名（警告）
 
-诊断码 E001–E005 / W101–W104 与 JSON 格式见 t_docs/DIAG_CODES.md。
+诊断码 E001–E005 / W101–W104 与 JSON 格式见 ft_docs/DIAG_CODES.md。
 
 ## 独立 JS
 
@@ -105,12 +105,12 @@ node file.js
 
 ## 原生后端（C99）
 
-t buildc 把 FT 程序编译成**单个自包含 C99 文件**（内嵌值运行时与已支持内置
+ft buildc 把 FT 程序编译成**单个自包含 C99 文件**（内嵌值运行时与已支持内置
 O G P C Sp Rg 等），不需要 Python / Node 即可运行。未实现的内置
 （`Read/Write/App/Exist/JsonP/JsonS/Now/FmtTime/Since/Match/Lines/Pad`）
 在 **编译期报错**，不会静默编成 `env_get`（见 `C_LIMITS.md`）：
 
-`ash
+```bash
 python -m ft buildc file.ft -o file.c
 gcc -O2 -std=c99 -o file file.c -lm          # 或 clang / MinGW
 # Windows MSVC:
@@ -118,12 +118,42 @@ gcc -O2 -std=c99 -o file file.c -lm          # 或 clang / MinGW
 ./file
 
 python -m ft native file.ft                  # 一步：生成 + 编译 + 运行
-`
+```
 
-t native 自动探测编译器（MSVC cl / gcc / clang / tcc）。语义与
-t run（栈式 VM）一致：floor 除法与取模、末表达式为返回值、dict 迭代产出
+ft native 自动探测编译器（MSVC cl / gcc / clang / tcc）。语义与
+ft run（栈式 VM）一致：floor 除法与取模、末表达式为返回值、dict 迭代产出
 (k,v) 对、字符串按码点计长。已知限制：整数为 int64（非任意精度），内存只分
 不释（短进程无妨）。
 
 本机（开发机）已验证：MSVC 19.50（VS 18 Community + vcvars64）可编译；
-t_examples/fib.ft 原生运行输出 55 / 6765，与 VM 一致。
+ft_examples/fib.ft 原生运行输出 55 / 6765，与 VM 一致。
+
+### 发布构建（O2 release path）
+
+发布二进制一律走 **O2 优化**。`ft native` / `ft buildx` 的编译命令由工具链
+固定 O2（`ft_tests/test_toolchain.py::test_release_o2_flags` 锁定，不随环境
+漂移）；`ft buildc` 产出 C 源，编译器与优化级由你选择，发布时用下方 O2 命令。
+
+| 路径 | 命令 | 默认优化级 |
+|---|---|---|
+| 一步出货（生成 + 编译 + 运行） | `python -m ft native file.ft` | MSVC `/nologo /O2 /utf-8 /std:c11`；gcc/clang `-O2 -std=c99 -pthread -lm` |
+| C 源分发（自己掌控编译） | `python -m ft buildc file.ft -o file.c` + 手动编译 | 自选；发布用下方 O2 命令 |
+| 字节码 → ftvm exe | `python -m ft buildx file.ft`（或 `nativevm`） | MSVC `/nologo /O2 /utf-8 /std:c11`；gcc/clang `-O2 -std=gnu99 -D_GNU_SOURCE -lpthread` |
+
+手动编译 `buildc` 产物的 O2 发布命令：
+
+```bash
+# gcc / clang / MinGW
+gcc -O2 -std=c99 -pthread -o file file.c -lm
+# Windows MSVC（vcvars64.bat 环境内）
+cl /nologo /O2 /utf-8 /std:c11 file.c /Fe:file.exe
+```
+
+- **验证**：产物输出须与 `python -m ft run file.ft` 逐行一致
+  （`ft_examples/fib.ft` → 55 / 6765）；C↔VM 差分门禁见
+  `ft_tests/test_c_codegen.py`。
+- **性能参照**：`ft_docs/PERF.md` — native C fib(24) ~4.4 ms（VM ~1074 ms）。
+- 可选强化：手动编译时可追加 `-O3` / `-flto` / `strip`（门禁固定 O2，
+  extra 标志不保证所有编译器可用）。
+- 调试走 VM 侧：`ft run` / `ft debug`；`native`/`buildx` 产物是优化后的
+  release 二进制，不接调试器。
