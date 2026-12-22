@@ -12,8 +12,10 @@
 | **E003** | 未知记录 / 字段不存在 | `unknown record 'Pt'` / `record Pt has no field 'z'` |
 | **E004** | 语法错误（parse） | `expected ')', got '}'` |
 | **E005** | 词法错误（lex） | `unterminated string` / `bad char '@'` |
-| **E201** | 二元运算字面量类型不兼容 | `cannot apply '+' to int and str literals` |
+| **E201** | 二元运算类型不兼容（字面量或环境已知类型） | `cannot apply '+' to int and str literals` |
 | **E202** | 跨模块使用私有名（`F _name` / `R _Name` 仅本文件可见） | `private name '_helper' of lib.ft is not visible here` |
+| **E203** | 调用不可调用值（已知非函数类型） | `not callable: int` / `not callable: str` |
+| **E204** | 索引不可索引值（已知 int/float/bool/null/record/func 类型） | `not indexable: int` |
 
 ## 警告（severity: `warn`，退出码 0）
 
@@ -25,17 +27,28 @@
 | **W104** | 缺少 `main()` | `no main()` |
 | **W201** | 字面量类型与标注不匹配 | `g() parameter 'x' is 's' but got a int literal` / `h() declares 's' but returns a int literal` |
 
-## 类型检查 v2 说明（E201 / W201）
+## 类型检查 v2 说明（E201 / E203 / E204 / W201）
 
 - **字面量类型推断**：`int`/`float`/`str`/`bool`/`list`/`map`/`record`/`Result`。
-  变量、调用、索引等表达式视为 unknown，永不触发 E201/W201（避免误报）。
-- **E201（二元运算不兼容）**：仅当**两侧都是已知字面量类型**且明显不兼容时触发。
-  例如 `1+"a"` / `"a"+1`（数+串）以及 `1-"a"` / `2*"x"`（算术用于串/表/映射）。
-- **运行期仍强制转换**：VM 的 `+` 在任一侧为串时做字符串拼接（`1+"a"` → `"1a"`），
-  `- * / %` 会尝试数值转换。E201 是**静态检查层面的严格拒绝**，用于捕捉疑似 bug；
-  运行期并不报错。二者刻意不一致：`ft check` 拒绝，`ft run` 仍可运行。
-- **W201（标注 vs 字面量）**：调用时实参字面量与被调函数参数标注类型冲突，
-  或函数返回标注类型与尾表达式字面量冲突，均只给 warn。参数/返回无标注时永不触发。
+  调用、索引等结果表达式视为 unknown，永不触发 E201/E203/E204/W201（避免误报）。
+- **函数级环境类型**：`x=expr` 绑定、参数标注（`n`→num、`s`→str、`b`→bool、
+  `l`→list、`m`→map、`f`→func、`u`→null）与 `V x [同型字面量列表]` / `V x "串"`
+  循环变量会把已知类型记入当前函数环境；重绑为未知表达式即清除。
+  赋值是**函数作用域**（与运行时一致：`T`/`~`/`V` 块内重绑影响函数后续）。
+- **E201（二元运算不兼容）**：仅当**两侧都是已知类型**（字面量或环境）且明显不兼容时触发。
+  例如 `1+"a"` / `"a"+1`（数+串）、`true+1` / `null*2` / `[1]+1` / `m+m`
+  （运行期即报 `not a number` 的对）以及 `1-"a"` / `2*"x"`（算术用于串/表/映射）。
+- **E203（不可调用）**：被调用表达式已知为非 `func` 类型时触发——字面量
+  `5(1)`、`"x"()` 或环境中的 `x=5; x(1)`（运行期 `not callable`）。
+- **E204（不可索引）**：被索引对象已知为 int/float/bool/null/record/func 时触发
+  （运行期 `index get: not indexable`）。list/map/str 不触发。
+- **运行期语义**：VM 的 `+` 在任一侧为串时做字符串拼接（`1+"a"` → `"1a"`，
+  `true+"a"` → `"truea"`）——E201 对数+串是**静态检查层面的严格拒绝**（疑似 bug），
+  `ft check` 拒绝而 `ft run` 仍可运行，二者刻意不一致。其余不兼容对
+  （`true+1` / `null*2` / `[1]+1` / `m+m` / `1-"a"` / `"a"%2` 等）运行期即报
+  `not a number`，E201 只是提前到静态阶段报出。
+- **W201（标注 vs 类型）**：调用时实参已知类型与被调函数参数标注类型冲突，
+  或函数返回标注类型与尾表达式已知类型冲突，均只给 warn。参数/返回无标注时永不触发。
 
 ## JSON 输出格式
 

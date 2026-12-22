@@ -1,4 +1,5 @@
-"""Static checker for FT: unknown names, arity, shadowing, unused params."""
+"""Static checker for FT: unknown names, arity, shadowing, unused params,
+plus gradual type checks (E201/E203/E204/W201) over literal and env types."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,7 +26,16 @@ KNOWN_TYPES = {"n", "s", "b", "l", "m", "u", "f", "any", ""}
 # letter annotation names in KNOWN_TYPES. `None` means "unknown / not a
 # literal we can type" — never flagged.
 NUMERIC = {"int", "float"}
-_BAD_ARITH = {"str", "list", "map"}  # clearly non-numeric for - * / %
+_BAD_ARITH = {"str", "list", "map", "bool", "null", "record", "Result", "func"}
+# non-indexable object types (runtime: `index get: not indexable`)
+_NOT_INDEXABLE = {"bool", "null", "record", "Result", "func"}
+# pseudo-type for annotated params `(a:n)` — any numeric
+_ANN_TO_TYPE = {"n": "num", "s": "str", "b": "bool", "l": "list",
+                "m": "map", "f": "func", "u": "null"}
+
+
+def _is_num(t: Optional[str]) -> bool:
+    return t in NUMERIC or t == "num"
 
 
 def infer_type(n: A.Node) -> Optional[str]:
@@ -71,37 +81,47 @@ def _binop_result_type(op: str, lt: Optional[str], rt: Optional[str]) -> Optiona
             return "str"
         if lt == "list" and rt == "list":
             return "list"
-        if lt in NUMERIC and rt in NUMERIC:
+        if _is_num(lt) and _is_num(rt):
             return "float" if "float" in (lt, rt) else "int"
         return None
     if op in ("-", "*", "/"):
-        if lt in NUMERIC and rt in NUMERIC:
+        if _is_num(lt) and _is_num(rt):
             return "float" if ("float" in (lt, rt) or op == "/") else "int"
         return None
     if op == "%":
-        if lt in NUMERIC and rt in NUMERIC:
+        if _is_num(lt) and _is_num(rt):
             return "int"
         return None
     return None
 
 
 def _binop_incompatible(op: str, lt: Optional[str], rt: Optional[str]) -> bool:
-    """True when two *known* literal types are clearly incompatible under `op`.
+    """True when two *known* types are clearly incompatible under `op`.
 
-    Only fires when BOTH sides have a known literal type — variables / calls
-    (unknown) are never flagged, so this is a strict-but-narrow check. The VM
-    still coerces at runtime (e.g. `1 + "a"` → `"1a"`); the checker rejects it
-    statically as a likely bug (see DIAG_CODES.md E201).
+    Only fires when BOTH sides have a known type (literal or env-tracked) —
+    unknown variables / calls are never flagged, so this is a strict-but-narrow
+    check. The VM still coerces some pairs at runtime (e.g. `1 + "a"` → `"1a"`,
+    `true + "a"` → `"truea"`); the checker rejects the number+string family
+    statically as a likely bug (see DIAG_CODES.md E201). Pairs that raise at
+    runtime (`true+1`, `null*2`, `[1]+1`, `map+map`) are always flagged.
     """
     if lt is None or rt is None:
         return False
     if op == "+":
-        a_num, b_num = lt in NUMERIC, rt in NUMERIC
+        a_num, b_num = _is_num(lt), _is_num(rt)
         a_str, b_str = lt == "str", rt == "str"
-        # number + string (the `1 + "a"` family) — both directions
-        return (a_num and b_str) or (a_str and b_num)
+        if a_str or b_str:
+            # str involved: only the num+str family is flagged (existing
+            # strictness); list/bool/null/map + str all coerce at runtime.
+            return (a_num and b_str) or (a_str and b_num)
+        # no str on either side: only num+num and list+list are legal
+        if a_num and b_num:
+            return False
+        if lt == "list" and rt == "list":
+            return False
+        return True
     if op in ("-", "*", "/", "%"):
-        # str / list / map are clearly non-numeric for arithmetic
+        # str / list / map / bool / null / record / func are non-numeric
         return lt in _BAD_ARITH or rt in _BAD_ARITH
     return False
 
@@ -114,7 +134,7 @@ def _lit_matches_annotation(ann: str, lit: Optional[str], records: Set[str]) -> 
         return True
     base = ann.split("<")[0].strip()
     if base == "n":
-        return lit in NUMERIC
+        return _is_num(lit)
     if base == "s":
         return lit == "str"
     if base == "b":
@@ -205,6 +225,9 @@ class Checker:
         self.records: Dict[str, Set[str]] = {}
         self.scopes: List[Set[str]] = []
         self.shadowed: Set[str] = set()  # builtin names rebound in this fn
+        # function-level name → known type (assignment is function-scoped in
+        # the runtime; None / missing = unknown → never flagged)
+        self.env: Dict[str, Optional[str]] = {}
 
     def err(self, n, msg: str, code: str = "E000") -> None:
         self.diags.append(Diag("error", getattr(n, "line", 0), getattr(n, "col", 0), code, msg))
@@ -222,6 +245,36 @@ class Checker:
             if name in s:
                 return True
         return name in BUILTINS or name in self.fn_sigs or name in self.records
+
+    def type_of(self, n: A.Node) -> Optional[str]:
+        """Env-aware static type of an expression, or None if unknown."""
+        if isinstance(n, A.Name):
+            return self.env.get(n.id)
+        if isinstance(n, A.BinOp):
+            return _binop_result_type(n.op, self.type_of(n.left), self.type_of(n.right))
+        if isinstance(n, A.UnOp):
+            t = self.type_of(n.expr)
+            if n.op == "-":
+                return t if _is_num(t) else None
+            return "bool" if n.op == "!" else None
+        if isinstance(n, A.IfExpr):
+            a, b = self.type_of(n.then), self.type_of(n.other)
+            return a if (a is not None and a == b) else None
+        if isinstance(n, A.Call):
+            if isinstance(n.fn, A.Name) and n.fn.id in ("Ok", "Err"):
+                return "Result"
+            return None
+        return infer_type(n)
+
+    def _ann_type(self, ann: str) -> Optional[str]:
+        if not ann:
+            return None
+        base = ann.split("<")[0].strip()
+        if base in self.records:
+            return "record"
+        if base in ("Ok", "Err"):
+            return "Result"
+        return _ANN_TO_TYPE.get(base)
 
     def check_program(self, prog: A.Program) -> List[Diag]:
         for d in prog.decls:
@@ -251,15 +304,21 @@ class Checker:
     def check_fn(self, d: A.FnDef) -> None:
         self.shadowed = set()
         self.scopes = [set(p[0] for p in d.params)]
+        saved_env = self.env
+        self.env = {}
+        for pname, ann in d.params:
+            t = self._ann_type(ann)
+            if t is not None:
+                self.env[pname] = t
         for pname, _ in d.params:
             if pname in BUILTINS:
                 self.shadowed.add(pname)
         for s in d.body:
             self.stmt(s)
-        # return-type vs tail-expression literal (W201)
+        # return-type vs tail-expression type (W201)
         tail = self._tail_expr(d.body)
         if d.ret and tail is not None:
-            lt = infer_type(tail)
+            lt = self.type_of(tail)
             if not _lit_matches_annotation(d.ret, lt, self.records):
                 self.warn(tail, f"{d.name}() declares {d.ret!r} but returns a "
                                 f"{lt} literal", "W201")
@@ -269,6 +328,7 @@ class Checker:
         for pname, _ in d.params:
             if pname not in used:
                 self.warn(d, f"unused parameter {pname!r} in {d.name}()", "W101")
+        self.env = saved_env
 
     @staticmethod
     def _tail_expr(body: List[A.Node]) -> Optional[A.Node]:
@@ -286,10 +346,15 @@ class Checker:
             for ix in n.indices:
                 self.expr(ix)
             self.define(n.name, n)
+            if not n.indices:
+                # plain bind/rebind — always overwrite (rebind to unknown clears)
+                self.env[n.name] = self.type_of(n.value)
+            # index-assign (x[i]=e) does not change x's type
         elif isinstance(n, A.MultiAssign):
             self.expr(n.value)
             for name in n.names:
                 self.define(name, n)
+                self.env[name] = None  # destructured elements unknown
         elif isinstance(n, A.While):
             self.expr(n.cond)
             self.scopes.append(set())
@@ -300,6 +365,7 @@ class Checker:
             self.expr(n.iterable)
             self.scopes.append(set())
             self.define(n.var, n)
+            self.env[n.var] = self._elem_type(n.iterable)
             for s in n.body:
                 self.stmt(s)
             self.scopes.pop()
@@ -321,11 +387,36 @@ class Checker:
             self.fn_sigs[n.name] = (len(n.params), n.ret)
             self.fn_params[n.name] = list(n.params)
             self.scopes.append(set(p[0] for p in n.params))
+            saved_env = self.env
+            self.env = {}
+            for pname, ann in n.params:
+                t = self._ann_type(ann)
+                if t is not None:
+                    self.env[pname] = t
             for s in n.body:
                 self.stmt(s)
+            self.env = saved_env
             self.scopes.pop()
         else:
             self.expr(n)
+
+    @staticmethod
+    def _elem_type(iterable: A.Node) -> Optional[str]:
+        """Element type of a for-each iterable when statically obvious."""
+        if isinstance(iterable, A.Str):
+            return "str"
+        if isinstance(iterable, A.ListLit) and iterable.items:
+            t = None
+            for it in iterable.items:
+                ti = infer_type(it)
+                if ti is None:
+                    return None
+                if t is None:
+                    t = ti
+                elif ti != t:
+                    return None
+            return t
+        return None
 
     def check_arity(self, n: A.Call, fname: str) -> None:
         if fname in self.fn_sigs:
@@ -340,8 +431,8 @@ class Checker:
                 self.err(n.fn, f"{fname} expects {want} args, got {k}", "E002")
 
     def check_call_arg_types(self, n: A.Call, fname: str) -> None:
-        """Warn (W201) when a call passes a literal that contradicts an
-        annotated parameter type of a user-defined function."""
+        """Warn (W201) when a call passes a value whose known type
+        contradicts an annotated parameter type of a user-defined function."""
         params = self.fn_params.get(fname)
         if not params:
             return
@@ -351,7 +442,7 @@ class Checker:
             ann = params[i][1]
             if not ann:
                 continue
-            lt = infer_type(arg)
+            lt = self.type_of(arg)
             if not _lit_matches_annotation(ann, lt, self.records):
                 self.warn(arg, f"{fname}() parameter {params[i][0]!r} is {ann!r} "
                                 f"but got a {lt} literal", "W201")
@@ -363,7 +454,7 @@ class Checker:
         elif isinstance(n, A.BinOp):
             self.expr(n.left)
             self.expr(n.right)
-            lt, rt = infer_type(n.left), infer_type(n.right)
+            lt, rt = self.type_of(n.left), self.type_of(n.right)
             if _binop_incompatible(n.op, lt, rt):
                 self.err(n, f"cannot apply {n.op!r} to {lt} and {rt} literals", "E201")
         elif isinstance(n, A.UnOp):
@@ -372,6 +463,10 @@ class Checker:
             self.expr(n.fn)
             for a in n.args:
                 self.expr(a)
+            # E203: callee has a known non-function type (literal or env)
+            ct = self.type_of(n.fn)
+            if ct is not None and ct != "func":
+                self.err(n.fn, f"not callable: {ct}", "E203")
             if isinstance(n.fn, A.Name):
                 if n.fn.id in self.shadowed:
                     self.warn(n.fn, f"call to {n.fn.id!r} resolves to local, not builtin", "W102")
@@ -383,6 +478,10 @@ class Checker:
         elif isinstance(n, A.Index):
             self.expr(n.obj)
             self.expr(n.index)
+            # E204: object has a known non-indexable type
+            ot = self.type_of(n.obj)
+            if ot in _NOT_INDEXABLE or ot in NUMERIC:
+                self.err(n, f"not indexable: {ot}", "E204")
         elif isinstance(n, A.Field):
             self.expr(n.obj)
             if isinstance(n.obj, A.Name) and n.obj.id in self.records:
@@ -408,7 +507,14 @@ class Checker:
             for pname, _ in n.params:
                 if pname in BUILTINS:
                     self.shadowed.add(pname)
+            saved_env = self.env
+            self.env = dict(self.env)  # lambda body assigns don't leak out
+            for pname, ann in n.params:
+                t = self._ann_type(ann)
+                if t is not None:
+                    self.env[pname] = t
             self.expr(n.body)
+            self.env = saved_env
             self.scopes.pop()
         elif isinstance(n, A.IfExpr):
             self.expr(n.cond)

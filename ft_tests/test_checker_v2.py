@@ -119,6 +119,95 @@ def test_no_false_positive_on_fib():
     assert not any(d.severity == "error" for d in check_source(src))
 
 
+# ---- env type tracking: E201 on known non-literal operands ---------------
+def test_e201_env_bool_plus_int():
+    assert "E201" in codes("F main(){b=true O(b+1)}")
+
+
+def test_e201_env_null_times():
+    assert "E201" in codes("F main(){x=null O(x*2)}")
+
+
+def test_e201_env_list_plus_int():
+    assert "E201" in codes("F main(){xs=[1] O(xs+1)}")
+
+
+def test_e201_env_map_plus_map():
+    assert "E201" in codes('F main(){m={"a":1} O(m+m)}')
+
+
+def test_e201_env_reassign_clears_type():
+    # x rebinds to a call (unknown) — no flag on later use
+    assert "E201" not in codes("F id(v)=v\nF main(){x=1 x=id(x) O(x+1)}")
+
+
+def test_e201_env_valid_paths_clean():
+    assert "E201" not in codes("F main(){x=1 x=x+1 O(x)}")
+    assert "E201" not in codes('F main(){s="" s=s+"a" O(s)}')
+    assert "E201" not in codes("F main(){xs=[1] ys=[2] O(xs+ys)}")
+
+
+def test_e201_param_ann_num_plus_str():
+    # annotated param `(a:n)` is a known number — num+str family flags
+    assert "E201" in codes('F f(a:n){a+"x"}\nF main(){O(f(2))}')
+
+
+def test_e201_foreach_str_elem():
+    # V c "ab" binds c:str; int+str flags (matches literal num+str rule)
+    assert "E201" in codes('F main(){s=0 V c "ab"{s=s+c} O(s)}')
+
+
+# ---- E203: not callable ---------------------------------------------------
+def test_e203_call_local_non_fn():
+    assert "E203" in codes("F main(){x=5 O(x(1))}")
+
+
+def test_e203_call_literal():
+    assert "E203" in codes("F main(){O(5(1))}")
+    assert "E203" in codes('F main(){O("x"())}')
+
+
+def test_e203_call_str_var():
+    assert "E203" in codes('F main(){s="x" O(s(1))}')
+
+
+def test_e203_call_null_and_map():
+    assert "E203" in codes("F main(){x=null O(x())}")
+    assert "E203" in codes("F main(){m={} O(m())}")
+
+
+def test_e203_no_flag_on_valid_calls():
+    assert "E203" not in codes("F f(){1}\nF main(){O(f())}")
+    assert "E203" not in codes("F main(){f=(a)=>a+1 O(f(1))}")
+    assert "E203" not in codes("F main(){O(O(1))}")
+    assert "E203" not in codes("F main(){O(Ok(1))}")
+
+
+# ---- E204: not indexable --------------------------------------------------
+def test_e204_index_int_bool_null():
+    assert "E204" in codes("F main(){x=5 O(x[0])}")
+    assert "E204" in codes("F main(){b=true O(b[0])}")
+    assert "E204" in codes("F main(){x=null O(x[0])}")
+    assert "E204" in codes("F main(){x=1.5 O(x[0])}")
+
+
+def test_e204_no_flag_on_indexable():
+    assert "E204" not in codes("F main(){xs=[1,2] O(xs[0])}")
+    assert "E204" not in codes('F main(){m={"a":1} O(m["a"])}')
+    assert "E204" not in codes('F main(){s="ab" O(s[0])}')
+    # unknown (call result) never flagged
+    assert "E204" not in codes("F f()=[1]\nF main(){O(f()[0])}")
+
+
+# ---- env W201: annotated param vs known-typed variable --------------------
+def test_w201_env_arg_mismatch():
+    assert "W201" in codes('F g(x:s){x}\nF main(){n=5 O(g(n))}')
+
+
+def test_w201_env_arg_ok():
+    assert "W201" not in codes('F g(x:n){x}\nF main(){n=5 O(g(n))}')
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")
