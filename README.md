@@ -54,6 +54,7 @@ python -m ft build ft_examples/hello.ft    # → 独立 JS（node）
 python -m ft buildc ft_examples/hello.ft   # → hello.c（全量内置）
 python -m ft nativevm ft_examples/hello.ft # → 经 ftvm 出原生 exe
 python -m ft repl
+python -m ft debug ft_examples/fib.ft -b 1 # 行级调试：断点/步进（(ft-debug) 提示符）
 ```
 
 ## 1.4.6 能力一览

@@ -54,6 +54,7 @@ python -m ft build ft_examples/hello.ft    # → standalone JS (node)
 python -m ft buildc ft_examples/hello.ft   # → hello.c (full builtins)
 python -m ft nativevm ft_examples/hello.ft # → native exe via ftvm
 python -m ft repl
+python -m ft debug ft_examples/fib.ft -b 1 # line debugger: breakpoints/step ((ft-debug) prompt)
 ```
 
 ## 1.4.6 at a glance

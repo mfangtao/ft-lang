@@ -22,6 +22,7 @@ python -m ft run demo_app.ftpack                # 解压到临时目录并运行
 python -m ft lsp                # Language Server（stdio JSON-RPC；见 LSP.md）
 python -m ft lsp --stdio        # 同上（显式 stdio，便于编辑器配置）
 python -m ft repl               # 交互解释器（持久会话；:help :load :quit）
+python -m ft debug file.ft      # 行级调试器：断点/步进（-b LINE；(ft-debug) 提示符 c n s bt p l b d q h）
 python ft/dist/ft.pyz run file.ft   # zipapp，仅需 Python3
 ```
 
@@ -39,6 +40,19 @@ ft> :quit
 
 REPL 命令：`:help` / `:load <file>` / `:quit`（另支持 `:clear`）。
 变量与 `F`/`R` 定义跨行持久；每行在持久全局帧上求值。
+
+## 调试 / Debug
+
+```bash
+python -m ft debug file.ft -b 12      # 在源码第 12 行断点（-b 可重复、可放 file 前后）
+(ft-debug)                            # 入口自动停靠；提示符命令：
+c 继续到下一断点 | n 步过（不进被调函数）| s 步入 | bt 调用栈
+p <名> 打印当前帧取值 | l 列源码 | b/d <行> 增删断点 | q 退出 | h 帮助
+空回车重复上一命令（默认 n）
+```
+
+行级停靠：`n`/`s` 以「源码行变化」为粒度（一条语句含其调用算一步）；
+`bt` 显示每层函数与所在行。仅作用于栈式 VM（`ft run` 同款语义）。
 
 `python -m ft lsp` 提供诊断（复用 `ft check`）、补全（关键字/内置/作用域名）、
 跳转定义（`F`/`R`）、hover（内置元数）。VS Code / Neovim 接入步骤见

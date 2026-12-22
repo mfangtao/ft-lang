@@ -70,10 +70,14 @@ _BOPS = (BOP_ADD, BOP_SUB, BOP_MUL, BOP_DIV, BOP_MOD, BOP_EQ, BOP_NE,
          BOP_LT, BOP_GT, BOP_LE, BOP_GE)
 
 
-def _build_fast(proto: "Proto"):
+def _build_fast(proto: "Proto", debug: bool = False):
     """Decode proto.code into parallel int-op arrays with BINOP/UNOP integer
     sub-opcodes plus peephole superops. proto.code is left intact for
-    codegen_native. Returns a _Fast bundle."""
+    codegen_native. Returns a _Fast bundle.
+
+    debug=True skips every peephole fusion and whole-body shape so each
+    source instruction stays a distinct op with its own line — the debugger
+    (`ft debug`) steps and breaks at original line granularity."""
     code = list(proto.code)
     names = proto.names
     lines = proto.lines
@@ -158,9 +162,20 @@ def _build_fast(proto: "Proto"):
 
     i = 0
     while i < ncode:
-        o, arg = code[i]
+        o = code[i][0]
+        arg = code[i][1]
         ln = lines[i] if i < len(lines) else 0
         cn = cols[i] if i < len(cols) else 0
+        if debug:
+            # plain decode only — no fusion (1:1 pc ↔ line for stepping)
+            if o == op.BINOP:
+                emit(o, bmap[arg], ln, cn, i, i)
+            elif o == op.UNOP:
+                emit(o, umap[arg], ln, cn, i, i)
+            else:
+                emit(o, arg, ln, cn, i, i)
+            i += 1
+            continue
         # SP_CALL1_CALL1_BINOP_RETURN: f1(a1) OP3 f2(a2) then return —
         # fuses the whole `fib(n-1)+fib(n-2)` else-branch (12 ops) into one.
         h1 = call1_at(i)
@@ -336,22 +351,22 @@ def _build_fast(proto: "Proto"):
     #   4: [LOAD_NAME, CALL1_BINOP_RETURN]   no-cond `a OP f(..)` tail
     #   5: [JIF, LNR, LOAD_NAME, CALL1_BINOP_RETURN] ternary + `a OP f(..)`
     shape = 0
-    if (len(ops) == 3 and ops[0] == SP_NAME_CONST_BINOP_JIF
+    if not debug and (len(ops) == 3 and ops[0] == SP_NAME_CONST_BINOP_JIF
             and ops[1] == SP_LOAD_NAME_RETURN
             and ops[2] == SP_CALL1_CALL1_BINOP_RETURN
             and args[0][3] == 2):
         shape = 1
-    elif (len(ops) == 1 and ops[0] == SP_CALL1_CALL1_BINOP_RETURN):
+    elif not debug and (len(ops) == 1 and ops[0] == SP_CALL1_CALL1_BINOP_RETURN):
         shape = 2
-    elif (len(ops) == 3 and ops[0] == SP_NAME_CONST_BINOP_JIF
+    elif not debug and (len(ops) == 3 and ops[0] == SP_NAME_CONST_BINOP_JIF
             and ops[1] == SP_LOAD_NAME_RETURN
             and ops[2] == SP_CALL1_RETURN
             and args[0][3] == 2):
         shape = 3
-    elif (len(ops) == 2 and ops[0] == op.LOAD_NAME
+    elif not debug and (len(ops) == 2 and ops[0] == op.LOAD_NAME
             and ops[1] == SP_CALL1_BINOP_RETURN):
         shape = 4
-    elif (len(ops) == 4 and ops[0] == SP_NAME_CONST_BINOP_JIF
+    elif not debug and (len(ops) == 4 and ops[0] == SP_NAME_CONST_BINOP_JIF
             and ops[1] == SP_LOAD_NAME_RETURN
             and ops[2] == op.LOAD_NAME
             and ops[3] == SP_CALL1_BINOP_RETURN
@@ -443,7 +458,23 @@ def _apply_binop(binop, s: int, a: Any, b: Any) -> Any:
     return binop(_BOP_STR[s], a, b)
 
 
+# True while an `ft debug` session runs (ft/debug.py): _fast_code returns
+# unfused debug bundles (no superops / no shape) so every source line stays
+# a distinct op for breakpoints and stepping. Session-local, reset in a
+# finally; normal runs pay one global-load branch in _fast_code.
+_DBG = False
+
+
 def _fast_code(proto: "Proto"):
+    if _DBG:
+        fc = getattr(proto, "_fast_dbg", None)
+        if fc is None:
+            fc = _build_fast(proto, debug=True)
+            try:
+                proto._fast_dbg = fc
+            except AttributeError:
+                pass
+        return fc
     fc = getattr(proto, "_fast_code", None)
     if fc is None:
         fc = _build_fast(proto)
@@ -563,6 +594,7 @@ class VM:
         self.cur_line = 0
         self.cur_col = 0
         self.depth = 0
+        self._dbg = None  # ft.debug.Debugger while an ft debug session runs
         self._depth_tls = threading.local()
         self._depth_tls.d = 0
         self.globals = globals if globals is not None else Frame()
@@ -1580,9 +1612,17 @@ class VM:
             # Keep error positions accurate; skip sync on pure stack loads.
             if code_syncs[pc]:
                 ln = code_lines[pc]
-                if ln != cur_line:
+                # ln==0 means "no source line" (the trailing RETURN carries 0):
+                # syncing it would clobber cur_line with 0, mis-locate a later
+                # same-line raise and — under ft debug — fake a 0→L event at
+                # the next function entry.
+                if ln and ln != cur_line:
                     cur_line = ln
                     self.cur_line = ln
+                    if self._dbg is not None:
+                        # line-granular stop (breakpoints / step); only fires
+                        # on an actual line change, so normal runs never pay it
+                        self._dbg.on_line(self, frame, ln, proto)
                 cn = code_cols[pc]
                 if cn != cur_col:
                     cur_col = cn

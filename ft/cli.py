@@ -909,6 +909,35 @@ def cmd_repl(args: argparse.Namespace) -> int:
     return run_repl()
 
 
+def cmd_debug(args: argparse.Namespace) -> int:
+    """Run a .ft file under the interactive line debugger."""
+    from .debug import debug_run
+    path = Path(args.file)
+    if _is_pack(path):
+        print("ft debug does not support packs; unpack first", file=sys.stderr)
+        return 1
+    # argparse REMAINDER swallows options after the file positional (and
+    # strips `--`), so pull `-b N` / `--break N` out of the remainder by
+    # hand; everything else is passed to the program as Argv().
+    breaks = [int(x) for x in (getattr(args, "brk", None) or [])]
+    prog_args: list = []
+    rest = list(getattr(args, "args", None) or [])
+    i = 0
+    while i < len(rest):
+        tok = rest[i]
+        if tok in ("-b", "--break") and i + 1 < len(rest):
+            breaks.append(int(rest[i + 1]))
+            i += 1
+        elif tok.startswith("--break="):
+            breaks.append(int(tok.split("=", 1)[1]))
+        elif tok.startswith("-b") and len(tok) > 2 and tok[2:].isdigit():
+            breaks.append(int(tok[2:]))
+        else:
+            prog_args.append(tok)
+        i += 1
+    return debug_run(args.file, breaks=breaks, argv=prog_args)
+
+
 def main(argv=None) -> int:
     from .version import __version__
     ap = argparse.ArgumentParser(prog="ft", description="FT language toolchain")
@@ -1079,6 +1108,15 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("repl", help="interactive REPL with persistent session")
     p.set_defaults(func=cmd_repl)
+
+    p = sub.add_parser("debug",
+                       help="run .ft under the interactive line debugger")
+    p.add_argument("file")
+    p.add_argument("-b", "--break", dest="brk", action="append", default=[],
+                   metavar="LINE", help="break at source line (repeatable)")
+    p.add_argument("args", nargs=argparse.REMAINDER,
+                   help="arguments exposed to the program as Argv()")
+    p.set_defaults(func=cmd_debug)
 
     args = ap.parse_args(argv)
     try:
