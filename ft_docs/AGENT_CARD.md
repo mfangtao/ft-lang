@@ -124,11 +124,15 @@ Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 ## Checker tip (static strictness — E201/E203/E204/W201)
 
 - `ft check` flags clearly-incompatible binops (`1+"a"`, `true+1`, `[1]+1`→**E201** error),
-  calls of known non-functions (`x=5; x(1)` / `5(1)`→**E203**), indexing of known
-  non-indexables (`x=5; x[0]`→**E204**), and type-vs-annotation mismatches
-  (**W201** warn). Types come from literals **and** a function-level env
-  (`x=expr` bindings, param annotations `n/s/b/l/m/f/u`, `V x [同型列表]` /
-  `V x "串"` loop vars); calls/index results stay unknown and are never flagged.
+  calls of known non-functions (`x=5; x(1)` / `5(1)` / `f()()` when f returns num→**E203**),
+  indexing of known non-indexables (`x=5; x[0]` / `f()[0]` when f returns num→**E204**),
+  and type-vs-annotation mismatches (**W201** warn). Types come from literals,
+  a function-level env (`x=expr` bindings, param annotations `n/s/b/l/m/f/u`,
+  `V x [同型列表]` / `V x "串"` loop vars), and **cross-function return inference**
+  (annotation `F f() n = …` wins; else the common known type of the tail expr and all
+  `return` values — so `f()+"x"` with f returning num is **E201**). Unannotated chains
+  resolve via a small fixpoint; local shadowing, builtin calls and index results stay
+  unknown and are never flagged.
   Runtime still coerces `+` with a str (`1+"a"`→`"1a"`), so `ft run` works —
   `ft check` is intentionally stricter to catch likely bugs.
 

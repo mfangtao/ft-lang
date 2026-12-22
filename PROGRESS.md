@@ -45,6 +45,7 @@
 - **`ft doc` API 文档生成（ROADMAP P1 / #408）**：cProfile 复测 fib22 无新子热点（`_exec_tern` tottime ~89%，除 pop/append 零子热点）按第 1 项自带条件顺延 → 确认更高价值用户可见缺口为 P1 `ft doc`（ACCEPTANCE X2 #408 标未落）→ `ft/doc.py`（`collect_modules` 遍历入口+传递 import → 公开 `F`/`R` 声明 + 紧邻上方 `//`/`#` 文档注释（空行截断）+ `ft.pkg`/`ft.json` 标题/描述；MD/HTML 双渲染，HTML 全量转义）+ CLI `ft doc [entry] [--format md|html] [-o] [--all]`（默认入口 ft.json entry→main.ft）+ `ft_tests/test_doc.py` **10 项**挂进 acceptance2 → **58/58**；文档同步：TOOLCHAIN 命令表、ROADMAP Done（Toolchain 加 `doc`、移除 P1「Module visibility + ft doc」行）、ACCEPTANCE X2 #408 ✅ / X4 #423 可见性 ✅（E202 本就已落）、DIAG_CODES 补 E202 行（修 visibility.py 悬空引用）
 - **CI pages artifact 竞态修复**：首轮 push 后 run 51066809974 的 pages job 两次失败（①上传后 API 滞后 `Found 0 artifact(s)` ②`--failed` 重跑后同 run 残留旧 artifact `Found 2`）→ ci.yml pages job 增两步：上传前 `gh api` 清本 run 旧 `github-pages` artifact（permissions 补 `actions: write`）+ 上传后轮询等待恰 1 个可见再 `deploy-pages`；修复 push 后 run **51068779420 三 job 全绿（success）**
 - **渐进类型检查器 v3（环境类型 + E203/E204）**：cProfile 复测 fib22 `_exec_tern` tottime ~87%、pop/append 外零新子热点按第 1 项自带条件顺延 → 「更高价值用户可见缺口」命中 ROADMAP P1「Stronger gradual type checker」→ checker 增**函数级环境类型**（`x=expr` 绑定 / 参数标注 n·s·b·l·m·f·u / `V x 同型字面量列表·串` 循环变量；重绑为未知即清除，函数作用域与运行时一致，Lambda/嵌套 FnDef 环境隔离）+ **E203 not callable**（`x=5; x(1)`、`5(1)`、`"x"()`）+ **E204 not indexable**（int/float/bool/null/record/func 索引）+ **E201 扩展**（bool/null/map/list/record/func 参与 `+`、bool/null/record/func 参与 `-* /%`，即运行期 `not a number` 的对提前静态报出）+ W201 实参/尾表达式改用环境类型；全仓 909 个 .ft 扫描新码 **0 误报**，test_checker_v2 扩至 **34 项**，acceptance2 **58/58**；DIAG_CODES / AGENT_CARD Checker tip 同步
+- **渐进类型检查器 v4（跨函数返回类型推断）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、pop/append 外零新子热点按第 1 项自带条件顺延 → P1 type checker 后续增量（上轮记录「跨函数返回类型推断」）→ checker 增 **`fn_ret`**（顶层用户函数：返回标注 `F f() n = …` 优先；否则尾表达式+全部 `return` 值的公共已知类型，多路径不一致/任一未知即 unknown；未标注调用链 8 轮 fixpoint 解析；局部变量遮蔽同名函数仍 unknown）→ 调用结果喂入 **E201**（`f()+"x"` f 返回 num）、**E203**（`f()()`）、**E204**（`f()[0]`，num 伪类型补进索引检查）、**W201**（调用实参为调用结果）；全仓扫描与改前基线**逐字节一致**（397 diags、0 新增 = 0 误报），test_checker_v2 扩至 **42 项**，acceptance2 **58/58**；DIAG_CODES v2 说明 / AGENT_CARD Checker tip 同步
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
@@ -84,6 +85,7 @@
 > 已完成：`公开状态刷新（JS/C 语义对齐 P0/L2/L3/L6/L7 文档+固化）`（2026-12-22 第 1 项 cProfile 无新热点顺延 → 31+6 探针 0 分歧证实 ROADMAP P0/LIMITS 多项已修但文档标 open → ROADMAP/LIMITS/C_LIMITS/ACCEPTANCE_ECOSYSTEM/博客刷新 + diff 41 例 + C 缺键抛错专项；acceptance2 57/57）；清单第 1 项 cProfile 无热点继续顺延。
 > 已完成：`ft doc API 文档生成`（2026-12-22 第 1 项 cProfile 无新热点顺延 → P1/#408 用户可见缺口；ft/doc.py + CLI + test_doc 10 项 → acceptance2 **58/58**；TOOLCHAIN/ROADMAP/ACCEPTANCE/DIAG_CODES 同步）；清单第 1 项 cProfile 无热点继续顺延。
 > 已完成：`渐进类型检查器 v3（环境类型 + E203/E204）`（2026-12-22 第 1 项 cProfile 无新热点顺延 → ROADMAP P1 type checker；函数级 env + not callable/not indexable + E201 扩展，909 文件 0 误报，test_checker_v2 34 项，acceptance2 **58/58**）；清单第 1 项 cProfile 无热点继续顺延，type checker P1 尚有后续增量（跨函数返回类型推断、索引键类型等）。
+> 已完成：`渐进类型检查器 v4（跨函数返回类型推断）`（2026-12-22 第 1 项 cProfile 无新热点顺延 → P1 type checker 后续增量；`fn_ret` 注解优先+尾/return 公共类型+fixpoint，调用结果喂 E201/E203/E204/W201，全仓扫描与基线逐字节一致 0 新增误报，test_checker_v2 42 项，acceptance2 **58/58**）；清单第 1 项 cProfile 无热点继续顺延，type checker P1 剩余增量（索引键类型、内建返回类型如 Len→int/Lwr→str 等）。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -129,6 +131,7 @@
 | 2026-12-22 公开状态刷新（JS/C 语义对齐文档） | OK | 第 1 项 cProfile 无新热点按自带条件顺延 → 「确认更高价值用户可见缺口」发现 ROADMAP 两个 P0 与 LIMITS L2/L3/L6/L7、C_LIMITS §2·§3 均标 open/分歧但实测已修（31 例 VM↔JS + 6 例 C 探针 0 分歧），公开状态失真会误导贡献者与读文档的生成器；刷新 5 处文档 + 2 处测试固化（diff 41 例三后端 + C 缺键抛错专项），acceptance2 57/57，对齐「生态级 + AI 好用」 | — |
 | 2026-12-22 `ft doc` API 文档生成 | OK | 第 1 项 cProfile 复测无新热点按自带条件顺延 → 「确认更高价值用户可见缺口」命中 ROADMAP P1 / ACCEPTANCE X2 #408 `ft doc`（包生态公开缺口）；MD/HTML 双格式 + 文档注释提取 + 私有边界（E202 同源 `_` 约定），test_doc 10 项挂 acceptance2 → **58/58**，直接对齐「生态级 + 可开发」（包作者一键出 API 文档） | — |
 | 2026-12-22 渐进类型检查器 v3 | OK | 第 1 项 cProfile 复测无新热点按自带条件顺延 → 「更高价值用户可见缺口」命中 ROADMAP P1「Stronger gradual type checker」；函数级环境类型 + E203 not callable + E204 not indexable + E201 扩展到运行期必错对，909 个 .ft 0 误报、test_checker_v2 34 项、acceptance2 58/58，直接对齐「AI 生成好用 + 可开发」（静态阶段拦住调用/索引/算术三类必错代码） | — |
+| 2026-12-22 渐进类型检查器 v4 跨函数返回推断 | OK | 第 1 项 cProfile 复测无新热点按自带条件顺延 → 按上轮记录的 P1 type checker 后续增量做「跨函数返回类型推断」；`fn_ret`（注解优先 + 尾/return 公共类型 + fixpoint 链）让调用结果进入 E201/E203/E204/W201 判定，全仓扫描与基线逐字节一致（0 新增误报）、test_checker_v2 42 项、acceptance2 58/58，直接对齐「AI 生成好用 + 可开发」（跨函数的调用/索引/拼接必错在静态阶段报出） | — |
 
 
 ## 执行约定（定时任务）

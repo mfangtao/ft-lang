@@ -208,6 +208,57 @@ def test_w201_env_arg_ok():
     assert "W201" not in codes('F g(x:n){x}\nF main(){n=5 O(g(n))}')
 
 
+# ---- return-type inference: call results feed E201/E203/E204/W201 ---------
+def test_ret_annotated_call_e201():
+    assert "E201" in codes('F f() n = 5\nF main(){O(f()+"x")}')
+    assert "E201" in codes('F f() s = "a"\nF main(){O(f()+1)}')
+    assert "E201" in codes('F f() l = [1]\nF main(){O(f()+1)}')
+
+
+def test_ret_annotated_call_clean():
+    assert "E201" not in codes('F f() n = 5\nF main(){O(f()+1)}')
+    assert "E201" not in codes('F f() s = "a"\nF main(){O(f()+"b")}')
+
+
+def test_ret_inferred_chain_e201():
+    # unannotated chain: b()=5 → int, a()=b()+1 → int
+    assert "E201" in codes('F b()=5\nF a()=b()+1\nF main(){O(a()+"x")}')
+
+
+def test_ret_env_bind_e201():
+    assert "E201" in codes('F f() n = 5\nF main(){x=f() O(x+"s")}')
+
+
+def test_ret_call_arg_w201():
+    assert "W201" in codes('F g(x:s)=x\nF f() n = 5\nF main(){O(g(f()))}')
+    assert "W201" not in codes('F g(x:n)=x\nF f() n = 5\nF main(){O(g(f()))}')
+
+
+def test_ret_call_e203_e204():
+    # calling / indexing a call result whose return type is non-func / num
+    assert "E203" in codes('F f() n = 5\nF main(){O(f()())}')
+    assert "E204" in codes('F f() n = 5\nF main(){O(f()[0])}')
+    assert "E204" in codes('F f() n = 5\nF main(){x=f() O(x[0])}')
+
+
+def test_ret_return_stmt():
+    assert "E201" in codes('F f(){return 1}\nF main(){O(f()+"x")}')
+    # divergent return types stay unknown — never flagged
+    assert not any(d.severity == "error" for d in check_source(
+        'F f(){T true:{return 1}:{return "a"}}\nF main(){O(f())}'))
+
+
+def test_ret_no_flag_unknown_forms():
+    # unannotated with unknown tail, body-local bind, local shadow, func ret
+    assert "E201" not in codes('F f(n)=n\nF main(){O(f(1)+"x")}')
+    assert "E201" not in codes('F f(){x=5 x}\nF main(){O(f()+"x")}')
+    # local var shadows the top-level fn — result type stays unknown
+    assert "E201" not in codes('F f() n = 5\nF main(){f=(a)=>a O(f(1)+"x")}')
+    assert "E203" not in codes('F f() f = (a)=>a\nF main(){O(f()(1))}')
+    assert not any(d.severity == "error" for d in check_source(
+        "F fib(n)=n<2?n:fib(n-1)+fib(n-2)\nF main(){O(fib(10))}"))
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")

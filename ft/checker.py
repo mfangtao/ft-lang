@@ -228,6 +228,9 @@ class Checker:
         # function-level name → known type (assignment is function-scoped in
         # the runtime; None / missing = unknown → never flagged)
         self.env: Dict[str, Optional[str]] = {}
+        # top-level function name → inferred return type (annotation wins;
+        # None / missing = unknown → call results never flagged)
+        self.fn_ret: Dict[str, Optional[str]] = {}
 
     def err(self, n, msg: str, code: str = "E000") -> None:
         self.diags.append(Diag("error", getattr(n, "line", 0), getattr(n, "col", 0), code, msg))
@@ -263,6 +266,12 @@ class Checker:
         if isinstance(n, A.Call):
             if isinstance(n.fn, A.Name) and n.fn.id in ("Ok", "Err"):
                 return "Result"
+            # top-level user function → inferred return type; a local of the
+            # same name shadows it (result stays unknown, as before)
+            if isinstance(n.fn, A.Name) and n.fn.id not in self.env:
+                ret = self.fn_ret.get(n.fn.id)
+                if ret is not None:
+                    return ret
             return None
         return infer_type(n)
 
@@ -294,6 +303,19 @@ class Checker:
                         self.warn(d, f"unknown type {t!r}", "W103")
                 if d.ret and d.ret not in KNOWN_TYPES:
                     self.warn(d, f"unknown type {d.ret!r}")
+        # infer return types (annotation wins; else tail/Return inference
+        # with a small fixpoint so unannotated call chains resolve)
+        self.fn_ret = {d.name: None for d in prog.decls if isinstance(d, A.FnDef)}
+        for _ in range(min(len(self.fn_ret), 8) or 1):
+            changed = False
+            for d in prog.decls:
+                if isinstance(d, A.FnDef) and self.fn_ret.get(d.name) is None:
+                    rt = self._compute_ret(d)
+                    if rt is not None:
+                        self.fn_ret[d.name] = rt
+                        changed = True
+            if not changed:
+                break
         if "main" not in self.fn_sigs:
             self.diags.append(Diag("warn", 0, 0, "W104", "no main()"))
         for d in prog.decls:
@@ -339,6 +361,48 @@ class Checker:
         stmt_types = (A.Assign, A.MultiAssign, A.While, A.ForEach,
                       A.IfStmt, A.Return, A.Break, A.Continue, A.FnDef)
         return None if isinstance(last, stmt_types) else last
+
+    @staticmethod
+    def _collect_returns(body: List[A.Node], out: List[A.Node]) -> None:
+        """Value nodes of every `Return` in a body (skips nested FnDef)."""
+        for s in body:
+            if isinstance(s, A.Return):
+                if s.value is not None:
+                    out.append(s.value)
+            elif isinstance(s, A.IfStmt):
+                Checker._collect_returns(s.then, out)
+                if s.other:
+                    Checker._collect_returns(s.other, out)
+            elif isinstance(s, (A.While, A.ForEach)):
+                Checker._collect_returns(s.body, out)
+            elif isinstance(s, A.Block):
+                Checker._collect_returns(s.stmts, out)
+
+    def _compute_ret(self, d: A.FnDef) -> Optional[str]:
+        """Return type of a function: annotation if resolvable, else the
+        common known type of its tail expression and explicit returns."""
+        if d.ret:
+            t = self._ann_type(d.ret)
+            if t is not None:
+                return t
+        saved = self.env
+        self.env = {}
+        for pname, ann in d.params:
+            t = self._ann_type(ann)
+            if t is not None:
+                self.env[pname] = t
+        nodes: List[A.Node] = []
+        tail = self._tail_expr(d.body)
+        if tail is not None:
+            nodes.append(tail)
+        rets: List[A.Node] = []
+        self._collect_returns(d.body, rets)
+        nodes.extend(rets)
+        types = [self.type_of(x) for x in nodes]
+        self.env = saved
+        if not types or any(t is None for t in types):
+            return None
+        return types[0] if all(t == types[0] for t in types) else None
 
     def stmt(self, n: A.Node) -> None:
         if isinstance(n, A.Assign):
@@ -480,7 +544,7 @@ class Checker:
             self.expr(n.index)
             # E204: object has a known non-indexable type
             ot = self.type_of(n.obj)
-            if ot in _NOT_INDEXABLE or ot in NUMERIC:
+            if ot in _NOT_INDEXABLE or ot in NUMERIC or ot == "num":
                 self.err(n, f"not indexable: {ot}", "E204")
         elif isinstance(n, A.Field):
             self.expr(n.obj)
