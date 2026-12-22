@@ -40,36 +40,37 @@ Go Wait Sleep Chan Put Take Par`、文件/文本组 `Read Write Exist App Lines 
 及英文别名）已支持。并发在 `buildc` 走真实
 OS 线程（Win32 / pthreads；wasm 下顺序回退），见 `ft_docs/CONCURRENCY.md`。
 
-## 2. map 键类型端到端（157）
+## 2. map 键类型端到端（157 · **FIXED 2026-12-22**）
 
 `ft_eq` 为**类型严格**结构相等（数字 ≠ 字符串，1 ≠ "1"，1 ≠ true）。
 
 | 表达式 | VM（ft run） | JS（ft build + node） |
 |---|---|---|
 | `G({1:0}, 1, "MISS")` | `0` | `0` |
-| `G({1:0}, "1", "MISS")` | `MISS`（键不同） | `0` ⚠ 串化折叠 |
-| `G({"1":0}, 1, "MISS")` | `MISS` | `0` ⚠ |
+| `G({1:0}, "1", "MISS")` | `MISS`（键不同） | `MISS` |
+| `G({"1":0}, 1, "MISS")` | `MISS` | `MISS` |
 | `G({"1":0}, "1", "MISS")` | `0` | `0` |
 | `{1:0}[1]` | `0` | `0` |
-| `{1:0}["1"]` | 报错 `index get: key not found` | `0` ⚠ |
+| `{1:0}["1"]` | 报错 `index get: key not found` | 报错 `index get: key not found` |
 
 - **VM**：map 字面量保留原始键（Python dict + `ft_eq` 查找），`{1:0}` ≠ `{"1":0}`，已端到端类型严格。
-- **JS**：运行时查找（`FT_get`/`FT_idx`）已走 `FT_mlookup`（类型严格），但**map 字面量**
-  经 `FT_map` 落成普通 JS 对象，键被 `String(k)` 折叠，所以 `{1:0}` 与 `{"1":0}` 等价。
-  修复需把 map 字面量落成 `new Map`（连带 `FT_eq`/`FT_seq`/`FT_in`/`JsonS` 的 Map 分支），
-  面偏大 → **157 保持 open**，JS/C 全端到端键类型留待后续。
+- **JS**：`FT_map` 落成 **`new Map()`**；插入/查找/删除/`H`/`in` 全走 `ft_eq` 的
+  `FT_mlookup`（first-key-wins 覆写），与 VM 逐例一致。曾为 plain-object +
+  `String(k)` 折叠（item 157 open）→ 已修，`test_semdec_j1` 固化 +
+  31 例 VM↔JS 探针 0 分歧（2026-12-22）。
 - **C**：键类型行为未做差分实测，以 VM 为准写可移植代码（勿混用数字键与数字串键）。
 
-## 3. 缺键：`G` 默认 vs 索引抛错（161）
+## 3. 缺键：`G` 默认 vs 索引抛错（161 · **三后端一致**）
 
 | 形式 | 缺键行为 | 出参缺省 |
 |---|---|---|
 | `G(d, k)` | 返回 `null` | 默认值可省略 |
 | `G(d, k, def)` | 返回 `def` | — |
-| `d[k]`（VM） | **抛** `index get: key not found`（列表越界抛 `index get: out of range`） | — |
-| `d[k]`（JS） | 求值为 `undefined`（打印为 `null`），**不抛** ⚠ | — |
+| `d[k]`（VM / JS / C） | **抛** `index get: key not found`（列表越界抛 `index get: out of range`） | — |
 
 推荐写法：可恢复的查表用 `G(d,k,默认)`；`d[k]` 只用于键必然存在的路径。
-`Guard(f, 兜底)` 可把 VM 索引抛错收敛成兜底值（三后端一致）。
+`Guard(f, 兜底)` 可把索引抛错收敛成兜底值（三后端一致）。
 
-⚠ = 与 VM 有差异的已知缺口；可移植代码按 VM 语义编写。
+JS 曾对缺键返回 `undefined`（打印 `null`）——Policy A（item 214）后已改为
+与 VM 相同的硬错误；`test_semdec_j1` 的 `_err_both` 固化。可移植代码仍按
+上面的 required style 写（`G`/`H`），`d[k]` 只用于键保证存在的路径。

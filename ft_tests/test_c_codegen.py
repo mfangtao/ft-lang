@@ -299,6 +299,49 @@ def test_buildc_json_time_match_no_longer_unsupported():
     assert find_unsupported_builtins(parse(src)) == []
 
 
+def test_c_mapkey_strict_and_miss_throw_parity():
+    """LIMITS L2/L7 on the C backend: typed keys + hard miss (parity with VM)."""
+    import contextlib
+    import io
+    import tempfile
+    from ft.api import run
+    comp = find_c_compiler()
+    if not comp:
+        print("skip: no C compiler")
+        return
+    # 1) typed map keys + float boxing: C stdout == VM stdout
+    src = ('F main(){O(G({1:0},1,"M")) O(G({1:0},"1","M")) '
+           'O(G({"1":0},1,"M")) O(Y(2.0)) O(Y(1e-3))}')
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        run(src)
+    vm_out = buf.getvalue()
+    assert "0\nM\nM\nf\nf" in vm_out, vm_out
+    with tempfile.TemporaryDirectory() as d:
+        nat = _compile_and_run(emit_c(src), Path(d))
+    assert nat == vm_out, (vm_out, nat)
+    # 2) missing key via d[k] must fail like the VM (index get: key not found)
+    miss = 'F main(){d={"a":1} O(d["b"])}'
+    buf = io.StringIO()
+    raised = None
+    try:
+        with contextlib.redirect_stdout(buf):
+            run(miss)
+    except Exception as e:  # noqa: BLE001 — VM raises FTError
+        raised = e
+    assert raised is not None and "key not found" in str(raised)
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        c_path, exe_path = tmp / "t.c", tmp / "t.exe"
+        c_path.write_text(emit_c(miss), encoding="utf-8")
+        ok, cmd, out = compile_c_to_exe(str(c_path), str(exe_path), comp)
+        assert ok, f"compile failed: {cmd}\n{out}"
+        r = subprocess.run([str(exe_path)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        assert r.returncode != 0, "C should fail on missing key"
+        assert "key not found" in (r.stderr + r.stdout), (r.stderr, r.stdout)
+
+
 def test_buildc_go_wait_differential():
     """VM vs buildc+C compile parity for concurrency when a C compiler exists."""
     import io

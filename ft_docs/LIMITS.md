@@ -10,18 +10,19 @@ clean `FTError` / divergence between backends.
 
 | 目录 | 个数 | 内容 |
 |---|---:|---|
-| `ft_docs/cookbook/` | **40** | 01–40 教程式小例（31–34 并发） |
-| `ft_examples/` | **12** | 根目录示例程序（hello/fib/lib/mod 等） |
+| `ft_docs/cookbook/` | **43** | 01–43 教程式小例（31–34 并发；41–43 CLI/JSON 模式） |
+| `ft_examples/` | **13** | 根目录示例程序（hello/fib/lib/mod 等） |
+| `ft_examples/cli/` | **5** | 真实 CLI 形态（todo/inv/notes/logs/wc，各有契约测试） |
 | `ft_examples/golden/` | **30** | 黄金样例 g01–g30 + `.expected`（`python ft_bench/run_golden.py` 30/30） |
-| （合计可跑） | **82** | 另有 `golden/inc/` 2 个被 `I "…"` 导入的辅助库，不计数 |
+| （合计可跑） | **91** | 另有 `golden/inc/` 2 个被 `I "…"` 导入的辅助库，不计数 |
 
 ## Numeric / type
 
 | # | Limit | Detail | Where |
 |---|---|---|---|
 | L1 | VM map-literal key collapse | `{1:true}` and `{1:1.0}` can collapse at insertion (Python `dict` storage). Runtime **lookup** stays `ft_eq`-strict. Not fixed. | NUMPOLICY, PITFALLS #65 |
-| L2 | JS map-literal key folding | JS `FT_map` lands a plain object → `{1:0}` ≡ `{"1":0}` (keys `String()`-folded). Runtime lookup is strict. Fix needs `Map` end-to-end → **open (item 157)**. | C_LIMITS §2 |
-| L3 | JS float boxing open | `Y(2.0)=="f"` end-to-end on JS is unfinished (item 242). VM and C are the numeric reference. Dispatch point is `codegen_js.FT_fl`. | RELEASE_1_3, CONTRIBUTING |
+| L2 | ~~JS map-literal key folding~~ **FIXED** | `FT_map` lands `new Map()` end-to-end; lookup/set/del go through `ft_eq` `FT_mlookup`, so `{1:0}` ≢ `{"1":0}` and miss throws `index get: key not found` — same as VM. Locked by `test_semdec_j1` + 31-case parity probe (2026-12-22). Was item 157. | C_LIMITS §2 |
+| L3 | ~~JS float boxing~~ **FIXED** | `Y(2.0)=="f"` end-to-end on JS via `FT_fl` (literals, arith, `Fv`, `JsonP` incl. `NaN`/`Infinity` via `FT_jpre`/`FT_jfix`). Locked by `test_floatbox` (24/24). Was item 242. | NUMPOLICY, PITFALLS #70 |
 | L4 | int64 bound | VM ints are unbounded; C is `int64`. Portable max `2^63-1`. | SPEC §5 |
 | L5 | `JsonP("2.0")` float form | JSON float parse/format of `2.0` differs from FT float display (integral floats print without `.0`). Keep JSON and display expectations separate. | NUMPOLICY |
 
@@ -29,8 +30,8 @@ clean `FTError` / divergence between backends.
 
 | # | Limit | Detail | Where |
 |---|---|---|---|
-| L6 | C builtin subset | C backend lacks 12 VM builtins: `Read Write App Exist JsonP JsonS Now FmtTime Since Match Lines Pad`. `ft buildc` / `ft native` **refuse at compile time** (never silent `env_get`). | C_LIMITS §1 |
-| L7 | `d[k]` missing key (**policy pinned**) | **Policy:** `d[k]` on a missing key is a hard runtime error on VM (`index get: key not found`) and is **not** the defaulting read. JS currently yields `undefined` (prints `null`) — this is a known divergence and **will not** be papered over in user code. **Required style:** use `G(d,k,default)` for any lookup that may miss; use `d[k]` only when the key is guaranteed present. Presence test: `H(d,k)`. JS unification of the miss path is tracked separately (item 157 / L2) and is **out of scope for 1.3.x** — the policy above is what generators must follow today. | C_LIMITS §3, AGENT_CARD, NUMPOLICY |
+| L6 | ~~C builtin subset~~ **FIXED (1.4.6)** | C backend covers **137/137** VM builtins (file/text/JSON/time/glob/concurrency complete). The compile-time gate remains: a *future* VM builtin not yet in C makes `ft buildc`/`ft native` **refuse at compile time** (never silent `env_get`). Locked by `test_c_codegen` (`no_longer_unsupported` trio). | C_LIMITS §1 |
+| L7 | `d[k]` missing key (**policy pinned**) | **Policy:** `d[k]` on a missing key is a hard runtime error (`index get: key not found`; list OOB → `out of range`) and is **not** the defaulting read. **VM and JS both throw** (JS since Policy A / item 214 — no divergence; probe-verified 2026-12-22). **Required style:** use `G(d,k,default)` for any lookup that may miss; use `d[k]` only when the key is guaranteed present. Presence test: `H(d,k)`. | C_LIMITS §3, AGENT_CARD, NUMPOLICY |
 
 ## Parser
 

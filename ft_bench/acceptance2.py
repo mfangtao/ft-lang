@@ -1,7 +1,7 @@
 """Comprehensive acceptance runner for FT 1.2.
 
 Covers every release gate: unit suites, cookbook (30), examples, toolchain
-flags, gen_pipeline smoke, the 40-program differential runner, invariants,
+flags, gen_pipeline smoke, the 41-program differential runner, invariants,
 and a quick fuzz (seed 50, n 50).
 
 Usage:

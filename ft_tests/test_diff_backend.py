@@ -1,4 +1,4 @@
-"""Differential tests: 40 tiny programs must print identical stdout on VM, JS, and C.
+"""Differential tests: 41 tiny programs must print identical stdout on VM, JS, and C.
 
 - VM: ft.api.run_file (always available)
 - JS: `python -m ft build` + node (skipped if node missing)
@@ -47,7 +47,7 @@ except ImportError:  # allow non-pytest runners
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-# (name, source) — 40 tiny deterministic programs
+# (name, source) — 41 tiny deterministic programs
 PROGRAMS = [
     ("arith", 'F main(){O(2+3*4) O(1+2)}'),
     ("floordiv", 'F main(){O(7/2) O((0-7)/2) O(7/2.0)}'),
@@ -90,6 +90,9 @@ PROGRAMS = [
     ("map_then_block", 'F main(){m={"a":1} T G(m,"a",0)>0{O("yes")}:{O("no")} O(G(m,"b",0))}'),
     ("listmap_block", 'F main(){xs=[{"k":5}] T xs[0]["k"]>0{O("pos")}:{O("neg")} O(Z(xs))}'),
     ("nested_fn", 'F s(xs){T Z(xs)==0{0}:{xs[0]+s(Sl(xs,1))}}\nF main(){O(s([1,2,3,4]))}'),
+    # map-key type strictness + float boxing (LIMITS L2/L3/L7; VM/JS/C parity lock)
+    ("mapkey_float", 'F main(){O(G({1:0},1,"M")) O(G({1:0},"1","M")) '
+                     'O(G({"1":0},1,"M")) O(Y(2.0)) O(Y(1e-3)) O(G({"a":1},"b",9))}'),
 ]
 
 
@@ -177,4 +180,4 @@ def test_c_matches_vm(name: str, src: str, tmp_path: Path, c_ok: bool) -> None:
 
 
 def test_program_count() -> None:
-    assert len(PROGRAMS) == 40
+    assert len(PROGRAMS) == 41

@@ -67,7 +67,7 @@
 3. ~~CI 矩阵文档缺失~~ → 已落 `ft_docs/CI.md` + `ci/ci.yml`（E1 ✅）。
 4. ~~测试数 637 &lt; 1000~~ → 1199 collected（E9 ✅）。
 5. ~~CoC 缺失~~ → `CODE_OF_CONDUCT.md`（E10 ✅）。
-6. 沿袭 1.3.x 残留：VM map-key 坍缩（L1）、`JsonP("2.0")` 文本形态（L5）、C builtin 子集（L6）、JS 浮点装箱/键折叠（L2/L3）、L7 缺键策略（JS 侧分歧）。见 `ft_docs/LIMITS.md`。
+6. 沿袭 1.3.x 残留：VM map-key 坍缩（L1，不修）、`JsonP("2.0")` 文本形态（L5）。~~JS 浮点装箱/键折叠（L2/L3）、L7 缺键策略（JS 侧分歧）、C builtin 子集（L6）~~ **已修**（L2/L3/L7：31 例 VM↔JS + C 探针 0 分歧，`test_semdec_j1`/`test_floatbox` 固化；L6：1.4.6 起 137/137）。见 `ft_docs/LIMITS.md`。
 
 ## Links
 
