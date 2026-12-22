@@ -37,12 +37,13 @@
 - **VM 微雕：child-frame 池沿递归下穿**：`_exec_tern`/`_exec_tern_s` 的子 frame `free` 列表由「每次激活本地」改为「沿嵌套 shape 调用下穿」——同一激活链共享一个 LIFO（首入时创建、纯局部变量、天然不跨线程，`Go` 线程各自新建），复用帧清 `locals`、`nslots==0` 复位 `slot_of/slots`（防跨 proto 旧映射遮蔽）；fib22 进程内 VM **75.3→67.6ms（-10%）**（Frame 创建 28659→约峰值深度 次/轮），文档口径 **75ms/8×→68ms/7×** 八处同步（README×2/ADOPTION/tutorial08/SHOWCASE/AUDIT/ROADMAP/NATIVE_VM，历史 CHANGELOG/博客不动）；acceptance2 **57/57**
 - **VM 微雕：shape-1 行列延迟 + 子 frame slots 复用**：`_exec_tern` op1/op2 行列同步延迟到唯一可抛错点（`frame_get`/`apply_binop` 兜底前；整数比较不抛错——镜像 exec_proto 的 code_syncs「仅同步可抛错 op」规则）+ op3 对 shape 子调用复用 free 池帧的 slots 列表（shape 体无 STORE_NAME、op3 强制 nparams=1 ⇒ nslots=1，只重写参数槽即全量初始化，免 `[_MISSING]*n` 每次分配）；fib22 同机 A/B **53.1→45.5ms（-14%）**、sum1e5 持平 ~95ms，错误定位 A/B 仅一处且新版更准（base-case 残留行 → 真实出错行 3:5），文档口径 **68ms/7×→45ms/5×**、sum1e5 **119→95ms/15×→12×** 八处同步（README×2/ADOPTION/tutorial08/SHOWCASE/AUDIT/ROADMAP/NATIVE_VM）；acceptance2 **57/57**
 - **VM 微雕：`_exec_tern` setup/深度记账下沉**：cProfile 定位 `_exec_tern` tottime 占比 >97% → 四处低风险下沉——① **op3 深度记账整块一次**（原每个子调用各 inc/dec；f1/f2 串行 ⇒ 链上最大深度与每个 `MAX_CALL_DEPTH` 触发点完全等价，测试只断言 `recursion limit`）② `name_cache/mutable/binop/call/exec_proto/apply_binop` 六项绑定从 setup 下沉到 op3（op1 基例仅非 int 兜底走 `_apply_binop(self.binop,…)`）③ `frame_get`/`frame_locals` 下沉到 miss 路径（基例从不触发，免每调用建绑定方法）④ `lines/cols/cur_line/cur_col` 下沉到 6 个同步块内联 `fc.lines[i]`/`self.cur_line`（基例不抛错即零成本）；同会话 A/B fib22 **58.5→46.8ms（-20%）**、sum1e5 持平 ~118ms，错误定位/递归上限/闭包帧语义不变；文档绝对口径 ~45ms 仍在噪声内不动；acceptance2 **57/57**
+- **VM 微雕：`_exec_tern_s`（shape 2–5）同款下沉**：四处同款移植——① **shape-2 深度记账整块一次**（两串行调用共用一次 inc/try/finally，nparams 早 raise 由 finally 统一减）② 六项调用绑定从函数 setup 下沉到各形态调用段（shape3/5 基例不再付 `name_cache/binop/call/exec_proto` 等绑定）③ `frame_get`/`frame_locals` 下沉到 miss 路径内联 `frame.get`/`frame.locals.get` ④ `lines/cols/cur_line/cur_col` setup 绑定移除、同步块内联 `fc.lines[i]`/`self.cur_line`，op1/op2/TOS 行列同步延迟到唯一可抛错点（frame_get/apply_binop 兜底前；整数比较与 slot 命中不抛错不同步）；另补三处子帧 **slots 复用**（shape 子调用 `ffc.shape && slot_of 同一` 时只重写参数槽，免 `[_MISSING]*n` 分配）；微基准同机 best-of-5：shape3 基例 153.7→141.5ms（**-7.9%**）、shape2 17.1→15.6ms（**-8.9%**）、shape4 336.7→324.1ms（**-3.7%**）、shape3 递归 14.7→14.0ms、fib22 持平 ~47ms；错误定位/递归上限/闭包帧测试全过，acceptance2 **57/57**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
-1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉已完成；**剩 `_exec_tern_s`（shape 2–5）同款下沉**）
+1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**）
 2. （可选）REPL `_seen` 性能、native 20ms 边界调优
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
@@ -70,6 +71,7 @@
 > 已完成：`VM 微雕 free 池下穿`（2026-12-22 `_exec_tern`/`_exec_tern_s` 递归共享子 frame LIFO + 复用清 locals/复位 slot，fib22 75.3→67.6ms **-10%**，文档口径 75/8→68/7 八处同步；acceptance2 57/57）；清单第 1 项子项完成。
 > 已完成：`VM 微雕 shape-1 行列延迟 + slots 复用`（2026-12-22 op1/op2 同步延迟到可抛错点 + shape 子帧 slots 复用免每次分配，fib22 同机 53.1→45.5ms **-14%**，错误定位 A/B 仅一处更准，文档口径 68/7→45/5、sum1e5 119→95/15→12 八处同步；acceptance2 57/57）；清单第 1 项子项完成。
 > 已完成：`VM 微雕 _exec_tern setup/深度下沉`（2026-12-22 深度整块一次 + op3 专属绑定 + miss 路径 frame_get + 同步块内联，fib22 同会话 58.5→46.8ms **-20%**；acceptance2 57/57）；清单第 1 项子项完成，剩 `_exec_tern_s`（shape 2–5）。
+> 已完成：`VM 微雕 _exec_tern_s 同款下沉`（2026-12-22 shape-2 深度整块一次 + 六项绑定下沉 + frame_get/locals miss 内联 + 行列延迟到抛错点 + 三处子帧 slots 复用；shape3 基例 **-7.9%**、shape2 **-8.9%**、shape4 **-3.7%**，fib22 持平；acceptance2 57/57）；清单第 1 项子项完成，VM 微雕已无明确热点。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -108,6 +110,7 @@
 | 2026-12-22 VM 微雕 free 池下穿 | OK | 按优先级做清单第 1 项（列表首项即 VM 微雕，属「该项就是列表第一项」豁免）；微基准定位子 frame 分配/池化热点 → 低风险改法（free 沿递归下穿、纯局部不跨线程），fib22 **-10%** 直接提速开发迭代，文档口径同步八处，acceptance2 57/57，对齐「可开发 + 生态级」 | — |
 | 2026-12-22 VM 微雕 shape-1 行列延迟+slots 复用 | OK | 按优先级做清单第 1 项（列表首项即 VM 微雕，豁免）；cProfile 定位 `_exec_tern` tottime 占比 >90% → 两处低风险改法（行列同步延迟到可抛错点、shape 子帧 slots 复用），fib22 同机 **-14%**，错误定位 A/B 验证仅一处且更准，文档口径八处同步，acceptance2 57/57，对齐「可开发 + 生态级」 | — |
 | 2026-12-22 VM 微雕 setup/深度下沉 | OK | 按优先级做清单第 1 项（列表首项即 VM 微雕，豁免）；cProfile 定位 `_exec_tern` tottime >97% → 四处低风险下沉（深度整块一次语义等价 / op3 专属绑定 / miss 路径绑定 / 同步块内联），同会话 fib22 **-20%**，错误定位与递归上限测试全过、acceptance2 57/57，对齐「可开发 + 生态级」 | — |
+| 2026-12-22 VM 微雕 _exec_tern_s 同款下沉 | OK | 按优先级做清单第 1 项（列表首项即 VM 微雕，该项明列 `_exec_tern_s` 同款下沉，豁免）；四处同款移植 + 三处 slots 复用，shape3 基例 **-7.9%** / shape2 **-8.9%** / shape4 **-3.7%**、fib22 持平无回归，错误定位/递归上限/闭包帧测试全过、acceptance2 57/57，对齐「可开发 + 生态级」 | — |
 
 
 ## 执行约定（定时任务）
