@@ -136,7 +136,12 @@ parity cases and `wait_err` error-format case in `ft_tests/test_native_vm.py`.
 
 | program | Python VM | native ftvm |
 |---------|-----------|-------------|
-| `fib(22)` | ~45 ms | **~10 ms** (target < 20 ms) |
+| `fib(22)` | ~45 ms | **~7 ms** (target < 20 ms) |
+
+`call_value` reuses frames/binds from a thread-local free list (pooled
+closure-captured frames are pinned and never reused); fib(22) subprocess
+best went ~10 → ~7 ms (2026-12-22). Guard `longjmp` unwinds abandon
+active frames (never pooled — same leak-the-frame behavior as before).
 
 ## Layout
 

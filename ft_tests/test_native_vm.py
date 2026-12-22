@@ -121,6 +121,10 @@ CASES = [
     ("rec_eq", "R P{x,y}\nF main(){O(P{x:1,y:2}==P{x:1,y:2}) O(P{x:1,y:2}==P{x:1,y:3})}"),
     ("fact", "F fact(n)=n<=1?1:n*fact(n-1)\nF main(){O(fact(10))}"),
     ("closure", "F main(){x=1 f=()=>x O(f())}"),
+    # Escaped closure must keep its captured frame after the creating call
+    # returned and later calls reused the pooled frame (ftvm frame pool).
+    ("closure_escape",
+     "F mk(k){f=()=>k f}\nF main(){g=mk(5) h=mk(9) O(g()) O(h()) O(mk(7)()) O(g())}"),
     ("srtk", 'F main(){O(SrtK([3,1,2],(x)=>x)) O(SrtK(["bb","a","ccc"],(x)=>Z(x))) O(SrtK([1,2,3,4],(x)=>0))}'),
     ("match", 'F main(){O(Match("hello","h*o")) O(Match("hello","h?llo")) O(Match("abc","a?c")) O(Match("abc","b*")) O(Match("","*")) O(Match("","?"))}'),
     ("jsons", r'F main(){O(JsonS(1)) O(JsonS(1.5)) O(JsonS(3.0)) O(JsonS(true)) O(JsonS(null)) O(JsonS("a\"b")) O(JsonS([1,2,[3]])) O(JsonS({"b":1,"a":2}))}'),

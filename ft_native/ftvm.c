@@ -240,13 +240,53 @@ typedef struct Bind {
 struct Frame {
     Bind  *binds;
     Frame *parent;
+    Bind  *spare;      /* recycled binds from a previous pooled life */
+    Frame *pool_next;  /* thread-local free-list link */
+    int    pinned;     /* captured as a closure → never pooled */
 };
+
+/* Per-thread free list: call_value acquires/releases here so hot recursion
+   (fib22 ≈57k calls) costs zero mallocs after warmup. TLS because Go tasks
+   run call_value on their own threads. */
+static FT_TLS Frame *g_frame_free = NULL;
 
 static Frame *frame_new(Frame *parent) {
     Frame *f = (Frame *)xmalloc(sizeof(Frame));
     f->binds = NULL;
+    f->spare = NULL;
+    f->pool_next = NULL;
+    f->pinned = 0;
     f->parent = parent;
     return f;
+}
+
+static Frame *frame_acquire(Frame *parent) {
+    Frame *f = g_frame_free;
+    if (!f) return frame_new(parent);
+    g_frame_free = f->pool_next;
+    /* Names must not leak across lives: visible binds start empty; the
+       storage from previous lives already sits in `spare` (frame_release
+       moves them there). */
+    f->binds = NULL;
+    f->parent = parent;
+    f->pool_next = NULL;
+    return f;
+}
+
+static void frame_release(Frame *f) {
+    /* A closure may still point at this frame: keep it alive (the pre-pool
+       code never freed frames either, so this preserves that contract). */
+    if (f->pinned) return;
+    /* Recycle visible binds into spare so frame_define can reuse the
+       storage next life without malloc. */
+    while (f->binds) {
+        Bind *b = f->binds;
+        f->binds = b->next;
+        b->next = f->spare;
+        f->spare = b;
+    }
+    f->pool_next = g_frame_free;
+    g_frame_free = f;
 }
 
 static Bind *frame_find_local(Frame *f, const char *name) {
@@ -259,7 +299,8 @@ static Bind *frame_find_local(Frame *f, const char *name) {
 static void frame_define(Frame *f, const char *name, Value v) {
     Bind *b = frame_find_local(f, name);
     if (b) { b->v = v; return; }
-    b = (Bind *)xmalloc(sizeof(Bind));
+    if (f->spare) { b = f->spare; f->spare = b->next; }
+    else b = (Bind *)xmalloc(sizeof(Bind));
     b->name = name;
     b->v = v;
     b->next = f->binds;
@@ -987,12 +1028,13 @@ static Value call_value(Value fn, Value *args, int32_t argc) {
         if (g_depth >= MAX_DEPTH)
             ft_error("recursion limit: %d", MAX_DEPTH);
         Frame *parent = fn.u.f->closure ? fn.u.f->closure : g_globals;
-        Frame *nf = frame_new(parent);
+        Frame *nf = frame_acquire(parent);
         for (int32_t i = 0; i < argc; i++)
             frame_define(nf, p->params[i], args[i]);
         g_depth++;
         Value r = exec_proto(p, nf);
         g_depth--;
+        frame_release(nf);
         return r;
     }
     if (fn.t == VT_BIF) {
@@ -1204,6 +1246,7 @@ static Value exec_proto(const Proto *p, Frame *frame) {
             FtFun *f = (FtFun *)xmalloc(sizeof(FtFun));
             f->proto_idx = ins->a0;
             f->closure = frame;
+            frame->pinned = 1; /* closure keeps this frame alive: never pool */
             Value v;
             v.t = VT_FUN;
             v.u.f = f;

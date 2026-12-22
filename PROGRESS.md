@@ -6,7 +6,7 @@
 
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
 - 门禁：`acceptance2` **57/57** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
-- 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~10ms）
+- 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~7ms）
 - VM 已多轮优化至 fib22 **~45ms**（superop、Frame 复用、free 池下穿、`_exec_tern` 行列延迟/slots 复用等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
 - `ft lint --fix` L001–L018；发版自动 bump Scoop/Homebrew
@@ -39,13 +39,13 @@
 - **VM 微雕：`_exec_tern` setup/深度记账下沉**：cProfile 定位 `_exec_tern` tottime 占比 >97% → 四处低风险下沉——① **op3 深度记账整块一次**（原每个子调用各 inc/dec；f1/f2 串行 ⇒ 链上最大深度与每个 `MAX_CALL_DEPTH` 触发点完全等价，测试只断言 `recursion limit`）② `name_cache/mutable/binop/call/exec_proto/apply_binop` 六项绑定从 setup 下沉到 op3（op1 基例仅非 int 兜底走 `_apply_binop(self.binop,…)`）③ `frame_get`/`frame_locals` 下沉到 miss 路径（基例从不触发，免每调用建绑定方法）④ `lines/cols/cur_line/cur_col` 下沉到 6 个同步块内联 `fc.lines[i]`/`self.cur_line`（基例不抛错即零成本）；同会话 A/B fib22 **58.5→46.8ms（-20%）**、sum1e5 持平 ~118ms，错误定位/递归上限/闭包帧语义不变；文档绝对口径 ~45ms 仍在噪声内不动；acceptance2 **57/57**
 - **VM 微雕：`_exec_tern_s`（shape 2–5）同款下沉**：四处同款移植——① **shape-2 深度记账整块一次**（两串行调用共用一次 inc/try/finally，nparams 早 raise 由 finally 统一减）② 六项调用绑定从函数 setup 下沉到各形态调用段（shape3/5 基例不再付 `name_cache/binop/call/exec_proto` 等绑定）③ `frame_get`/`frame_locals` 下沉到 miss 路径内联 `frame.get`/`frame.locals.get` ④ `lines/cols/cur_line/cur_col` setup 绑定移除、同步块内联 `fc.lines[i]`/`self.cur_line`，op1/op2/TOS 行列同步延迟到唯一可抛错点（frame_get/apply_binop 兜底前；整数比较与 slot 命中不抛错不同步）；另补三处子帧 **slots 复用**（shape 子调用 `ffc.shape && slot_of 同一` 时只重写参数槽，免 `[_MISSING]*n` 分配）；微基准同机 best-of-5：shape3 基例 153.7→141.5ms（**-7.9%**）、shape2 17.1→15.6ms（**-8.9%**）、shape4 336.7→324.1ms（**-3.7%**）、shape3 递归 14.7→14.0ms、fib22 持平 ~47ms；错误定位/递归上限/闭包帧测试全过，acceptance2 **57/57**
 - **REPL `_seen` → `_PINNED` 脏集合**：cProfile 定位 REPL 单行成本随时长线性涨（188→384→622µs，`reset_name_cache` 200 行 100 万次调用）——根因 `_seen` 每行 `extend(mod.protos)` 无限增长且全量 reset（O(行²)）；治理 = vm.py 增 **`_PINNED` 脏集合**（10 个 SP_CALL1 pin 写入点登记 `_PINNED.add(fc)`）+ **`flush_name_pins()`**（pop-loop 清空，O(pins)）取代 `reset_name_cache`，`VM.__init__` 构造时 flush（复用模块/REPL 行界同一收口），repl.py **删除 `_seen`**（reset 循环 + extend + `:clear` 清理全去，`:clear` 改 flush）；REPL 基准 400 行×3 批 **188/384/622 → 73/72/116µs**（平坦不再随时长涨，最快批 **-61%**）；fib22 best-of-5 **34.5ms 持平**（pin 写入仅 cache-miss 路径）；test_repl **21/21**，acceptance2 **57/57**
+- **native 帧池（Frame/Bind 线程本地自由链）**：诊断 fib22 native 子进程 best ~17ms（20ms 边界仅 15% 余量；`call_value` 每次调用 `frame_new`+`frame_define` 各一次 malloc，fib22 ≈57k 调用 ≈11.5 万次分配）→ `frame_acquire`/`frame_release` TLS 自由链 + binds 回收进 `spare` 免二次 malloc；**闭包捕获帧 `pinned` 不入池**（去 pin 复现验证：逃逸帧被复用成自己子调用的父帧 → `frame_get` 父链成环死循环）；同机交错 A/B fib22 子进程 best **10.1→6.9ms（-32%）**、进程内 9.7→7.55ms，20ms 边界余量 15%→~65%；新增 `closure_escape` 奇偶回归用例（`mk(5)/mk(9)/mk(7)` 后闭包仍各持其值）；文档口径 **~10ms/~5× → ~7ms/~6×** 共 13 处（README×2/ADOPTION/AUDIT/ROADMAP/SHOWCASE/tutorial08/NATIVE_VM+帧池注记/index.html；历史 CHANGELOG/1.4.2 博客不动）；acceptance2 **57/57**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
-1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**）
-2. （可选）native 20ms 边界调优（REPL `_seen` 已完成）
+1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-22 复测 `_exec_tern` tottime 96% 但内部已无新子热点（pop/append 合计 3.5%，py3.11+ try/except 零成本））
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -74,6 +74,7 @@
 > 已完成：`VM 微雕 _exec_tern setup/深度下沉`（2026-12-22 深度整块一次 + op3 专属绑定 + miss 路径 frame_get + 同步块内联，fib22 同会话 58.5→46.8ms **-20%**；acceptance2 57/57）；清单第 1 项子项完成，剩 `_exec_tern_s`（shape 2–5）。
 > 已完成：`VM 微雕 _exec_tern_s 同款下沉`（2026-12-22 shape-2 深度整块一次 + 六项绑定下沉 + frame_get/locals miss 内联 + 行列延迟到抛错点 + 三处子帧 slots 复用；shape3 基例 **-7.9%**、shape2 **-8.9%**、shape4 **-3.7%**，fib22 持平；acceptance2 57/57）；清单第 1 项子项完成，VM 微雕已无明确热点。
 > 已完成：`REPL _seen → _PINNED 脏集合`（2026-12-22 10 个 pin 写入点登记 + flush_name_pins O(pins) + VM.__init__ 收口 + repl 删 _seen；REPL 基准 188/384/622→73/72/116µs 平坦、fib22 34.5ms 持平，acceptance2 57/57）；清单第 2 项 REPL 部分完成，剩 native 20ms 边界调优。
+> 已完成：`native 20ms 边界调优（帧池）`（2026-12-22 第 1 项 cProfile 无新子热点按规则顺延 → `call_value` Frame/Bind TLS 自由链 + 闭包 pin；同机 A/B fib22 子进程 best **10.1→6.9ms（-32%）**、20ms 边界余量 15%→~65%，closure_escape 回归用例，文档 13 处 ~10ms/~5×→~7ms/~6×；acceptance2 57/57）；清单第 2 项完成，剩第 1 项 VM 微雕（cProfile 无明确热点）。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -114,6 +115,7 @@
 | 2026-12-22 VM 微雕 setup/深度下沉 | OK | 按优先级做清单第 1 项（列表首项即 VM 微雕，豁免）；cProfile 定位 `_exec_tern` tottime >97% → 四处低风险下沉（深度整块一次语义等价 / op3 专属绑定 / miss 路径绑定 / 同步块内联），同会话 fib22 **-20%**，错误定位与递归上限测试全过、acceptance2 57/57，对齐「可开发 + 生态级」 | — |
 | 2026-12-22 VM 微雕 _exec_tern_s 同款下沉 | OK | 按优先级做清单第 1 项（列表首项即 VM 微雕，该项明列 `_exec_tern_s` 同款下沉，豁免）；四处同款移植 + 三处 slots 复用，shape3 基例 **-7.9%** / shape2 **-8.9%** / shape4 **-3.7%**、fib22 持平无回归，错误定位/递归上限/闭包帧测试全过、acceptance2 57/57，对齐「可开发 + 生态级」 | — |
 | 2026-12-22 REPL _seen → _PINNED | OK | 按优先级做清单第 2 项（第 1 项 cProfile 无新热点顺延；REPL `_seen` 正是清单点名项，非默认 VM 微优化）；cProfile 定位 REPL 单行成本 O(行²) 增长 → pin 写入点登记脏集合 + flush O(pins)，REPL 基准平坦化 **-61%**、fib22 零回归、acceptance2 57/57，对齐「可开发 + 生态级」 | — |
+| 2026-12-22 native 帧池边界调优 | OK | 按优先级做清单第 2 项（第 1 项 cProfile 复测无新子热点，按该项自带条件顺延）；`call_value` 每调用 2 次 malloc → Frame/Bind TLS 池化 + 闭包 pin，fib22 同机 A/B **-32%**、20ms 边界余量 15%→~65%，closure_escape 回归守住逃逸帧语义，文档 13 处口径同步，对齐「可开发 + 生态级」 | — |
 
 
 ## 执行约定（定时任务）

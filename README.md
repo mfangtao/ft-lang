@@ -61,7 +61,7 @@ python -m ft repl
 | 能力 | 说明 |
 |---|---|
 | **C 后端全内置** | `buildc` 与 VM **137/137** 对齐（文件/文本/JSON/时间/glob；`Read/Write/App/Lines/Pad/…`） |
-| **原生 VM** | `buildx` / `nativevm` 把字节码链入 `ft_native/ftvm.c` — `fib(22)` **~10 ms**（Python 栈 VM ~45 ms，约 5×） |
+| **原生 VM** | `buildx` / `nativevm` 把字节码链入 `ft_native/ftvm.c` — `fib(22)` **~7 ms**（Python 栈 VM ~45 ms，约 6×） |
 | **并发** | `Go/Wait/Sleep`、`Chan/Put/Take`、`Par` — native ftvm 与 `ft buildc` 均为真 OS 线程 |
 | **4 个示例应用** | [wordtool](examples/wordtool/) · [logtool](examples/logtool/) · [csvq](examples/csvq/) · [mdstats](examples/mdstats/) |
 | **生成评测** | `run_all_evals` **97/97**；multimodel 包自评 10/10 |
@@ -74,7 +74,7 @@ python -m ft repl
 | 运行时 | `fib(22)` | 适用 |
 |---|---:|---|
 | Python VM（进程内执行，含编译） | ~45 ms | 开发迭代 |
-| **native ftvm**（`buildx` / `nativevm`） | **~10 ms** | **速度首选**，约 5×（sum1e5 约 12×） |
+| **native ftvm**（`buildx` / `nativevm`） | **~7 ms** | **速度首选**，约 6×（sum1e5 约 12×） |
 
 ```bash
 python -m ft nativevm ft_examples/fib.ft         # 构建到临时目录并运行
