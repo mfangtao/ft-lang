@@ -694,20 +694,8 @@ class VM:
         else:
             slots = None
             ns = fc.name_slot_neg
-        frame_locals = frame.locals
-        frame_get = frame.get
-        name_cache = fc.name_cache
-        mutable = proto._dyn
-        binop = self.binop
-        call = self.call
-        exec_proto = self.exec_proto
-        apply_binop = _apply_binop
         (BOP_ADD_, BOP_SUB_, BOP_MUL_, BOP_DIV_, BOP_MOD_, BOP_EQ_,
          BOP_NE_, BOP_LT_, BOP_GT_, BOP_LE_, BOP_GE_) = _BOPS
-        lines = fc.lines
-        cols = fc.cols
-        cur_line = self.cur_line
-        cur_col = self.cur_col
 
         # ---- op1: SP_NAME_CONST_BINOP_JIF — test `cn OP c` ----
         # Position sync is deferred to the ops that can actually raise
@@ -719,28 +707,24 @@ class VM:
         if si >= 0:
             v = slots[si]
             if v is _MISSING:
-                ln = lines[0]
-                if ln != cur_line:
-                    cur_line = ln
+                ln = fc.lines[0]
+                if ln != self.cur_line:
                     self.cur_line = ln
-                cn = cols[0]
-                if cn != cur_col:
-                    cur_col = cn
+                cn = fc.cols[0]
+                if cn != self.cur_col:
                     self.cur_col = cn
-                v = frame_get(names[n0])
+                v = frame.get(names[n0])
         else:
             nm = names[n0]
-            v = frame_locals.get(nm, _MISSING)
+            v = frame.locals.get(nm, _MISSING)
             if v is _MISSING:
-                ln = lines[0]
-                if ln != cur_line:
-                    cur_line = ln
+                ln = fc.lines[0]
+                if ln != self.cur_line:
                     self.cur_line = ln
-                cn = cols[0]
-                if cn != cur_col:
-                    cur_col = cn
+                cn = fc.cols[0]
+                if cn != self.cur_col:
                     self.cur_col = cn
-                v = frame_get(nm)
+                v = frame.get(nm)
         b = consts[c0]
         if type(v) is int and type(b) is int:
             if s0 == BOP_LT_:
@@ -756,25 +740,21 @@ class VM:
             elif s0 == BOP_NE_:
                 hit = v != b
             else:
-                ln = lines[0]
-                if ln != cur_line:
-                    cur_line = ln
+                ln = fc.lines[0]
+                if ln != self.cur_line:
                     self.cur_line = ln
-                cn = cols[0]
-                if cn != cur_col:
-                    cur_col = cn
+                cn = fc.cols[0]
+                if cn != self.cur_col:
                     self.cur_col = cn
-                hit = apply_binop(binop, s0, v, b)
+                hit = _apply_binop(self.binop, s0, v, b)
         else:
-            ln = lines[0]
-            if ln != cur_line:
-                cur_line = ln
+            ln = fc.lines[0]
+            if ln != self.cur_line:
                 self.cur_line = ln
-            cn = cols[0]
-            if cn != cur_col:
-                cur_col = cn
+            cn = fc.cols[0]
+            if cn != self.cur_col:
                 self.cur_col = cn
-            hit = apply_binop(binop, s0, v, b)
+            hit = _apply_binop(self.binop, s0, v, b)
         if hit:
             # ---- op2: SP_LOAD_NAME_RETURN — return rn ----
             # Sync deferred to the only raising path (undefined name).
@@ -785,240 +765,231 @@ class VM:
                 if rv is not _MISSING:
                     return rv
             nm = names[nidx]
-            rv = frame_locals.get(nm, _MISSING)
+            rv = frame.locals.get(nm, _MISSING)
             if rv is _MISSING:
-                ln = lines[1]
-                if ln != cur_line:
-                    cur_line = ln
+                ln = fc.lines[1]
+                if ln != self.cur_line:
                     self.cur_line = ln
-                cn = cols[1]
-                if cn != cur_col:
-                    cur_col = cn
+                cn = fc.cols[1]
+                if cn != self.cur_col:
                     self.cur_col = cn
-                return frame_get(nm)
+                return frame.get(nm)
             return rv
         # ---- op3: SP_CALL1_CALL1_BINOP_RETURN — f1(..) OP3 f2(..) ----
-        ln = lines[2]
-        if ln != cur_line:
-            cur_line = ln
+        ln = fc.lines[2]
+        if ln != self.cur_line:
             self.cur_line = ln
-        cn = cols[2]
-        if cn != cur_col:
-            cur_col = cn
+        cn = fc.cols[2]
+        if cn != self.cur_col:
             self.cur_col = cn
         f1, a1, c1, s1, f2, a2, c2, s2, s3 = args[2]
         if free is None:
             free = []
-        si = ns[f1]
-        if si >= 0:
-            fn = slots[si]
-            if fn is _MISSING:
-                fn = frame_get(names[f1])
-        else:
-            fn = name_cache[f1]
-            if fn is _MISSING:
-                nm = names[f1]
-                fn = frame_locals.get(nm, _MISSING)
-                if fn is _MISSING:
-                    fn = frame_get(nm)
-                if nm not in mutable and (
-                        fn.__class__ is Function or isinstance(fn, BuiltinFn)):
-                    name_cache[f1] = fn
-        if a1 >= 0:
-            si = ns[a1]
+        tls = self._depth_tls
+        try:
+            d = tls.d + 1
+        except AttributeError:
+            tls.d = 0
+            d = 1
+        tls.d = d
+        if d > MAX_CALL_DEPTH:
+            tls.d = d - 1
+            raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
+        try:
+            name_cache = fc.name_cache
+            mutable = proto._dyn
+            binop = self.binop
+            call = self.call
+            exec_proto = self.exec_proto
+            apply_binop = _apply_binop
+            si = ns[f1]
             if si >= 0:
-                av = slots[si]
-                if av is _MISSING:
-                    av = frame_get(names[a1])
-            else:
-                nm = names[a1]
-                av = frame_locals.get(nm, _MISSING)
-                if av is _MISSING:
-                    av = frame_get(nm)
-            if c1 >= 0:
-                b = consts[c1]
-                if type(av) is int and type(b) is int and s1 == BOP_SUB_:
-                    av = av - b
-                elif type(av) is int and type(b) is int and s1 == BOP_ADD_:
-                    av = av + b
-                elif type(av) is int and type(b) is int and s1 == BOP_MUL_:
-                    av = av * b
-                elif type(av) is int and type(b) is int and s1 == BOP_LT_:
-                    av = av < b
-                else:
-                    av = apply_binop(binop, s1, av, b)
-        else:
-            av = consts[c1]
-        if fn.__class__ is Function:
-            tls = self._depth_tls
-            try:
-                d = tls.d + 1
-            except AttributeError:
-                tls.d = 0
-                d = 1
-            tls.d = d
-            if d > MAX_CALL_DEPTH:
-                tls.d = d - 1
-                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
-            ffc = fn._fc
-            if ffc is None:
-                fproto = fn._proto
-                if fproto is None:
-                    fproto = fn._proto = self.mod.protos[fn.proto_idx]
-                ffc = fn._fc = _fast_code(fproto)
-            else:
-                fproto = fn._proto
-            if 1 != ffc.nparams:
-                tls.d = d - 1
-                raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
-            if free and not ffc.makes_closure:
-                nframe = free.pop()
-                if nframe.locals:
-                    nframe.locals.clear()
-                nframe.parent = fn.closure or self.globals
-            else:
-                nframe = Frame(parent=fn.closure or self.globals)
-            if ffc.nslots:
-                sl = nframe.slots
-                if ffc.shape and sl is not None and nframe.slot_of is ffc.slot_of:
-                    # Shape bodies carry no STORE_NAME, and op3 enforces
-                    # nparams == 1 above, so nslots == 1: overwriting the
-                    # single param slot fully re-initializes the frame.
-                    sl[ffc.param_slots[0]] = av
-                else:
-                    nframe.slot_of = ffc.slot_of
-                    sl = [_MISSING] * ffc.nslots
-                    nframe.slots = sl
-                    sl[ffc.param_slots[0]] = av
-            else:
-                nframe.slot_of = None
-                nframe.slots = None
-                nframe.locals[fproto.params[0]] = av
-            try:
-                if ffc.shape:
-                    left = self._exec_tern(ffc, nframe, fproto, free)
-                else:
-                    left = exec_proto(fproto, nframe, ffc)
-            except RecursionError:
-                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
-            finally:
-                tls.d = d - 1
-                if not ffc.makes_closure:
-                    free.append(nframe)
-        else:
-            left = call(fn, [av])
-        si = ns[f2]
-        if si >= 0:
-            fn = slots[si]
-            if fn is _MISSING:
-                fn = frame_get(names[f2])
-        else:
-            fn = name_cache[f2]
-            if fn is _MISSING:
-                nm = names[f2]
-                fn = frame_locals.get(nm, _MISSING)
+                fn = slots[si]
                 if fn is _MISSING:
-                    fn = frame_get(nm)
-                if nm not in mutable and (
-                        fn.__class__ is Function or isinstance(fn, BuiltinFn)):
-                    name_cache[f2] = fn
-        if a2 >= 0:
-            si = ns[a2]
+                    fn = frame.get(names[f1])
+            else:
+                fn = name_cache[f1]
+                if fn is _MISSING:
+                    nm = names[f1]
+                    fn = frame.locals.get(nm, _MISSING)
+                    if fn is _MISSING:
+                        fn = frame.get(nm)
+                    if nm not in mutable and (
+                            fn.__class__ is Function or isinstance(fn, BuiltinFn)):
+                        name_cache[f1] = fn
+            if a1 >= 0:
+                si = ns[a1]
+                if si >= 0:
+                    av = slots[si]
+                    if av is _MISSING:
+                        av = frame.get(names[a1])
+                else:
+                    nm = names[a1]
+                    av = frame.locals.get(nm, _MISSING)
+                    if av is _MISSING:
+                        av = frame.get(nm)
+                if c1 >= 0:
+                    b = consts[c1]
+                    if type(av) is int and type(b) is int and s1 == BOP_SUB_:
+                        av = av - b
+                    elif type(av) is int and type(b) is int and s1 == BOP_ADD_:
+                        av = av + b
+                    elif type(av) is int and type(b) is int and s1 == BOP_MUL_:
+                        av = av * b
+                    elif type(av) is int and type(b) is int and s1 == BOP_LT_:
+                        av = av < b
+                    else:
+                        av = apply_binop(binop, s1, av, b)
+            else:
+                av = consts[c1]
+            if fn.__class__ is Function:
+                ffc = fn._fc
+                if ffc is None:
+                    fproto = fn._proto
+                    if fproto is None:
+                        fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                    ffc = fn._fc = _fast_code(fproto)
+                else:
+                    fproto = fn._proto
+                if 1 != ffc.nparams:
+                    raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                if free and not ffc.makes_closure:
+                    nframe = free.pop()
+                    if nframe.locals:
+                        nframe.locals.clear()
+                    nframe.parent = fn.closure or self.globals
+                else:
+                    nframe = Frame(parent=fn.closure or self.globals)
+                if ffc.nslots:
+                    sl = nframe.slots
+                    if ffc.shape and sl is not None and nframe.slot_of is ffc.slot_of:
+                        # Shape bodies carry no STORE_NAME, and op3 enforces
+                        # nparams == 1 above, so nslots == 1: overwriting the
+                        # single param slot fully re-initializes the frame.
+                        sl[ffc.param_slots[0]] = av
+                    else:
+                        nframe.slot_of = ffc.slot_of
+                        sl = [_MISSING] * ffc.nslots
+                        nframe.slots = sl
+                        sl[ffc.param_slots[0]] = av
+                else:
+                    nframe.slot_of = None
+                    nframe.slots = None
+                    nframe.locals[fproto.params[0]] = av
+                try:
+                    if ffc.shape:
+                        left = self._exec_tern(ffc, nframe, fproto, free)
+                    else:
+                        left = exec_proto(fproto, nframe, ffc)
+                except RecursionError:
+                    raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
+                finally:
+                    if not ffc.makes_closure:
+                        free.append(nframe)
+            else:
+                left = call(fn, [av])
+            si = ns[f2]
             if si >= 0:
-                av = slots[si]
-                if av is _MISSING:
-                    av = frame_get(names[a2])
+                fn = slots[si]
+                if fn is _MISSING:
+                    fn = frame.get(names[f2])
             else:
-                nm = names[a2]
-                av = frame_locals.get(nm, _MISSING)
-                if av is _MISSING:
-                    av = frame_get(nm)
-            if c2 >= 0:
-                b = consts[c2]
-                if type(av) is int and type(b) is int and s2 == BOP_SUB_:
-                    av = av - b
-                elif type(av) is int and type(b) is int and s2 == BOP_ADD_:
-                    av = av + b
-                elif type(av) is int and type(b) is int and s2 == BOP_MUL_:
-                    av = av * b
-                elif type(av) is int and type(b) is int and s2 == BOP_LT_:
-                    av = av < b
+                fn = name_cache[f2]
+                if fn is _MISSING:
+                    nm = names[f2]
+                    fn = frame.locals.get(nm, _MISSING)
+                    if fn is _MISSING:
+                        fn = frame.get(nm)
+                    if nm not in mutable and (
+                            fn.__class__ is Function or isinstance(fn, BuiltinFn)):
+                        name_cache[f2] = fn
+            if a2 >= 0:
+                si = ns[a2]
+                if si >= 0:
+                    av = slots[si]
+                    if av is _MISSING:
+                        av = frame.get(names[a2])
                 else:
-                    av = apply_binop(binop, s2, av, b)
-        else:
-            av = consts[c2]
-        if fn.__class__ is Function:
-            tls = self._depth_tls
-            try:
-                d = tls.d + 1
-            except AttributeError:
-                tls.d = 0
-                d = 1
-            tls.d = d
-            if d > MAX_CALL_DEPTH:
-                tls.d = d - 1
-                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col)
-            ffc = fn._fc
-            if ffc is None:
-                fproto = fn._proto
-                if fproto is None:
-                    fproto = fn._proto = self.mod.protos[fn.proto_idx]
-                ffc = fn._fc = _fast_code(fproto)
+                    nm = names[a2]
+                    av = frame.locals.get(nm, _MISSING)
+                    if av is _MISSING:
+                        av = frame.get(nm)
+                if c2 >= 0:
+                    b = consts[c2]
+                    if type(av) is int and type(b) is int and s2 == BOP_SUB_:
+                        av = av - b
+                    elif type(av) is int and type(b) is int and s2 == BOP_ADD_:
+                        av = av + b
+                    elif type(av) is int and type(b) is int and s2 == BOP_MUL_:
+                        av = av * b
+                    elif type(av) is int and type(b) is int and s2 == BOP_LT_:
+                        av = av < b
+                    else:
+                        av = apply_binop(binop, s2, av, b)
             else:
-                fproto = fn._proto
-            if 1 != ffc.nparams:
-                tls.d = d - 1
-                raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
-            if free and not ffc.makes_closure:
-                nframe = free.pop()
-                if nframe.locals:
-                    nframe.locals.clear()
-                nframe.parent = fn.closure or self.globals
-            else:
-                nframe = Frame(parent=fn.closure or self.globals)
-            if ffc.nslots:
-                sl = nframe.slots
-                if ffc.shape and sl is not None and nframe.slot_of is ffc.slot_of:
-                    # Same shape-children invariant as the f1 setup above.
-                    sl[ffc.param_slots[0]] = av
+                av = consts[c2]
+            if fn.__class__ is Function:
+                ffc = fn._fc
+                if ffc is None:
+                    fproto = fn._proto
+                    if fproto is None:
+                        fproto = fn._proto = self.mod.protos[fn.proto_idx]
+                    ffc = fn._fc = _fast_code(fproto)
                 else:
-                    nframe.slot_of = ffc.slot_of
-                    sl = [_MISSING] * ffc.nslots
-                    nframe.slots = sl
-                    sl[ffc.param_slots[0]] = av
-            else:
-                nframe.slot_of = None
-                nframe.slots = None
-                nframe.locals[fproto.params[0]] = av
-            try:
-                if ffc.shape:
-                    right = self._exec_tern(ffc, nframe, fproto, free)
+                    fproto = fn._proto
+                if 1 != ffc.nparams:
+                    raise FTError(f"{fn.name} expects {ffc.nparams} args, got 1")
+                if free and not ffc.makes_closure:
+                    nframe = free.pop()
+                    if nframe.locals:
+                        nframe.locals.clear()
+                    nframe.parent = fn.closure or self.globals
                 else:
-                    right = exec_proto(fproto, nframe, ffc)
-            except RecursionError:
-                raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
-            finally:
-                tls.d = d - 1
-                if not ffc.makes_closure:
-                    free.append(nframe)
-        else:
-            right = call(fn, [av])
-        if type(left) is int and type(right) is int:
-            if s3 == BOP_ADD_:
-                return left + right
-            if s3 == BOP_SUB_:
-                return left - right
-            if s3 == BOP_MUL_:
-                return left * right
-            if s3 == BOP_DIV_:
-                if right == 0:
-                    raise FTError("div0")
-                return left // right
-            if s3 == BOP_MOD_:
-                if right == 0:
-                    raise FTError("mod0")
-                return left % right
-        return apply_binop(binop, s3, left, right)
+                    nframe = Frame(parent=fn.closure or self.globals)
+                if ffc.nslots:
+                    sl = nframe.slots
+                    if ffc.shape and sl is not None and nframe.slot_of is ffc.slot_of:
+                        # Same shape-children invariant as the f1 setup above.
+                        sl[ffc.param_slots[0]] = av
+                    else:
+                        nframe.slot_of = ffc.slot_of
+                        sl = [_MISSING] * ffc.nslots
+                        nframe.slots = sl
+                        sl[ffc.param_slots[0]] = av
+                else:
+                    nframe.slot_of = None
+                    nframe.slots = None
+                    nframe.locals[fproto.params[0]] = av
+                try:
+                    if ffc.shape:
+                        right = self._exec_tern(ffc, nframe, fproto, free)
+                    else:
+                        right = exec_proto(fproto, nframe, ffc)
+                except RecursionError:
+                    raise FTError(f"recursion limit: {MAX_CALL_DEPTH}").locate(self.cur_line, self.cur_col) from None
+                finally:
+                    if not ffc.makes_closure:
+                        free.append(nframe)
+            else:
+                right = call(fn, [av])
+            if type(left) is int and type(right) is int:
+                if s3 == BOP_ADD_:
+                    return left + right
+                if s3 == BOP_SUB_:
+                    return left - right
+                if s3 == BOP_MUL_:
+                    return left * right
+                if s3 == BOP_DIV_:
+                    if right == 0:
+                        raise FTError("div0")
+                    return left // right
+                if s3 == BOP_MOD_:
+                    if right == 0:
+                        raise FTError("mod0")
+                    return left % right
+            return apply_binop(binop, s3, left, right)
+        finally:
+            tls.d = d - 1
 
     def _exec_tern_s(self, fc: Any, frame: Frame, proto: Proto, sh: int,
                      free: Optional[List[Any]] = None) -> Any:
