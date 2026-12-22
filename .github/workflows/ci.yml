@@ -38,7 +38,10 @@ jobs:
         run: python ft_bench/acceptance2.py
 
   unit-macos:
-    runs-on: macos-latest
+    # macos-latest is arm64 and hits hosted capacity queues that cancel the
+    # job after ~15m; the Intel label acquires a runner reliably.
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

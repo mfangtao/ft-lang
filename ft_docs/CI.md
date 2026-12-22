@@ -10,7 +10,7 @@
 |---|---|---|
 | `acceptance` | `ubuntu-latest` | `python ft_bench/acceptance2.py` + `run_cookbook.py` + `run_golden.py` |
 | `unit-windows` | `windows-latest` | `python ft_bench/acceptance2.py` |
-| `unit-macos` | `macos-latest` | `python ft_bench/acceptance2.py` |
+| `unit-macos` | `macos-15-intel` | `python ft_bench/acceptance2.py` |
 | `pages` | `ubuntu-latest` | 部署 `site/` + `ft_docs/` 到 GitHub Pages（仅 main push，需 `acceptance` 绿） |
 
 三平台（Win/Linux/macOS）均跑同一硬门禁 `acceptance2`（含 unit、cookbook、
