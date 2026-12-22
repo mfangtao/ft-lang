@@ -15,7 +15,7 @@ from . import ast as A
 from .compiler import compile_program
 from .errors import FTError
 from .parser import parse
-from .vm import Frame, Function, VM, reset_name_cache
+from .vm import Frame, Function, VM, flush_name_pins
 
 __all__ = ["ReplSession", "run_repl", "eval_line"]
 
@@ -39,7 +39,6 @@ class ReplSession:
         self.defs: List[A.Node] = []  # FnDef / RecDef / Import AST nodes
         self.globals = Frame()
         self.counter = 0
-        self._seen: List[Any] = []  # every proto compiled this session
 
     def eval(self, line: str) -> Tuple[Optional[Any], Optional[str], bool]:
         """Evaluate one input line.
@@ -123,10 +122,8 @@ class ReplSession:
                      if not (isinstance(d, A.Import) and d.path in seen_paths)]
 
     def _run_stmts(self, stmts: List[A.Node]) -> Tuple[Optional[Any], Optional[str], bool]:
-        # Definitions may have been re-bound since the last run (or since a
-        # carried lambda pinned them); drop all name-cache pins first.
-        for p in self._seen:
-            reset_name_cache(p)
+        # Name-cache pins from earlier lines are flushed by VM.__init__
+        # (flush_name_pins) right before execution, so redefinitions are seen.
         self.counter += 1
         entry = A.FnDef(name=f"<repl{self.counter}>", params=[],
                         body=stmts, script=True)
@@ -135,7 +132,6 @@ class ReplSession:
             mod = compile_program(prog)
         except (FTError, RuntimeError) as e:
             return None, str(e), False
-        self._seen.extend(mod.protos)
         # Share the session globals frame with the VM: named F/R defs are
         # re-bound into it each line, and closures built by earlier lines
         # resolve names through it — so redefinitions are seen everywhere.
@@ -164,9 +160,7 @@ class ReplSession:
         if cmd in (":help", ":h", ":?"):
             return HELP, None, False
         if cmd == ":clear":
-            for p in self._seen:
-                reset_name_cache(p)
-            self._seen.clear()
+            flush_name_pins()
             self.defs.clear()
             self.globals = Frame()
             return "session cleared", None, False

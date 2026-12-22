@@ -454,14 +454,24 @@ def _fast_code(proto: "Proto"):
     return fc
 
 
-def reset_name_cache(proto: "Proto") -> None:
-    """Drop pinned name lookups (Function/BuiltinFn) for `proto`.
+# _Fast bundles with ≥1 live name-cache pin. Pins are written only on a
+# SP_CALL1 cache miss (rare after warmup), so this set stays tiny; flushing
+# it is O(pins) instead of walking every proto ever compiled (the REPL's
+# old per-line `_seen` walk was O(lines²)).
+_PINNED: set = set()
+
+
+def flush_name_pins() -> None:
+    """Drop every pinned name lookup (call at VM construction).
 
     The SP_CALL1 cache lives on the proto's _Fast bundle and survives VM
-    boundaries; callers that rebind globals (REPL lines) or start a fresh VM
-    over a reused module must clear it so redefinitions are picked up."""
-    fc = getattr(proto, "_fast_code", None)
-    if fc is not None:
+    boundaries; callers that rebind globals (REPL lines) or start a fresh
+    VM over a reused module must clear it so redefinitions are picked up.
+    Only protos that actually pinned are tracked, so this is O(pins), not
+    O(protos ever compiled). Pop-loop (not copy+clear) so a concurrent
+    pin re-registers instead of vanishing unflushed."""
+    while _PINNED:
+        fc = _PINNED.pop()
         fc.name_cache[:] = [_MISSING] * len(fc.name_cache)
 
 
@@ -574,7 +584,7 @@ class VM:
                     mutable.add(p.names[a])
         for p in mod.protos:
             p._dyn = mutable
-            reset_name_cache(p)  # reused modules: drop a previous VM's pins
+        flush_name_pins()  # drop pins from earlier runs/lines (reused modules, REPL)
 
     def run_main(self) -> Any:
         global _CUR_VM
@@ -817,6 +827,7 @@ class VM:
                     if nm not in mutable and (
                             fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                         name_cache[f1] = fn
+                        _PINNED.add(fc)
             if a1 >= 0:
                 si = ns[a1]
                 if si >= 0:
@@ -903,6 +914,7 @@ class VM:
                     if nm not in mutable and (
                             fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                         name_cache[f2] = fn
+                        _PINNED.add(fc)
             if a2 >= 0:
                 si = ns[a2]
                 if si >= 0:
@@ -1066,6 +1078,7 @@ class VM:
                         if nm not in mutable and (
                                 fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                             name_cache[f1] = fn
+                            _PINNED.add(fc)
                 if a1 >= 0:
                     si = ns[a1]
                     if si >= 0:
@@ -1153,6 +1166,7 @@ class VM:
                         if nm not in mutable and (
                                 fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                             name_cache[f2] = fn
+                            _PINNED.add(fc)
                 if a2 >= 0:
                     si = ns[a2]
                     if si >= 0:
@@ -1388,6 +1402,7 @@ class VM:
                 if nm not in mutable and (
                         fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                     name_cache[f1] = fn
+                    _PINNED.add(fc)
         if a1 >= 0:
             si = ns[a1]
             if si >= 0:
@@ -1631,6 +1646,7 @@ class VM:
                             if nm not in mutable and (
                                     fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                                 name_cache[f1] = fn
+                                _PINNED.add(fc)
                     if a1 >= 0:
                         si = ns[a1]
                         if si >= 0:
@@ -1715,6 +1731,7 @@ class VM:
                             if nm not in mutable and (
                                     fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                                 name_cache[f2] = fn
+                                _PINNED.add(fc)
                     if a2 >= 0:
                         si = ns[a2]
                         if si >= 0:
@@ -1886,6 +1903,7 @@ class VM:
                             if nm not in mutable and (
                                     fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                                 name_cache[fn_idx] = fn
+                                _PINNED.add(fc)
                     if arg_idx >= 0:
                         si = ns[arg_idx]
                         if si >= 0:
@@ -1977,6 +1995,7 @@ class VM:
                             if nm not in mutable and (
                                     fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                                 name_cache[fn_idx] = fn
+                                _PINNED.add(fc)
                     if arg_idx >= 0:
                         si = ns[arg_idx]
                         if si >= 0:
@@ -2085,6 +2104,7 @@ class VM:
                             if nm not in mutable and (
                                     fn.__class__ is Function or isinstance(fn, BuiltinFn)):
                                 name_cache[fn_idx] = fn
+                                _PINNED.add(fc)
                     if arg_idx >= 0:
                         si = ns[arg_idx]
                         if si >= 0:
