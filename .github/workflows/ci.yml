@@ -44,6 +44,7 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      actions: write  # clear stale github-pages artifacts on re-run
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -54,8 +55,33 @@ jobs:
           mkdir -p _site
           cp -r site/* _site/
           cp -r ft_docs _site/docs || true
+      - name: Clear stale pages artifacts (re-run safety)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name=="github-pages") | .id')
+          for id in $ids; do
+            echo "deleting stale github-pages artifact $id"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/$id" || true
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      - name: Wait for pages artifact visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # deploy-pages fails on API propagation lag ("Found 0 artifact(s)");
+          # wait until exactly one github-pages artifact is visible.
+          for i in $(seq 1 36); do
+            n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+              --jq '[.artifacts[] | select(.name=="github-pages")] | length')
+            echo "attempt ${i}: ${n} github-pages artifact(s)"
+            if [ "$n" = "1" ]; then exit 0; fi
+            sleep 5
+          done
+          echo "github-pages artifact not visible (exactly 1) in time"
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4
