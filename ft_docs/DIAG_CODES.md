@@ -26,7 +26,7 @@
 | **W102** | 遮蔽内置名 | `function 'O' shadows builtin 'O'` / `call to 'O' resolves to local, not builtin` |
 | **W103** | 未知类型名 | `unknown type 'int'` |
 | **W104** | 缺少 `main()` | `no main()` |
-| **W201** | 字面量类型与标注不匹配 | `g() parameter 'x' is 's' but got a int literal` / `h() declares 's' but returns a int literal` |
+| **W201** | 字面量类型与标注不匹配 | `g() parameter 'x' is 's' but got a int literal` / `h() declares 's' but returns a int literal` / `record Pt field 'x' is 'n' but got a str literal` |
 
 ## 类型检查 v2 说明（E201 / E203 / E204 / E205 / W201）
 
@@ -44,9 +44,21 @@
   判定（`Z([1])+"x"`→E201、`Z([1])[0]`→E204）；被局部变量/同名用户函数遮蔽时
   仍为 unknown。
 - **函数级环境类型**：`x=expr` 绑定、参数标注（`n`→num、`s`→str、`b`→bool、
-  `l`→list、`m`→map、`f`→func、`u`→null）与 `V x [同型字面量列表]` / `V x "串"`
+  `l`→list、`m`→map、`f`→func、`u`→null、记录名如 `Pt`→record）与 `V x [同型字面量列表]` / `V x "串"`
   循环变量会把已知类型记入当前函数环境；重绑为未知表达式即清除。
   赋值是**函数作用域**（与运行时一致：`T`/`~`/`V` 块内重绑影响函数后续）。
+- **记录字段类型**：`R Pt{x:n}` 的字段标注（含记录名字段 `inner:Pt`）与
+  无标注但**全程序 RecLit 字面量同型**的字段（记录不可变、无字段赋值，任一
+  构造点未知即不推断）给出 `p.x` 的静态类型；记录身份沿「标注参数 `p:Pt` /
+  RecLit 绑定 `p=Pt{…}` / 记录返回函数 `F mk() Pt = …`（`mk().x`）」追踪，
+  嵌套字段 `b.inner.x` 链式解析。字段类型随后进入 E201/E203/E204/E205/W201
+  判定（`p.x+"a"`→E201、`p.x[0]`→E204、`p.xs["a"]`→E205）；已知记录上访问
+  不存在字段 → **E003**；RecLit 字段值与字段标注冲突 → **W201**。
+  记录名作为参数/返回/字段标注合法（不再 W103）。
+- **多赋值解构元素类型**：`a, b = v`（运行时 `t=v; a=t[0]; b=t[1]`）在值为
+  同型字面量列表（`a,b=1,2`）或串字面量（`a,b="hi"`）时把元素已知类型记入
+  各名字；混合/未知保持 unknown 永不触发。`V x 容器变量` 同样按绑定时记录的
+  列表元素类型（`xs=[1,2]; V x xs` → x:num）。
 - **跨函数返回类型推断**：顶层用户函数的调用结果不再是 unknown——返回标注
   （`F f() n = …`）优先；无标注时取**尾表达式与全部 `return` 值的公共已知类型**
   （多条路径类型不一致或任一未知即 unknown），未标注调用链用小循环 fixpoint 解析

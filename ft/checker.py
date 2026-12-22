@@ -2,6 +2,7 @@
 plus gradual type checks (E201/E203/E204/W201) over literal and env types."""
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -231,20 +232,51 @@ def _used_names(n: A.Node, out: Set[str]) -> None:
             _used_names(s, out)
 
 
+def _walk_nodes(n: A.Node, fn) -> None:
+    """Visit every AST node in a subtree (depth-first)."""
+    if not isinstance(n, A.Node):
+        return
+    fn(n)
+    for f in dataclasses.fields(n):
+        v = getattr(n, f.name)
+        if isinstance(v, A.Node):
+            _walk_nodes(v, fn)
+        elif isinstance(v, (list, tuple)):
+            for it in v:
+                if isinstance(it, A.Node):
+                    _walk_nodes(it, fn)
+                elif isinstance(it, (list, tuple)):
+                    for e in it:
+                        if isinstance(e, A.Node):
+                            _walk_nodes(e, fn)
+
+
 class Checker:
     def __init__(self) -> None:
         self.diags: List[Diag] = []
         self.fn_sigs: Dict[str, Tuple[int, str]] = {}
         self.fn_params: Dict[str, List[Tuple[str, str]]] = {}
         self.records: Dict[str, Set[str]] = {}
+        # record type name → field name → mapped static type (annotation wins;
+        # untyped fields may be inferred from uniform RecLit literals)
+        self.rec_fields: Dict[str, Dict[str, Optional[str]]] = {}
+        # record type name → field name → raw annotation letter (W201 only)
+        self.rec_ann: Dict[str, Dict[str, str]] = {}
         self.scopes: List[Set[str]] = []
         self.shadowed: Set[str] = set()  # builtin names rebound in this fn
         # function-level name → known type (assignment is function-scoped in
         # the runtime; None / missing = unknown → never flagged)
         self.env: Dict[str, Optional[str]] = {}
+        # function-level name → record type name when env says "record"
+        # (parallel to env; popped whenever the binding is not a known record)
+        self.env_rec: Dict[str, str] = {}
+        # function-level name → list element type (set from uniform ListLit)
+        self.env_elem: Dict[str, Optional[str]] = {}
         # top-level function name → inferred return type (annotation wins;
         # None / missing = unknown → call results never flagged)
         self.fn_ret: Dict[str, Optional[str]] = {}
+        # top-level function name → record type name of its record return
+        self.fn_rec: Dict[str, str] = {}
 
     def err(self, n, msg: str, code: str = "E000") -> None:
         self.diags.append(Diag("error", getattr(n, "line", 0), getattr(n, "col", 0), code, msg))
@@ -291,7 +323,60 @@ class Checker:
                 elif fname not in self.shadowed:
                     return self._builtin_ret(n, fname)
             return None
+        if isinstance(n, A.Field):
+            # record field access: typed only when the base's record type is
+            # tracked (annotated param / RecLit bind / record-returning fn)
+            if self.type_of(n.obj) == "record":
+                rec = self._rec_of(n.obj)
+                if rec is not None:
+                    return self.rec_fields.get(rec, {}).get(n.name)
+            return None
         return infer_type(n)
+
+    def _rec_of(self, n: A.Node) -> Optional[str]:
+        """Record type name of an expression when statically tracked, else None."""
+        if isinstance(n, A.Name):
+            return self.env_rec.get(n.id)
+        if isinstance(n, A.RecLit):
+            return n.name if n.name in self.records else None
+        if isinstance(n, A.Field):
+            # nested record field: `holder.inner` typed by inner's annotation
+            if self.type_of(n.obj) != "record":
+                return None
+            base_rec = self._rec_of(n.obj)
+            if base_rec is None:
+                return None
+            ann = self.rec_ann.get(base_rec, {}).get(n.name)
+            if ann:
+                b = ann.split("<")[0].strip()
+                if b in self.records:
+                    return b
+            return None
+        if isinstance(n, A.Call) and isinstance(n.fn, A.Name):
+            if n.fn.id in self.env or n.fn.id in self.shadowed:
+                return None  # local shadows the function name
+            return self.fn_rec.get(n.fn.id)
+        return None
+
+    def _env_fresh(self) -> None:
+        self.env = {}
+        self.env_rec = {}
+        self.env_elem = {}
+
+    def _env_save(self) -> Tuple[dict, dict, dict]:
+        return (self.env, self.env_rec, self.env_elem)
+
+    def _env_restore(self, snap) -> None:
+        self.env, self.env_rec, self.env_elem = snap
+
+    def _bind_param(self, pname: str, ann: str) -> None:
+        t = self._ann_type(ann)
+        if t is not None:
+            self.env[pname] = t
+        if ann:
+            base = ann.split("<")[0].strip()
+            if base in self.records:
+                self.env_rec[pname] = base
 
     def _builtin_ret(self, n: A.Call, fname: str) -> Optional[str]:
         """Static result type of a builtin call (None = unknown / never flagged)."""
@@ -352,13 +437,92 @@ class Checker:
             return "Result"
         return _ANN_TO_TYPE.get(base)
 
-    def check_program(self, prog: A.Program) -> List[Diag]:
+    def _ann_field_type(self, ann: str) -> Optional[str]:
+        """Mapped static type of a record-field annotation (None = unknown)."""
+        if not ann:
+            return None
+        base = ann.split("<")[0].strip()
+        if base in self.records:
+            return "record"
+        if base in ("Ok", "Err"):
+            return "Result"
+        return _ANN_TO_TYPE.get(base)
+
+    def _known_ann(self, t: str) -> bool:
+        """Annotation letter is accepted: built-in letter or a declared record name."""
+        if t in KNOWN_TYPES:
+            return True
+        return t.split("<")[0].strip() in self.records
+
+    def _infer_rec_fields(self, prog: A.Program) -> None:
+        """Fill untyped record fields whose RecLit literals are uniform.
+
+        Records are immutable (no field assignment), so a field's type is the
+        type of the value at every construction site. Infer only when every
+        RecLit value for that field has a known literal type and they all
+        agree — any unknown construction site blocks inference (conservative).
+        """
+        known: Dict[Tuple[str, str], Set[str]] = {}
+        blocked: Set[Tuple[str, str]] = set()
+
+        def visit(n: A.Node) -> None:
+            if not isinstance(n, A.RecLit) or n.name not in self.records:
+                return
+            fields = self.records[n.name]
+            for k, v in n.pairs:
+                if k not in fields:
+                    continue
+                if self.rec_ann.get(n.name, {}).get(k):
+                    continue  # annotation wins
+                t = infer_type(v)
+                if t is None:
+                    blocked.add((n.name, k))
+                else:
+                    known.setdefault((n.name, k), set()).add(t)
+
         for d in prog.decls:
-            if isinstance(d, A.RecDef):
-                self.records[d.name] = {f[0] for f in d.fields}
-                for _, t in d.fields:
-                    if t and t not in KNOWN_TYPES:
+            _walk_nodes(d, visit)
+        for (rn, fk), ts in known.items():
+            if (rn, fk) in blocked or len(ts) != 1:
+                continue
+            self.rec_fields[rn][fk] = next(iter(ts))
+
+    def _rec_ret(self, d: A.FnDef) -> Optional[str]:
+        """Record type name of a function whose inferred return type is "record"."""
+        if d.ret:
+            base = d.ret.split("<")[0].strip()
+            return base if base in self.records else None
+        nodes: List[A.Node] = []
+        tail = self._tail_expr(d.body)
+        if tail is not None:
+            nodes.append(tail)
+        rets: List[A.Node] = []
+        self._collect_returns(d.body, rets)
+        nodes.extend(rets)
+        if not nodes or not all(isinstance(n, A.RecLit) for n in nodes):
+            return None
+        names = {n.name for n in nodes}  # type: ignore[union-attr]
+        if len(names) == 1:
+            rn = names.pop()
+            return rn if rn in self.records else None
+        return None
+
+    def check_program(self, prog: A.Program) -> List[Diag]:
+        recdefs = [d for d in prog.decls if isinstance(d, A.RecDef)]
+        for d in recdefs:
+            self.records[d.name] = {f[0] for f in d.fields}
+        for d in recdefs:
+            self.rec_fields[d.name] = {}
+            self.rec_ann[d.name] = {}
+            for fname, t in d.fields:
+                if t:
+                    self.rec_ann[d.name][fname] = t
+                    self.rec_fields[d.name][fname] = self._ann_field_type(t)
+                    if not self._known_ann(t):
                         self.warn(d, f"unknown type {t!r}", "W103")
+                else:
+                    self.rec_fields[d.name][fname] = None
+        self._infer_rec_fields(prog)
         for d in prog.decls:
             if isinstance(d, A.FnDef):
                 self.fn_sigs[d.name] = (len(d.params), d.ret)
@@ -366,13 +530,14 @@ class Checker:
                 if d.name in BUILTINS:
                     self.warn(d, f"function {d.name!r} shadows builtin {d.name!r}", "W102")
                 for _, t in d.params:
-                    if t and t not in KNOWN_TYPES:
+                    if t and not self._known_ann(t):
                         self.warn(d, f"unknown type {t!r}", "W103")
-                if d.ret and d.ret not in KNOWN_TYPES:
+                if d.ret and not self._known_ann(d.ret):
                     self.warn(d, f"unknown type {d.ret!r}")
         # infer return types (annotation wins; else tail/Return inference
         # with a small fixpoint so unannotated call chains resolve)
         self.fn_ret = {d.name: None for d in prog.decls if isinstance(d, A.FnDef)}
+        self.fn_rec = {}
         for _ in range(min(len(self.fn_ret), 8) or 1):
             changed = False
             for d in prog.decls:
@@ -380,6 +545,10 @@ class Checker:
                     rt = self._compute_ret(d)
                     if rt is not None:
                         self.fn_ret[d.name] = rt
+                        if rt == "record":
+                            rn = self._rec_ret(d)
+                            if rn is not None:
+                                self.fn_rec[d.name] = rn
                         changed = True
             if not changed:
                 break
@@ -393,12 +562,10 @@ class Checker:
     def check_fn(self, d: A.FnDef) -> None:
         self.shadowed = set()
         self.scopes = [set(p[0] for p in d.params)]
-        saved_env = self.env
-        self.env = {}
+        saved_env = self._env_save()
+        self._env_fresh()
         for pname, ann in d.params:
-            t = self._ann_type(ann)
-            if t is not None:
-                self.env[pname] = t
+            self._bind_param(pname, ann)
         for pname, _ in d.params:
             if pname in BUILTINS:
                 self.shadowed.add(pname)
@@ -417,7 +584,7 @@ class Checker:
         for pname, _ in d.params:
             if pname not in used:
                 self.warn(d, f"unused parameter {pname!r} in {d.name}()", "W101")
-        self.env = saved_env
+        self._env_restore(saved_env)
 
     @staticmethod
     def _tail_expr(body: List[A.Node]) -> Optional[A.Node]:
@@ -452,12 +619,10 @@ class Checker:
             t = self._ann_type(d.ret)
             if t is not None:
                 return t
-        saved = self.env
-        self.env = {}
+        saved = self._env_save()
+        self._env_fresh()
         for pname, ann in d.params:
-            t = self._ann_type(ann)
-            if t is not None:
-                self.env[pname] = t
+            self._bind_param(pname, ann)
         nodes: List[A.Node] = []
         tail = self._tail_expr(d.body)
         if tail is not None:
@@ -466,7 +631,7 @@ class Checker:
         self._collect_returns(d.body, rets)
         nodes.extend(rets)
         types = [self.type_of(x) for x in nodes]
-        self.env = saved
+        self._env_restore(saved)
         if not types or any(t is None for t in types):
             return None
         return types[0] if all(t == types[0] for t in types) else None
@@ -480,6 +645,16 @@ class Checker:
             if not n.indices:
                 # plain bind/rebind — always overwrite (rebind to unknown clears)
                 self.env[n.name] = self.type_of(n.value)
+                r = self._rec_of(n.value)
+                if r is not None and self.type_of(n.value) == "record":
+                    self.env_rec[n.name] = r
+                else:
+                    self.env_rec.pop(n.name, None)
+                et = self._elem_type(n.value)
+                if et is not None:
+                    self.env_elem[n.name] = et
+                else:
+                    self.env_elem.pop(n.name, None)
             else:
                 # index-assign (x[i]=e) does not change x's type; E205 when the
                 # key type always fails on a known list/str base
@@ -492,9 +667,12 @@ class Checker:
                                  "E205")
         elif isinstance(n, A.MultiAssign):
             self.expr(n.value)
+            et = self._multi_elem_type(n.value)
             for name in n.names:
                 self.define(name, n)
-                self.env[name] = None  # destructured elements unknown
+                self.env[name] = et  # None when element type unknown
+                self.env_rec.pop(name, None)
+                self.env_elem.pop(name, None)
         elif isinstance(n, A.While):
             self.expr(n.cond)
             self.scopes.append(set())
@@ -506,6 +684,9 @@ class Checker:
             self.scopes.append(set())
             self.define(n.var, n)
             self.env[n.var] = self._elem_type(n.iterable)
+            # loop var element is never a tracked record / list-of-list here
+            self.env_rec.pop(n.var, None)
+            self.env_elem.pop(n.var, None)
             for s in n.body:
                 self.stmt(s)
             self.scopes.pop()
@@ -527,27 +708,49 @@ class Checker:
             self.fn_sigs[n.name] = (len(n.params), n.ret)
             self.fn_params[n.name] = list(n.params)
             self.scopes.append(set(p[0] for p in n.params))
-            saved_env = self.env
-            self.env = {}
+            saved_env = self._env_save()
+            self._env_fresh()
             for pname, ann in n.params:
-                t = self._ann_type(ann)
-                if t is not None:
-                    self.env[pname] = t
+                self._bind_param(pname, ann)
             for s in n.body:
                 self.stmt(s)
-            self.env = saved_env
+            self._env_restore(saved_env)
             self.scopes.pop()
         else:
             self.expr(n)
 
-    @staticmethod
-    def _elem_type(iterable: A.Node) -> Optional[str]:
+    def _elem_type(self, iterable: A.Node) -> Optional[str]:
         """Element type of a for-each iterable when statically obvious."""
         if isinstance(iterable, A.Str):
             return "str"
+        if isinstance(iterable, A.Name):
+            # element type recorded from a uniform ListLit / Str bind
+            return self.env_elem.get(iterable.id)
         if isinstance(iterable, A.ListLit) and iterable.items:
             t = None
             for it in iterable.items:
+                ti = infer_type(it)
+                if ti is None:
+                    return None
+                if t is None:
+                    t = ti
+                elif ti != t:
+                    return None
+            return t
+        return None
+
+    @staticmethod
+    def _multi_elem_type(v: A.Node) -> Optional[str]:
+        """Element type of `a, b = v` (index 0..n of the value), else None.
+
+        Runtime is `t=v; a=t[0]; b=t[1]` — str/list index to elements; only a
+        uniform known element type is claimed (literal list or string).
+        """
+        if isinstance(v, A.Str):
+            return "str"
+        if isinstance(v, A.ListLit) and v.items:
+            t = None
+            for it in v.items:
                 ti = infer_type(it)
                 if ti is None:
                     return None
@@ -630,7 +833,11 @@ class Checker:
                              "E205")
         elif isinstance(n, A.Field):
             self.expr(n.obj)
-            if isinstance(n.obj, A.Name) and n.obj.id in self.records:
+            rec = self._rec_of(n.obj) if self.type_of(n.obj) == "record" else None
+            if rec is not None and rec in self.records:
+                if n.name not in self.records[rec]:
+                    self.err(n, f"record {rec} has no field {n.name!r}", "E003")
+            elif isinstance(n.obj, A.Name) and n.obj.id in self.records:
                 if n.name not in self.records[n.obj.id]:
                     self.err(n, f"record {n.obj.id} has no field {n.name!r}", "E003")
         elif isinstance(n, A.ListLit):
@@ -648,19 +855,25 @@ class Checker:
                     if k not in self.records[n.name]:
                         self.err(n, f"record {n.name} has no field {k!r}", "E003")
                     self.expr(v)
+                    ann = self.rec_ann.get(n.name, {}).get(k)
+                    if ann:
+                        vt = self.type_of(v)
+                        if not _lit_matches_annotation(ann, vt, self.records):
+                            self.warn(v, f"record {n.name} field {k!r} is "
+                                         f"{ann!r} but got a {vt} literal", "W201")
         elif isinstance(n, A.Lambda):
             self.scopes.append(set(p[0] for p in n.params))
             for pname, _ in n.params:
                 if pname in BUILTINS:
                     self.shadowed.add(pname)
-            saved_env = self.env
+            saved_env = self._env_save()
             self.env = dict(self.env)  # lambda body assigns don't leak out
+            self.env_rec = dict(self.env_rec)
+            self.env_elem = dict(self.env_elem)
             for pname, ann in n.params:
-                t = self._ann_type(ann)
-                if t is not None:
-                    self.env[pname] = t
+                self._bind_param(pname, ann)
             self.expr(n.body)
-            self.env = saved_env
+            self._env_restore(saved_env)
             self.scopes.pop()
         elif isinstance(n, A.IfExpr):
             self.expr(n.cond)

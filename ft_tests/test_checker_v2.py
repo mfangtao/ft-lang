@@ -381,6 +381,97 @@ def test_div_int_stays_int():
     assert "E205" not in codes('F g(a:n){xs=[1] mid=a/2 O(xs[mid])}\nF main(){O(g(6))}')
 
 
+# ---- record field types (checker v6) ---------------------------------------
+def test_rec_field_env_e201():
+    # annotated field `x:n` → p.x is num → num+str flags
+    assert "E201" in codes('R Pt{x:n,y:n}\nF main(){p=Pt{x:1,y:2} O(p.x+"a")}')
+    assert "E201" not in codes('R Pt{x:n,y:n}\nF main(){p=Pt{x:1,y:2} O(p.x+1)}')
+
+
+def test_rec_field_inferred_from_literals():
+    # untyped field with uniform RecLit literals → inferred (records immutable)
+    assert "E201" in codes('R Pt{x}\nF main(){p=Pt{x:1} O(p.x+"a")}')
+    assert "E201" not in codes('R Pt{x}\nF main(){p=Pt{x:1} O(p.x+1)}')
+    # unknown construction site blocks inference — never flagged
+    assert "E201" not in codes('R Pt{x}\nF g(v)=Pt{x:v}\nF main(){p=g("s") O(p.x+1)}')
+
+
+def test_rec_field_e003_missing_field():
+    assert "E003" in codes('R Pt{x:n}\nF main(){p=Pt{x:1} O(p.z)}')
+    # existing RecLit-field E003 preserved
+    assert "E003" in codes('R Pt{x,y}\nF main(){O(Pt{z:1})}')
+
+
+def test_rec_field_e203_e204_e205():
+    assert "E203" in codes('R Pt{x:n}\nF main(){p=Pt{x:1} O(p.x())}')
+    assert "E204" in codes('R Pt{x:n}\nF main(){p=Pt{x:1} O(p.x[0])}')
+    assert "E205" in codes('R Pt{xs:l}\nF main(){p=Pt{xs:[1]} O(p.xs["a"])}')
+    # valid index / call never flagged
+    assert "E204" not in codes('R Pt{xs:l}\nF main(){p=Pt{xs:[1]} O(p.xs[0])}')
+
+
+def test_rec_field_w201():
+    # annotated return vs field type
+    assert "W201" in codes('R Pt{x:n}\nF f(p:Pt) s = p.x\nF main(){O(f(Pt{x:1}))}')
+    assert "W201" not in codes('R Pt{x:n}\nF f(p:Pt) n = p.x\nF main(){O(f(Pt{x:1}))}')
+    # annotated call-arg fed a field value
+    assert "W201" in codes('R Pt{x:n}\nF g(s:s)=s\nF main(){p=Pt{x:1} O(g(p.x))}')
+
+
+def test_rec_field_annotated_param_and_return():
+    # `p:Pt` binds env_rec; no W103 for declared record names
+    assert "W103" not in codes('R Pt{x:n}\nF f(p:Pt) n = p.x\nF main(){O(f(Pt{x:1}))}')
+    # record-returning fn → mk().x typed (fn_rec)
+    assert "E201" in codes('R Pt{x:n}\nF mk() Pt = Pt{x:1}\nF main(){O(mk().x+"a")}')
+    assert "E003" in codes('R Pt{x:n}\nF mk() Pt = Pt{x:1}\nF main(){O(mk().z)}')
+    assert "E201" not in codes('R Pt{x:n}\nF mk() Pt = Pt{x:1}\nF main(){O(mk().x+1)}')
+
+
+def test_rec_field_nested():
+    # record-typed field `inner:Pt` → b.inner.x typed, chains resolve
+    src = 'R Pt{x:n}\nR Box{inner:Pt}\nF main(){b=Box{inner:Pt{x:1}} O(b.inner.x+1)}'
+    assert not any(d.severity == "error" for d in check_source(src))
+    src2 = 'R Pt{x:n}\nR Box{inner:Pt}\nF main(){b=Box{inner:Pt{x:1}} O(b.inner.x+"a")}'
+    assert "E201" in codes(src2)
+    src3 = 'R Pt{x:n}\nR Box{inner:Pt}\nF main(){b=Box{inner:Pt{x:1}} O(b.inner.z)}'
+    assert "E003" in codes(src3)
+
+
+def test_rec_field_rebind_clears():
+    # rebind to a non-record clears env_rec — later field access unknown
+    assert "E003" not in codes('R Pt{x:n}\nF main(){p=Pt{x:1} p=5 O(p)}')
+    # shadowed record-returning fn name → no claim
+    assert "E201" not in codes('R Pt{x:n}\nF mk() Pt = Pt{x:1}\nF main(){mk=(a)=>a O(mk(1)+"x")}')
+
+
+def test_rec_lit_value_vs_field_ann_w201():
+    assert "W201" in codes('R Pt{x:n}\nF main(){p=Pt{x:"s"} O(p.x)}')
+    assert "W201" not in codes('R Pt{x:n}\nF main(){p=Pt{x:1} O(p.x)}')
+    # record-typed field mismatch
+    assert "W201" in codes('R Pt{x:n}\nR Box{inner:Pt}\nF main(){b=Box{inner:"nope"} O(b)}')
+
+
+# ---- multi-assign destructuring element types (checker v6) ------------------
+def test_multi_assign_elem_types():
+    # a, b = 1, 2 → both int (ListLit desugar); str literal value → str elems
+    assert "E201" in codes('F main(){a,b="hi" O(a+1)}')
+    assert "E201" not in codes('F main(){a,b=1,2 O(a+b)}')
+    # mixed / unknown element types stay unknown — never flagged
+    assert "E201" not in codes('F main(){a,b=1,"x" O(a+1)}')
+    assert "E201" not in codes('F g(v)=v\nF main(){a,b=g(1),g(2) O(a+"x")}')
+
+
+# ---- for-each over env-tracked containers (checker v6) ----------------------
+def test_foreach_env_elem():
+    # xs=[1,2] records elem type int → V x xs binds x:int
+    assert "E201" in codes('F main(){xs=[1,2] V x xs{O(x+"a")}}')
+    assert "E201" not in codes('F main(){xs=[1,2] V x xs{O(x+1)}}')
+    # string alias carries elem str
+    assert "E201" in codes('F main(){s="ab" t=s V c t{O(c+1)}}')
+    # rebind to unknown clears the elem type
+    assert "E201" not in codes('F g(v)=v\nF main(){xs=[1,2] xs=g(xs) V x xs{O(x+"a")}}')
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")

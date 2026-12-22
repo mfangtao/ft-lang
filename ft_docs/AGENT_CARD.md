@@ -129,8 +129,12 @@ Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
   bad index keys on list/str (`xs["a"]` / `xs[1.5]` / `s[null]` — runtime TypeError,
   but `xs[true]` is legal (True==1)→**E205** error),
   and type-vs-annotation mismatches (**W201** warn). Types come from literals,
-  a function-level env (`x=expr` bindings, param annotations `n/s/b/l/m/f/u`,
-  `V x [同型列表]` / `V x "串"` loop vars), **cross-function return inference**
+  a function-level env (`x=expr` bindings, param annotations `n/s/b/l/m/f/u` and
+  record names, `V x [同型列表]` / `V x "串"` loop vars), **record field types**
+  (`R Pt{x:n}` / inferred uniform RecLit literals → `p.x` typed along annotated
+  params, RecLit binds and `F mk() Pt` returns — `p.x+"a"` is **E201**, a missing
+  field on a tracked record is **E003**, `a,b=1,2` / `a,b="hi"` destructure to
+  known element types), **cross-function return inference**
   (annotation `F f() n = …` wins; else the common known type of the tail expr and all
   `return` values — so `f()+"x"` with f returning num is **E201**), and **builtin
   return types** (`Z`/`Floor`→int, `Lwr`/`Fmt`→str, `H`/`Exist`→bool, `Rg`/`Srt`→list,
