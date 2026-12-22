@@ -7,7 +7,7 @@
 `pkg publish --registry dir` 发布到本地注册表，`pkg install name` 装进 `ft_packages/`，
 `pkg list` 查看。版本支持 `* / 1.2.3 / ^1.2.3 / ~1.2.3`，路径依赖 `"../math"`，`ft.lock` 锁 sha256。
 
-示例包见 [`ft_packages_examples/`](../../ft_packages_examples/)（math/text/jsonx/stat/timefmt）。
+示例包见 [`ft_packages_examples/`](../../ft_packages_examples/)（math/text/jsonx/stat/timefmt/path/rand/listx）。
 规范全文：[`ft_docs/PKG.md`](../../ft_docs/PKG.md)。
 
 ```ft

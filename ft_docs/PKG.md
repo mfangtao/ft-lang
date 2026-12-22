@@ -35,7 +35,7 @@ python -m ft build --pkg [dir]
 ```
 ft_packages/<name>/
 ft.lock
-ft_packages_examples/{math,text,jsonx,stat,timefmt}/
+ft_packages_examples/{math,text,jsonx,stat,timefmt,path,rand,listx}/
 ```
 
 注意：`I` 为文本展开；`emit_js` 需先 `_expand_text`；map 键须加引号 `{"a":1}`。

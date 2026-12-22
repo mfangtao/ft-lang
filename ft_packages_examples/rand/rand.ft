@@ -1,0 +1,18 @@
+F rstep#a(s){
+  T s<0{s=0}
+  (s*75+74)%65537
+}
+F rseq#a(seed,n){
+  out=[] s=seed
+  V i Rg(n){s=rstep(s) P(out,s)}
+  out
+}
+F randi#a(seed,lo,hi){
+  T hi<=lo{return lo}
+  lo+rstep(seed)%(hi-lo)
+}
+F rpick#a(seed,xs){
+  T Z(xs)==0{return null}
+  G(xs,rstep(seed)%Z(xs))
+}
+F rcoin#a(seed)=rstep(seed)%2==1

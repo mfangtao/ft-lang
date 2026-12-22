@@ -1,0 +1,31 @@
+F take#a(xs,n){
+  T n<=0{return []}
+  Sl(xs,0,Mn(n,Z(xs)))
+}
+F drop#a(xs,n){
+  T n<=0{return xs}
+  T n>=Z(xs){return []}
+  Sl(xs,n,Z(xs))
+}
+F rotate#a(xs,k){
+  n=Z(xs)
+  T n==0{return xs}
+  ~k<0{k=k+n}
+  k=k%n
+  T k==0{return xs}
+  C(Sl(xs,k,n),Sl(xs,0,k))
+}
+F freq#a(xs){
+  d={}
+  V x xs{d[x]=G(d,x,0)+1}
+  d
+}
+F windows#a(xs,k){
+  T k<=0{return []}
+  out=[] i=0
+  ~i+k<=Z(xs){
+    P(out,Sl(xs,i,i+k))
+    i=i+1
+  }
+  out
+}

@@ -1,0 +1,9 @@
+{
+  "name": "listx",
+  "version": "0.1.0",
+  "entry": "listx.ft",
+  "license": "MIT",
+  "description": "List helpers beyond builtins: take/drop/rotate/freq/windows.",
+  "deps": {},
+  "ft_version": "1.3.1"
+}

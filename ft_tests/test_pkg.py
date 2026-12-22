@@ -362,7 +362,7 @@ def test_build_pkg_expands_imports(tmp_path):
 def test_example_packages_run():
     r = ft_cli("test", "ft_packages_examples", cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "5 passed" in r.stdout
+    assert "8 passed" in r.stdout
     assert "0 failed" in r.stdout
 
 
@@ -370,7 +370,7 @@ def test_example_packages_have_manifests():
     from ft.pkg import load_manifest
     root = ROOT / "ft_packages_examples"
     names = sorted(p.name for p in root.iterdir() if p.is_dir())
-    assert names == ["jsonx", "math", "stat", "text", "timefmt"]
+    assert names == ["jsonx", "listx", "math", "path", "rand", "stat", "text", "timefmt"]
     for n in names:
         m = load_manifest(root / n)
         assert m["name"] == n

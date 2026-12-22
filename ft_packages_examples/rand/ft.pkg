@@ -1,0 +1,9 @@
+{
+  "name": "rand",
+  "version": "0.1.0",
+  "entry": "rand.ft",
+  "license": "MIT",
+  "description": "Deterministic pseudo-random helpers (LCG mod 65537): rstep/rseq/randi/rpick/rcoin. Same seed, same sequence on every backend.",
+  "deps": {},
+  "ft_version": "1.3.1"
+}

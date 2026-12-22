@@ -1,0 +1,9 @@
+{
+  "name": "path",
+  "version": "0.1.0",
+  "entry": "path.ft",
+  "license": "MIT",
+  "description": "POSIX-style path helpers: pjoin/pdir/pbase/pext/pstem/pnorm. Pure string ops.",
+  "deps": {},
+  "ft_version": "1.3.1"
+}

@@ -11,7 +11,7 @@
 | 门 | 标准 | 状态 | 证据 / Blocker |
 |---|---|---|---|
 | **E1 跨平台** | Win/Linux/macOS 可构建可跑（CI 矩阵说明 + 本机 Win 已验） | ✅ | **本机 Win 全链路已验**（acceptance2 51/51）。CI 矩阵文档 `ft_docs/CI.md`（Win/Linux/macOS × unit、acceptance2、cookbook、pkg、diff/fuzz）+ 样例 workflow `ci/ci.yml`（未推 GitHub 前不激活，本地命令等价）。跨平台路径规范测试在 acceptance2（CRLF/路径项）。 |
-| **E2 包管理** | `ft pkg` 发布/安装依赖（本地注册表即可） | ✅ | `ft/pkg.py` + `ft_docs/PKG.md`：`pkg init/publish/install/list`、`build --pkg`、semver 子集、路径依赖、`ft.lock` sha256。Gate: `python -m pytest ft_tests/test_pkg.py -q`；示例包 `ft_packages_examples/{math,text,jsonx,stat,timefmt}`（5 个）。 |
+| **E2 包管理** | `ft pkg` 发布/安装依赖（本地注册表即可） | ✅ | `ft/pkg.py` + `ft_docs/PKG.md`：`pkg init/publish/install/list`、`build --pkg`、semver 子集、路径依赖、`ft.lock` sha256。Gate: `python -m pytest ft_tests/test_pkg.py -q`；示例包 `ft_packages_examples/{math,text,jsonx,stat,timefmt,path,rand,listx}`（8 个）。 |
 | **E3 IDE** | LSP：诊断+补全+跳转 | ✅ | `ft/lsp.py`（stdio JSON-RPC）：诊断（与 `ft check` 同源 E001+/W102+）、补全、跳转定义、悬停元数。Gate: `python -m pytest ft_tests/test_lsp.py -q`；接入说明 `site/docs.html` §5、`ft_docs/LSP.md`。 |
 | **E4 运行时** | WASM 或等价可嵌入目标 | ✅ | `ft buildw`：C→wasm 路径 + **JS-as-portable 回退始终可用且已验证**（浏览器/node 跑 fib）。⚠️ **本机 C→wasm 工具链（emcc/clang-wasm32/wasi-sdk）探测不到时 `.wasm` 不产出**——`buildw` 不失败，打印精确 blocker。嵌入 API（C 宿主）见 `ft_docs/FFI.md` / `ft_embed/`。见 `ft_docs/WASM.md`。 |
 | **E5 互操作** | C FFI 或 ccall | ✅ | `ccall(name,…)` + `register_ccall`（宿主注册函数）；C 后端 `ft buildc`/`ft native` 产出独立 C99。文档 `ft_docs/FFI.md`、`ft_docs/C_LIMITS.md`（12 个 VM-only builtin 编译期拒绝，策略明确）。 |
@@ -56,7 +56,7 @@
 1. **Go/Wait/Sleep + Chan/Put/Take + Par** — 真实并发原语（VM 线程），`CONCURRENCY.md` + 14 项测试 + cookbook 31–34。
 2. **E201/W201 checker v2** — 字面量二元运算不兼容报错（`1+"a"`→E201）、标注 vs 实参 W201；`ft check` 严于运行期（`ft run` 仍强制转换）。见 `DIAG_CODES.md`。
 3. **LSP** — 诊断/补全/跳转/悬停（stdio），`ft_tests/test_lsp.py`。
-4. **pkg** — `ft pkg init/publish/install/list` + `ft build --pkg` + `ft.lock`，本地注册表，5 示例包。
+4. **pkg** — `ft pkg init/publish/install/list` + `ft build --pkg` + `ft.lock`，本地注册表，8 示例包。
 5. **Result** — `Ok/Err/Unwrap/IsErr` 记录约定，`ft_tests/test_result.py`。
 6. **AGENT_CARD 别名对齐** — 注册 `values/del/contains/find`（及 `slice/ord/chr`）长名别名于 `ft/builtins.py` + checker 元数表，并同步 JS/C 后端别名表；`AGENT_CARD.md` 的 `Vls/values D/del Cn/contains Fd/find Sl/slice Od/ord Ch/chr` 现已全部可用。
 
