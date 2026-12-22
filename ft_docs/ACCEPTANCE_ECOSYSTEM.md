@@ -10,7 +10,7 @@
 
 | 门 | 标准 | 状态 | 证据 / Blocker |
 |---|---|---|---|
-| **E1 跨平台** | Win/Linux/macOS 可构建可跑（CI 矩阵说明 + 本机 Win 已验） | ✅ | **本机 Win 全链路已验**（acceptance2 51/51）。CI 矩阵文档 `ft_docs/CI.md`（Win/Linux/macOS × unit、acceptance2、cookbook、pkg、diff/fuzz）+ 样例 workflow `ci/ci.yml`（未推 GitHub 前不激活，本地命令等价）。跨平台路径规范测试在 acceptance2（CRLF/路径项）。 |
+| **E1 跨平台** | Win/Linux/macOS 可构建可跑（CI 矩阵三平台 live） | ✅ | **CI 矩阵三平台 live**（`.github/workflows/ci.yml`：`unit-windows`/`unit-macos`/ubuntu `acceptance` 均跑 `acceptance2`，push/PR 自动触发，历史 run 全绿）+ 本机 Win 全链路已验（acceptance2 **59/59**）。矩阵文档 `ft_docs/CI.md`；跨平台路径规范测试在 acceptance2（CRLF/路径项）。 |
 | **E2 包管理** | `ft pkg` 发布/安装依赖（本地注册表即可） | ✅ | `ft/pkg.py` + `ft_docs/PKG.md`：`pkg init/publish/install/list`、`build --pkg`、semver 子集、路径依赖、`ft.lock` sha256。Gate: `python -m pytest ft_tests/test_pkg.py -q`；示例包 `ft_packages_examples/{math,text,jsonx,stat,timefmt,path,rand,listx}`（8 个）。 |
 | **E3 IDE** | LSP：诊断+补全+跳转 | ✅ | `ft/lsp.py`（stdio JSON-RPC）：诊断（与 `ft check` 同源 E001+/W102+）、补全、跳转定义、悬停元数。Gate: `python -m pytest ft_tests/test_lsp.py -q`；接入说明 `site/docs.html` §5、`ft_docs/LSP.md`。 |
 | **E4 运行时** | WASM 或等价可嵌入目标 | ✅ | `ft buildw`：C→wasm 路径 + **JS-as-portable 回退始终可用且已验证**（浏览器/node 跑 fib）。⚠️ **本机 C→wasm 工具链（emcc/clang-wasm32/wasi-sdk）探测不到时 `.wasm` 不产出**——`buildw` 不失败，打印精确 blocker。嵌入 API（C 宿主）见 `ft_docs/FFI.md` / `ft_embed/`。见 `ft_docs/WASM.md`。 |
@@ -21,7 +21,7 @@
 | **E9 质量** | 1000+ 自动化测试、覆盖率表、fuzz 入门禁 | ✅ | 自动化测试 **1199 collected**（\python -m pytest ft_tests --collect-only -q\；1159 passed + 40 skip 本机无 C 编译器）→ **已达 1000+**。新增矩阵套件：\	est_ops_matrix\（230）· \	est_stdlib_more\（165）· \	est_errors_matrix\（58，含 line:col）· \	est_parse_matrix\（60）· \	est_backends_more\（31，JS 对等）。覆盖率表 ✅（\t_docs/COVERAGE.md\）；fuzz ✅（\t_bench/fuzz_small.py\ 100 代 0 crash）。主 gate acceptance2 51/51。 |
 | **E10 社区** | 贡献指南、行为准则、示例库 50+ | ✅ | 贡献指南 ✅ \t_docs/CONTRIBUTING.md\（含 checklist、六 AST 触点）。行为准则 ✅ \CODE_OF_CONDUCT.md\（Contributor Covenant 2.1 改编，中英双语）。示例库 ✅ **55 个**（cookbook 43 + \t_examples/\ 12）。 |
 
-**汇总：✅ 10 / ⚠️ 0 / ❌ 0** — 仅剩 E4（C→wasm 工具链依赖）为条件性 blocker；E1/E9/E10 已达标（CI 矩阵文档 + 1199 collected + CoC）。
+**汇总：✅ 10 / ⚠️ 0 / ❌ 0** — 仅剩 E4（C→wasm 工具链依赖）为条件性 blocker；E1/E9/E10 已达标（CI 矩阵三平台 live + 1199 collected + CoC）。
 
 ## Gates（可复跑 / reproducible）
 

@@ -51,13 +51,14 @@
 - **渐进类型检查器 v7（E206 非 record 字段访问）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、pop/append 外零新子热点按第 1 项自带条件顺延 → 按上轮记录的可选增量做「字段访问对象已知非 record 时报错需新诊断码」→ 先探运行时语义（`field on int/float/str/bool/NoneType/list/Function` 必错、**map 字段访问返回 null 合法**、Result `.v` 合法）→ checker 增 **E206**（`_NOT_FIELD={str,list,bool,null,func}` ∪ 数值类型；`x=5; x.y`、`s.foo`、`xs.foo`、`Z([1]).foo`、`p.x.foo`（字段已知 int）、`f().foo`（f 返回 n）、标注参数/`V x` 元素类型均触发；map/record/Result/unknown 永不触发，已知记录缺字段仍走 E003）；18 例正/负探针全过，全仓扫描与改前基线**逐字节一致**（253 diags、0 新增 = 0 误报），test_checker_v2 扩至 **68 项**，acceptance2 **58/58**；DIAG_CODES（E206 行 + v2 说明）/ AGENT_CARD Checker tip 同步
 - **`ft debug` 行级调试器（ROADMAP P2 断点/步进）**：cProfile 复测 fib22 零新子热点顺延 → 「更高价值用户可见缺口」命中 ROADMAP P2 `ft debug` → `ft/debug.py`（入口自动停靠 + `c/n/s/bt/p/l/b/d/q/h`、空回车重复上一命令；`bt` 走 Python 帧链取各 `exec_proto` 的 proto/冻结 `cur_line`，零 VM 记账）+ `ft/vm.py` 最小改动（`_DBG` 全局 + `_build_fast(debug=True)` 跳过全部融合与 shape 保持 1:1 pc↔line + `_fast_code` 返回独立 `_fast_dbg` 缓存 + `exec_proto` 行变化分支钩子，仅行变化多一次 None 判）+ **RETURN 行 0 不再同步 cur_line**（否则污染错误定位并制造假 0→L 调试事件）+ CLI `ft debug file [-b LINE]`（REMAINDER 吞 file 后 `-b` → cmd_debug 手工回提，`-b` 前后均可）；fib22 同机 A/B **85.1/83.7 vs 83.9ms 噪声内**；`ft_tests/test_debug.py` **17 项**（步过不进被调/步入/断点+bt+p/运行时增删断点/空回车重复/EOF·q 退出码/Argv 透传/flag 复位/CLI 参数序/错误路径）挂进 acceptance2 → **59/59**；TOOLCHAIN 调试专节 / ROADMAP（Toolchain 加 `debug`、移除 P2 行）/ README×2 同步
 - **`ft pkg` 示例包扩容 5→8（ROADMAP P2）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append 无新热点按第 1 项自带条件顺延 → 清单第 2 项前半「示例包扩容」→ 新增 **path**（pjoin/pdir/pbase/pext/pstem/pnorm，POSIX 纯字符串路径：`.`/`..` 归约、绝对根、隐藏文件无扩展名）· **rand**（LCG `s*75+74 % 65537` 确定性伪随机 rstep/rseq/randi/rpick/rcoin，乘积 <2^53 跨 VM/JS/native 一致、负种子钳 0）· **listx**（take/drop/rotate 含负旋转/freq 计数 map/windows 滑窗）各带 `ft.pkg`+`*_test.ft`（22+15+18 项 Assert），`ft test ft_packages_examples` **8 passed 0 failed**；test_pkg 断言（8 包名清单 + "8 passed"）、ACCEPTANCE_ECOSYSTEM/ROADMAP_ECOSYSTEM/tutorial07/PKG.md/site api.html 六处口径同步，ROADMAP P2「More installable sample packages」移入 Done；acceptance2 **59/59**
+- **CI 矩阵三平台 live（ROADMAP P2 收尾）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、子热点仅 pop/append（~4%）无新热点按第 1 项自带条件顺延 → 清单第 2 项后半「CI 矩阵三平台状态核实刷新」→ 核实 live `.github/workflows/ci.yml` 原仅 ubuntu `acceptance` + windows `unit-windows`（**缺 macOS**），且 CI.md/E1 仍写「样例未激活」口径过时 → 补 **`unit-macos` job**（macos-latest 跑 acceptance2，与 windows 对称；测试平台中立、工具链缺失即 skip 已核）→ ROADMAP P2 该行移入 Done（新增 CI matrix 行）、CI.md 重写为 live 矩阵表（三平台 acceptance2 + pages，样例 ci/ci.yml 标历史模板）、ACCEPTANCE_ECOSYSTEM E1 刷新为「三平台 live」；acceptance2 **59/59**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
-1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-22 复测 `_exec_tern` tottime 89% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本））
-2. （可选）ROADMAP P2 剩余：CI 矩阵三平台状态核实刷新（CI.md 已列 win/linux/macos job，Next 行可能过时）
+1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-22 复测 `_exec_tern` tottime 96% 但内部已无新子热点（pop/append 合计 ~4%，py3.11+ try/except 零成本））
+2. （可选）ROADMAP P1 Performance 后半：**C `O2` release 路径文档化**（`buildc`/`native` 的优化级/发布构建指引；CI 矩阵三平台 live 已于本轮完成）
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -97,6 +98,7 @@
 > 已完成：`渐进类型检查器 v7 E206 非 record 字段访问`（2026-12-22 第 1 项 cProfile 复测零新子热点顺延 → 上轮记录的可选增量；探运行时语义（map 字段访问返回 null 合法）后增 E206：`_NOT_FIELD`∪ 数值类型上的字段访问静态报出，18 例正/负探针全过，全仓与基线逐字节一致 253 diags 0 新增误报，test_checker_v2 **68 项**，acceptance2 **58/58**）；清单第 1 项 cProfile 无热点继续顺延，type checker 已记录增量全部完成。
 > 已完成：`ft debug 行级调试器`（2026-12-22 第 1 项 cProfile 复测零新子热点顺延 → ROADMAP P2 `ft debug` 断点/步进；ft/debug.py 交互命令集 + vm.py 无融合调试包 + RETURN 行 0 停同步 + CLI `-b` 双侧解析，test_debug **17 项**，acceptance2 **59/59**，fib22 A/B 噪声内）；清单第 1 项 cProfile 无热点继续顺延，ROADMAP P2 剩示例包扩容 / CI 矩阵状态核实。
 > 已完成：`ft pkg 示例包扩容 5→8`（2026-12-22 第 1 项 cProfile 无新热点顺延 → 清单第 2 项前半；新增 path/rand/listx 三包各带 manifest+测试（22+15+18 Assert），`ft test` **8 passed 0 failed**，六处文档口径同步 + ROADMAP P2 该行移入 Done，acceptance2 **59/59**）；清单第 2 项剩 CI 矩阵三平台状态核实刷新。
+> 已完成：`CI 矩阵三平台 live`（2026-12-22 第 1 项 cProfile 复测零新子热点顺延 → 清单第 2 项后半；核实 live workflow 缺 macOS → 补 `unit-macos` job（macos-latest 跑 acceptance2）+ ROADMAP P2 移入 Done + CI.md/E1 刷新为三平台 live 口径，acceptance2 **59/59**）；清单第 2 项完成，剩余均为可选打磨项。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -148,6 +150,7 @@
 | 2026-12-22 渐进类型检查器 v7 E206 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按上轮记录的可选增量做「字段访问对象已知非 record 时报错」；先探运行时（map 字段访问返回 null 合法、Result `.v` 合法），E206 只拦必错类型（int/float/num/str/bool/null/list/func），18 例正/负探针全过、全仓与基线逐字节一致 0 新增误报、test_checker_v2 68 项、acceptance2 58/58，直接对齐「AI 生成好用 + 可开发」（静态阶段拦住字段访问误用第四类必错代码） | — |
 | 2026-12-22 `ft debug` 行级调试器 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 「更高价值用户可见缺口」命中 ROADMAP P2 `ft debug` 断点/步进（公开 Next 表在列）；交互调试器（断点/步过/步入/回溯/打印 + 无融合调试包保持行粒度）+ 顺带修正 RETURN 行 0 污染 cur_line 的定位隐患，test_debug 17 项挂 acceptance2 → **59/59**、fib22 A/B 噪声内，直接对齐「可开发 + 生态级」（语言自带调试器，开发闭环补齐） | — |
 | 2026-12-22 `ft pkg` 示例包扩容 5→8 | OK | 第 1 项 cProfile 复测无新子热点按自带条件顺延 → 按优先级做清单第 2 项前半「示例包扩容」（非默认 VM 微优化）；新增 path/rand/listx 三个可安装示例包（路径工具 / 跨后端确定性伪随机 / 列表辅助）各带 manifest+测试，`ft test` 8 passed、acceptance2 **59/59**、六处文档口径同步，直接对齐「生态级 + 可开发」（包生态示例面 5→8，覆盖路径/随机/列表三类常见需求） | — |
+| 2026-12-22 CI 矩阵三平台 live | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按优先级做清单第 2 项后半「CI 矩阵三平台状态核实刷新」；核实发现 live workflow 实缺 macOS、CI.md/E1 仍写「样例未激活」口径失真 → 补 `unit-macos` job 使三平台（Win/Linux/macOS）均跑 acceptance2 硬门禁，ROADMAP P2 移入 Done + CI.md/E1 刷新，acceptance2 **59/59**，直接对齐「生态级 + 可开发」（跨平台质量门禁真实上线，贡献者可信赖三平台信号） | — |
 
 
 ## 执行约定（定时任务）

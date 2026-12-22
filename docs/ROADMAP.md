@@ -20,6 +20,7 @@ Public status for **FT 1.4.7** (2026-12-22). Internal planning lives in `ft_docs
 | **Ecosystem gates** | E1–E10 green ([ft_docs/ACCEPTANCE_ECOSYSTEM.md](../ft_docs/ACCEPTANCE_ECOSYSTEM.md)) |
 | **Docs / site** | 8-lesson tutorial · API + Py/JS→FT migrate pages · AGENT_CARD · SHOWCASE · ADOPTION · blog · **`ft doc`** API 文档生成（MD/HTML，E202 可见性边界） |
 | **Packages** | 8 installable sample packages (`math` `text` `jsonx` `stat` `timefmt` `path` `rand` `listx`) |
+| **CI matrix** | Live on Win/Linux/macOS (`.github/workflows/ci.yml`: `unit-windows`/`unit-macos`/ubuntu `acceptance` run `acceptance2`, plus `pages` deploy) |
 
 ## Next · 下一步
 
@@ -27,7 +28,6 @@ Public status for **FT 1.4.7** (2026-12-22). Internal planning lives in `ft_docs
 |---|---|
 | **P1** | Stronger gradual type checker (catch real type errors without changing runtime semantics) |
 | **P1** | Performance: VM hot-path work and a documented C `O2` release path |
-| **P2** | CI matrix live on Win/Linux/macOS (local Win fully verified today; CI documented in `ft_docs/CI.md`) |
 
 Non-goals for now: macros/metaprogramming, BigInt in the VM, JIT (prefer the C backend / `nativevm` path).
 
