@@ -17,6 +17,7 @@
 | **E203** | 调用不可调用值（已知非函数类型） | `not callable: int` / `not callable: str` |
 | **E204** | 索引不可索引值（已知 int/float/bool/null/record/func 类型） | `not indexable: int` |
 | **E205** | 索引键类型错误（list/str 用 str/null/float/… 键） | `list index requires int key, got str` |
+| **E206** | 对已知非 record 类型做字段访问（运行期必 `field on <t>`） | `not a record: field access on int` |
 
 ## 警告（severity: `warn`，退出码 0）
 
@@ -28,11 +29,11 @@
 | **W104** | 缺少 `main()` | `no main()` |
 | **W201** | 字面量类型与标注不匹配 | `g() parameter 'x' is 's' but got a int literal` / `h() declares 's' but returns a int literal` / `record Pt field 'x' is 'n' but got a str literal` |
 
-## 类型检查 v2 说明（E201 / E203 / E204 / E205 / W201）
+## 类型检查 v2 说明（E201 / E203 / E204 / E205 / E206 / W201）
 
 - **字面量类型推断**：`int`/`float`/`str`/`bool`/`list`/`map`/`record`/`Result`。
   除内建调用（见下）外，索引、字段访问等结果表达式视为 unknown，永不触发
-  E201/E203/E204/E205/W201（避免误报）。`int/int` 整除推断为 `int`（VM/JS
+  E201/E203/E204/E205/E206/W201（避免误报）。`int/int` 整除推断为 `int`（VM/JS
   `a // b` 语义），带 `float` 操作数的 `/` 才是 `float`；`num` 参与的 `/` 结果
   可能是 int 或 float → unknown。
 - **内建返回类型**：`BUILTIN_RET` 表（builtins.py）给固定返回的内建标上成功
@@ -40,7 +41,7 @@
   `Write`→bool、`Rg`/`Sp`/`K`/`Lines`/`Srt`→list、`Sm`/`Pow`→num、`O`/`Assert`/
   `Sleep`→null 等；参数相关内建（`C`/`P`/`S`/`Sl`/`D`/`Or`/`Ab`/`min`/`max`/
   `clamp`）按实参已知类型推断（如 `Or(1,"a")`→int、`C(xs,"a")`→str、
-  `P(xs,v)` 在 xs:list 时→list）。返回类型随后进入 E201/E203/E204/E205/W201
+  `P(xs,v)` 在 xs:list 时→list）。返回类型随后进入 E201/E203/E204/E205/E206/W201
   判定（`Z([1])+"x"`→E201、`Z([1])[0]`→E204）；被局部变量/同名用户函数遮蔽时
   仍为 unknown。
 - **函数级环境类型**：`x=expr` 绑定、参数标注（`n`→num、`s`→str、`b`→bool、
@@ -51,8 +52,8 @@
   无标注但**全程序 RecLit 字面量同型**的字段（记录不可变、无字段赋值，任一
   构造点未知即不推断）给出 `p.x` 的静态类型；记录身份沿「标注参数 `p:Pt` /
   RecLit 绑定 `p=Pt{…}` / 记录返回函数 `F mk() Pt = …`（`mk().x`）」追踪，
-  嵌套字段 `b.inner.x` 链式解析。字段类型随后进入 E201/E203/E204/E205/W201
-  判定（`p.x+"a"`→E201、`p.x[0]`→E204、`p.xs["a"]`→E205）；已知记录上访问
+  嵌套字段 `b.inner.x` 链式解析。字段类型随后进入 E201/E203/E204/E205/E206/W201
+  判定（`p.x+"a"`→E201、`p.x[0]`→E204、`p.xs["a"]`→E205、`p.x.foo`→E206）；已知记录上访问
   不存在字段 → **E003**；RecLit 字段值与字段标注冲突 → **W201**。
   记录名作为参数/返回/字段标注合法（不再 W103）。
 - **多赋值解构元素类型**：`a, b = v`（运行时 `t=v; a=t[0]; b=t[1]`）在值为
@@ -81,6 +82,12 @@
   运行期合法）；`num` 标注键可能在运行期是 int → 不触发（严格但窄）；
   map 对象任意键类型均不触发。键已知类型来自字面量、环境与内建返回类型
   （`xs[Lwr("A")]` 同样触发）。
+- **E206（非 record 字段访问）**：对象已知为 int/float/num/str/bool/null/list/func
+  时触发——这些类型运行期字段访问必报 `field on <t>`（`x=5; x.y`、`s="ab"; s.foo`、
+  `Z([1]).foo`、`p.x.foo`（字段已知 int）同样触发）。**map 不触发**（缺失字段
+  返回 `null`，运行期合法）；record/Result 不触发（`.v`/`.e` 合法，缺字段走
+  **E003**）；unknown 永不触发。已知类型来源与 E204 相同（字面量、环境、
+  内建/跨函数返回类型、记录字段类型）。
 - **运行期语义**：VM 的 `+` 在任一侧为串时做字符串拼接（`1+"a"` → `"1a"`，
   `true+"a"` → `"truea"`）——E201 对数+串是**静态检查层面的严格拒绝**（疑似 bug），
   `ft check` 拒绝而 `ft run` 仍可运行，二者刻意不一致。其余不兼容对

@@ -472,6 +472,47 @@ def test_foreach_env_elem():
     assert "E201" not in codes('F g(v)=v\nF main(){xs=[1,2] xs=g(xs) V x xs{O(x+"a")}}')
 
 
+# ---- E206: field access on known non-record (checker v7) --------------------
+def test_e206_field_on_non_record():
+    # runtime `field on <t>` for these types — always an error
+    assert "E206" in codes('F main(){x=5 O(x.y)}')
+    assert "E206" in codes('F main(){x=1.5 O(x.foo)}')
+    assert "E206" in codes('F main(){s="ab" O(s.foo)}')
+    assert "E206" in codes('F main(){b=true O(b.foo)}')
+    assert "E206" in codes('F main(){n=null O(n.foo)}')
+    assert "E206" in codes('F main(){xs=[1] O(xs.foo)}')
+    assert "E206" in codes('F main(){f=(x)=>x O(f.foo)}')
+    d = diags_with('F main(){x=5 O(x.y)}', "E206")
+    assert len(d) == 1 and d[0].severity == "error"
+    assert "int" in d[0].message
+
+
+def test_e206_from_annotations_and_inference():
+    # annotated params (n/s/l) and builtin/fn return types feed the check
+    assert "E206" in codes('F g(a:n)=a.foo\nF main(){O(g(1))}')
+    assert "E206" in codes('F g(a:s)=a.foo\nF main(){O(g("x"))}')
+    assert "E206" in codes('F main(){O(Z([1]).foo)}')
+    assert "E206" in codes('F f() n = 1\nF main(){O(f().foo)}')
+    # nested: field typed int then .foo on it
+    assert "E206" in codes('R Pt{x:n}\nF main(){p=Pt{x:1} O(p.x.foo)}')
+    # for-each elem type
+    assert "E206" in codes('F main(){V x [1,2]{O(x.foo)}}')
+
+
+def test_e206_not_flagged():
+    # map field access returns null at runtime — legal, never flagged
+    assert "E206" not in codes('F main(){d={"a":1} O(d.foo)}')
+    assert "E206" not in codes('F g(a:m)=a.foo\nF main(){O(g({}))}')
+    # record / Result field access is legal
+    assert "E206" not in codes('R Pt{x:n}\nF main(){p=Pt{x:1} O(p.x)}')
+    assert "E206" not in codes('F main(){r=Ok(1) O(r.v)}')
+    # unknown types are never flagged
+    assert "E206" not in codes('F g(v)=v\nF main(){O(g(1).foo)}')
+    # missing field on a tracked record stays E003, not E206
+    src = 'R Pt{x:n}\nF mk() Pt = Pt{x:1}\nF main(){O(mk().z)}'
+    assert "E003" in codes(src) and "E206" not in codes(src)
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")

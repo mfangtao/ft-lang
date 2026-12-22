@@ -121,13 +121,15 @@ Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 - **`Rg`**: `Rg(n)`→`[0..n)`, `Rg(a,b)`→`[a..b)` (Python `range`, end-exclusive, no step).
 - **Recursion** capped at 256: `recursion limit: 256` (readable FTError).
 
-## Checker tip (static strictness — E201/E203/E204/E205/W201)
+## Checker tip (static strictness — E201/E203/E204/E205/E206/W201)
 
 - `ft check` flags clearly-incompatible binops (`1+"a"`, `true+1`, `[1]+1`→**E201** error),
   calls of known non-functions (`x=5; x(1)` / `5(1)` / `f()()` when f returns num→**E203**),
   indexing of known non-indexables (`x=5; x[0]` / `f()[0]` when f returns num→**E204**),
   bad index keys on list/str (`xs["a"]` / `xs[1.5]` / `s[null]` — runtime TypeError,
   but `xs[true]` is legal (True==1)→**E205** error),
+  field access on known non-records (`x=5; x.y` / `s.foo` / `xs.foo` / `Z([1]).foo`
+  — runtime `field on <t>`; map `d.foo` returns null and stays legal→**E206** error),
   and type-vs-annotation mismatches (**W201** warn). Types come from literals,
   a function-level env (`x=expr` bindings, param annotations `n/s/b/l/m/f/u` and
   record names, `V x [同型列表]` / `V x "串"` loop vars), **record field types**

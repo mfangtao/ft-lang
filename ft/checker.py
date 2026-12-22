@@ -30,6 +30,9 @@ NUMERIC = {"int", "float"}
 _BAD_ARITH = {"str", "list", "map", "bool", "null", "record", "Result", "func"}
 # non-indexable object types (runtime: `index get: not indexable`)
 _NOT_INDEXABLE = {"bool", "null", "record", "Result", "func"}
+# types whose field access always fails at runtime (`field on <t>`); map is
+# excluded (missing field → null) and record/Result are legal (`.v`/`.e`)
+_NOT_FIELD = {"str", "list", "bool", "null", "func"}
 # key types that always fail when indexing a list/str (VM: TypeError →
 # "not indexable" / "not assignable"). bool works (True==1); "num" may be
 # int at runtime → not flagged (strict-but-narrow).
@@ -833,13 +836,18 @@ class Checker:
                              "E205")
         elif isinstance(n, A.Field):
             self.expr(n.obj)
-            rec = self._rec_of(n.obj) if self.type_of(n.obj) == "record" else None
+            ot = self.type_of(n.obj)
+            rec = self._rec_of(n.obj) if ot == "record" else None
             if rec is not None and rec in self.records:
                 if n.name not in self.records[rec]:
                     self.err(n, f"record {rec} has no field {n.name!r}", "E003")
             elif isinstance(n.obj, A.Name) and n.obj.id in self.records:
                 if n.name not in self.records[n.obj.id]:
                     self.err(n, f"record {n.obj.id} has no field {n.name!r}", "E003")
+            # E206: field access on a known non-record type (runtime always
+            # `field on <t>`; map excluded — missing field returns null)
+            if ot is not None and (ot in _NOT_FIELD or _is_num(ot)):
+                self.err(n, f"not a record: field access on {ot}", "E206")
         elif isinstance(n, A.ListLit):
             for i in n.items:
                 self.expr(i)
