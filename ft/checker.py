@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple
 
 from . import ast as A
-from .builtins import BUILTINS, BUILTIN_ARITY
+from .builtins import BUILTINS, BUILTIN_ARITY, BUILTIN_RET
 from .parser import parse
 
 
@@ -29,6 +29,11 @@ NUMERIC = {"int", "float"}
 _BAD_ARITH = {"str", "list", "map", "bool", "null", "record", "Result", "func"}
 # non-indexable object types (runtime: `index get: not indexable`)
 _NOT_INDEXABLE = {"bool", "null", "record", "Result", "func"}
+# key types that always fail when indexing a list/str (VM: TypeError →
+# "not indexable" / "not assignable"). bool works (True==1); "num" may be
+# int at runtime → not flagged (strict-but-narrow).
+_BAD_INDEX_KEY = {"str", "null", "float", "list", "map", "record",
+                  "Result", "func"}
 # pseudo-type for annotated params `(a:n)` — any numeric
 _ANN_TO_TYPE = {"n": "num", "s": "str", "b": "bool", "l": "list",
                 "m": "map", "f": "func", "u": "null"}
@@ -84,9 +89,18 @@ def _binop_result_type(op: str, lt: Optional[str], rt: Optional[str]) -> Optiona
         if _is_num(lt) and _is_num(rt):
             return "float" if "float" in (lt, rt) else "int"
         return None
-    if op in ("-", "*", "/"):
+    if op in ("-", "*"):
         if _is_num(lt) and _is_num(rt):
-            return "float" if ("float" in (lt, rt) or op == "/") else "int"
+            return "float" if "float" in (lt, rt) else "int"
+        return None
+    if op == "/":
+        # VM/JS: int/int floors to int (a // b); a float operand → true division
+        if lt == "int" and rt == "int":
+            return "int"
+        if _is_num(lt) and _is_num(rt):
+            if lt == "float" or rt == "float":
+                return "float"
+            return None  # num involved: runtime int or float → unknown
         return None
     if op == "%":
         if _is_num(lt) and _is_num(rt):
@@ -269,11 +283,64 @@ class Checker:
             # top-level user function → inferred return type; a local of the
             # same name shadows it (result stays unknown, as before)
             if isinstance(n.fn, A.Name) and n.fn.id not in self.env:
-                ret = self.fn_ret.get(n.fn.id)
-                if ret is not None:
-                    return ret
+                fname = n.fn.id
+                if fname in self.fn_sigs:
+                    ret = self.fn_ret.get(fname)
+                    if ret is not None:
+                        return ret
+                elif fname not in self.shadowed:
+                    return self._builtin_ret(n, fname)
             return None
         return infer_type(n)
+
+    def _builtin_ret(self, n: A.Call, fname: str) -> Optional[str]:
+        """Static result type of a builtin call (None = unknown / never flagged)."""
+        fixed = BUILTIN_RET.get(fname)
+        if fixed is not None:
+            return fixed
+        argt = [self.type_of(a) for a in n.args]
+        if fname in ("C", "concat"):
+            if any(t == "str" for t in argt):
+                return "str"
+            if argt and all(t == "list" for t in argt):
+                return "list"
+            return None
+        if fname in ("P", "push"):
+            return "list" if argt and argt[0] == "list" else None
+        if fname in ("S", "set"):
+            return argt[0] if argt and argt[0] in ("map", "list") else None
+        if fname in ("Sl", "slice"):
+            return argt[0] if argt and argt[0] in ("str", "list") else None
+        if fname in ("D", "del"):
+            return "map" if argt and argt[0] == "map" else None
+        if fname == "Or":
+            ta = argt[0] if len(argt) > 0 else None
+            tb = argt[1] if len(argt) > 1 else None
+            if ta is not None and ta != "null":
+                return ta  # known non-null a always wins
+            if ta == "null":
+                return tb
+            return None
+        if fname in ("Ab", "abs"):
+            if argt and (argt[0] in NUMERIC or argt[0] == "num"):
+                return argt[0]
+            return None
+        if fname in ("Mn", "min", "Mx", "max"):
+            if not argt:
+                return None
+            if len(argt) == 1 and argt[0] == "str":
+                return "str"
+            if all(t == "int" for t in argt):
+                return "int"
+            if all(t == "float" for t in argt):
+                return "float"
+            return None
+        if fname in ("Clamp", "clamp"):
+            if (argt and len(set(argt)) == 1
+                    and all(t in NUMERIC or t == "num" for t in argt)):
+                return argt[0]
+            return None
+        return None
 
     def _ann_type(self, ann: str) -> Optional[str]:
         if not ann:
@@ -413,7 +480,16 @@ class Checker:
             if not n.indices:
                 # plain bind/rebind — always overwrite (rebind to unknown clears)
                 self.env[n.name] = self.type_of(n.value)
-            # index-assign (x[i]=e) does not change x's type
+            else:
+                # index-assign (x[i]=e) does not change x's type; E205 when the
+                # key type always fails on a known list/str base
+                ot = self.env.get(n.name)
+                if ot in ("list", "str"):
+                    xt = self.type_of(n.indices[0])
+                    if xt in _BAD_INDEX_KEY:
+                        self.err(n.indices[0],
+                                 f"{ot} index requires int key, got {xt}",
+                                 "E205")
         elif isinstance(n, A.MultiAssign):
             self.expr(n.value)
             for name in n.names:
@@ -546,6 +622,12 @@ class Checker:
             ot = self.type_of(n.obj)
             if ot in _NOT_INDEXABLE or ot in NUMERIC or ot == "num":
                 self.err(n, f"not indexable: {ot}", "E204")
+            elif ot in ("list", "str"):
+                # E205: key type that always fails on list/str
+                xt = self.type_of(n.index)
+                if xt in _BAD_INDEX_KEY:
+                    self.err(n, f"{ot} index requires int key, got {xt}",
+                             "E205")
         elif isinstance(n, A.Field):
             self.expr(n.obj)
             if isinstance(n.obj, A.Name) and n.obj.id in self.records:

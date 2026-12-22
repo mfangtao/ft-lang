@@ -16,6 +16,7 @@
 | **E202** | 跨模块使用私有名（`F _name` / `R _Name` 仅本文件可见） | `private name '_helper' of lib.ft is not visible here` |
 | **E203** | 调用不可调用值（已知非函数类型） | `not callable: int` / `not callable: str` |
 | **E204** | 索引不可索引值（已知 int/float/bool/null/record/func 类型） | `not indexable: int` |
+| **E205** | 索引键类型错误（list/str 用 str/null/float/… 键） | `list index requires int key, got str` |
 
 ## 警告（severity: `warn`，退出码 0）
 
@@ -27,10 +28,21 @@
 | **W104** | 缺少 `main()` | `no main()` |
 | **W201** | 字面量类型与标注不匹配 | `g() parameter 'x' is 's' but got a int literal` / `h() declares 's' but returns a int literal` |
 
-## 类型检查 v2 说明（E201 / E203 / E204 / W201）
+## 类型检查 v2 说明（E201 / E203 / E204 / E205 / W201）
 
 - **字面量类型推断**：`int`/`float`/`str`/`bool`/`list`/`map`/`record`/`Result`。
-  内建调用、索引等结果表达式视为 unknown，永不触发 E201/E203/E204/W201（避免误报）。
+  除内建调用（见下）外，索引、字段访问等结果表达式视为 unknown，永不触发
+  E201/E203/E204/E205/W201（避免误报）。`int/int` 整除推断为 `int`（VM/JS
+  `a // b` 语义），带 `float` 操作数的 `/` 才是 `float`；`num` 参与的 `/` 结果
+  可能是 int 或 float → unknown。
+- **内建返回类型**：`BUILTIN_RET` 表（builtins.py）给固定返回的内建标上成功
+  路径类型——`Z`/`Floor`/`Now`→int、`Lwr`/`Sv`/`Fmt`/`Pad`→str、`H`/`Cn`/`Exist`/
+  `Write`→bool、`Rg`/`Sp`/`K`/`Lines`/`Srt`→list、`Sm`/`Pow`→num、`O`/`Assert`/
+  `Sleep`→null 等；参数相关内建（`C`/`P`/`S`/`Sl`/`D`/`Or`/`Ab`/`min`/`max`/
+  `clamp`）按实参已知类型推断（如 `Or(1,"a")`→int、`C(xs,"a")`→str、
+  `P(xs,v)` 在 xs:list 时→list）。返回类型随后进入 E201/E203/E204/E205/W201
+  判定（`Z([1])+"x"`→E201、`Z([1])[0]`→E204）；被局部变量/同名用户函数遮蔽时
+  仍为 unknown。
 - **函数级环境类型**：`x=expr` 绑定、参数标注（`n`→num、`s`→str、`b`→bool、
   `l`→list、`m`→map、`f`→func、`u`→null）与 `V x [同型字面量列表]` / `V x "串"`
   循环变量会把已知类型记入当前函数环境；重绑为未知表达式即清除。
@@ -43,21 +55,28 @@
   调用返回类型）且明显不兼容时触发。
   例如 `1+"a"` / `"a"+1`（数+串）、`true+1` / `null*2` / `[1]+1` / `m+m`
   （运行期即报 `not a number` 的对）、`1-"a"` / `2*"x"`（算术用于串/表/映射），
-  以及 `f()+"x"`（f 返回 num）这类跨函数场景。
+  以及 `f()+"x"`（f 返回 num）、`Z([1])+"x"`（内建返回 int）这类场景。
 - **E203（不可调用）**：被调用表达式已知为非 `func` 类型时触发——字面量
   `5(1)`、`"x"()`、环境中的 `x=5; x(1)`（运行期 `not callable`），
-  以及 `f()()`（f 返回 num/str 等非 func）。
+  以及 `f()()`（f 返回 num/str 等非 func）、`Z([1])()`（内建返回 int）。
 - **E204（不可索引）**：被索引对象已知为 int/float/num/bool/null/record/func
   时触发（运行期 `index get: not indexable`）。list/map/str 不触发；
-  `f()[0]`（f 返回 num）同样触发。
+  `f()[0]`（f 返回 num）与 `Z([1])[0]`（内建返回 int）同样触发。
+- **E205（索引键类型错误）**：对象已知为 **list/str**、键已知为
+  str/null/float/list/map/record/func 时触发——运行期 Python 直接 TypeError
+  （`xs["a"]` / `xs[null]` / `xs[1.5]` → `index get: not indexable`，赋值位
+  `xs["a"]=v` → `index set: not assignable`）。`bool` 键不触发（`True==1` 在
+  运行期合法）；`num` 标注键可能在运行期是 int → 不触发（严格但窄）；
+  map 对象任意键类型均不触发。键已知类型来自字面量、环境与内建返回类型
+  （`xs[Lwr("A")]` 同样触发）。
 - **运行期语义**：VM 的 `+` 在任一侧为串时做字符串拼接（`1+"a"` → `"1a"`，
   `true+"a"` → `"truea"`）——E201 对数+串是**静态检查层面的严格拒绝**（疑似 bug），
   `ft check` 拒绝而 `ft run` 仍可运行，二者刻意不一致。其余不兼容对
   （`true+1` / `null*2` / `[1]+1` / `m+m` / `1-"a"` / `"a"%2` 等）运行期即报
   `not a number`，E201 只是提前到静态阶段报出。
-- **W201（标注 vs 类型）**：调用时实参已知类型（含推断的调用返回类型）与被调
-  函数参数标注类型冲突，或函数返回标注类型与尾表达式已知类型冲突，均只给 warn。
-  参数/返回无标注时永不触发。
+- **W201（标注 vs 类型）**：调用时实参已知类型（含推断的调用返回类型与内建
+  返回类型）与被调函数参数标注类型冲突，或函数返回标注类型与尾表达式已知类型
+  冲突，均只给 warn。参数/返回无标注时永不触发。
 
 ## JSON 输出格式
 

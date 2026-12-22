@@ -259,6 +259,128 @@ def test_ret_no_flag_unknown_forms():
         "F fib(n)=n<2?n:fib(n-1)+fib(n-2)\nF main(){O(fib(10))}"))
 
 
+# ---- builtin return types (checker v5) ------------------------------------
+def test_builtin_ret_e201():
+    # Z→int, Lwr→str, Sm→num, Now→int, Write→bool, Since→float
+    assert "E201" in codes('F main(){O(Z([1,2])+"x")}')
+    assert "E201" in codes('F main(){O(Lwr("A")+1)}')
+    assert "E201" in codes('F main(){O(Sm([1,2])+"x")}')
+    assert "E201" in codes('F main(){O(Now()-"a")}')
+    assert "E201" in codes('F main(){O(Since(0)*"a")}')
+    assert "E201" in codes('F main(){b=Write("_chk.tmp","x") O(b+1)}')
+
+
+def test_builtin_ret_clean_binops():
+    assert "E201" not in codes('F main(){O(Z([1,2])+1)}')
+    assert "E201" not in codes('F main(){O(Lwr("A")+"b")}')
+    assert "E201" not in codes('F main(){O(Floor(1.5)+1)}')
+    assert "E201" not in codes('F main(){O(Sm([1,2])*2)}')
+    assert "E201" not in codes('F main(){O(Exist("_x")&&true)}')
+
+
+def test_builtin_ret_e203_e204():
+    # call / index a builtin result whose fixed type is non-func / non-indexable
+    assert "E203" in codes('F main(){O(Z([1])())}')
+    assert "E204" in codes('F main(){O(Z([1])[0])}')
+    assert "E204" in codes('F main(){O(Pow(2,3)[0])}')
+    assert "E204" in codes('F main(){x=Now() O(x[0])}')
+
+
+def test_builtin_ret_env_bind():
+    assert "E201" in codes('F main(){s=Lwr("A") O(s+1)}')
+    assert "E201" not in codes('F main(){s=Lwr("A") O(s+"!")}')
+    assert "E201" in codes('F main(){n=Z([1]) O(n+"x")}')
+    assert "E201" not in codes('F main(){n=Z([1]) O(n+1)}')
+
+
+def test_builtin_ret_w201():
+    # annotated user-fn param fed a builtin result
+    assert "W201" in codes('F g(x:s)=x\nF main(){O(g(Z([1])))}')
+    assert "W201" not in codes('F g(x:n)=x\nF main(){O(g(Z([1])))}')
+    assert "W201" in codes('F h() s = Z([1])\nF main(){O(h())}')
+
+
+def test_builtin_ret_special_cases():
+    # C: either side str → str; both list → list
+    assert "E201" in codes('F main(){xs=[1] O(C(xs,"a")+1)}')
+    assert "E201" not in codes('F main(){xs=[1] O(C(xs,[2])+[3])}')
+    # P/Sl identity of a known list/str first arg
+    assert "E201" in codes('F main(){xs=[1] O(P(xs,2)+1)}')
+    assert "E201" in codes('F main(){s="ab" O(Sl(s,0,1)+1)}')
+    # Or: known non-null a wins; null a → b
+    assert "E201" not in codes('F main(){O(Or(1,"a")+1)}')
+    assert "E201" in codes('F main(){O(Or(null,"a")+1)}')
+    # Ab / min / clamp keep the numeric type of their args
+    assert "E201" in codes('F main(){O(Ab(-1.5)+"x")}')
+    assert "E201" not in codes('F main(){O(Ab(-1.5)+1)}')
+    assert "E201" in codes('F main(){O(Mn(1,2)+"x")}')
+    assert "E201" not in codes('F main(){O(Mn(1.5,2.5)+1)}')
+    assert "E201" in codes('F main(){O(Clamp(1,0,2)+"x")}')
+    assert "E201" not in codes('F main(){O(Clamp(1,0,2)+1)}')
+    # del on a known map → map
+    assert "E201" in codes('F main(){m={"a":1} O(D(m,"a")+1)}')
+    # min/max of a single unknown list stays unknown (elems may be str)
+    assert "E201" not in codes('F main(){xs=["a"] O(Mn(xs)+1)}')
+
+
+def test_builtin_ret_shadowed():
+    # local binding / user fn shadows the builtin name — never claim the table type
+    assert "E201" not in codes('F main(){Z=(a)=>a+1 O(Z([1])+"x")}')
+    assert "E201" not in codes('F Z() s = "x"\nF main(){O(Z()+"y")}')
+    # user fn shadowing a builtin: its own return type wins
+    assert "E201" in codes('F Z() s = "x"\nF main(){O(Z()+1)}')
+
+
+# ---- E205: bad index key on list/str --------------------------------------
+def test_e205_list_str_key_get():
+    assert "E205" in codes('F main(){xs=[1] O(xs["a"])}')
+    assert "E205" in codes('F main(){xs=[1] O(xs[null])}')
+    assert "E205" in codes('F main(){xs=[1] O(xs[1.5])}')
+    assert "E205" in codes('F main(){xs=[1] O(xs[[1]])}')
+    assert "E205" in codes('F main(){s="ab" O(s["x"])}')
+    assert "E205" in codes('F main(){s="ab" O(s[null])}')
+    # builtin result as key (Lwr → str)
+    assert "E205" in codes('F main(){xs=[1] O(xs[Lwr("A")])}')
+
+
+def test_e205_assign_key():
+    assert "E205" in codes('F main(){xs=[1] xs["a"]=2}')
+    assert "E205" in codes('F main(){xs=[1] xs[null]=2}')
+
+
+def test_e205_no_flag():
+    # int key ok; bool works at runtime (True==1); map takes any key
+    assert "E205" not in codes('F main(){xs=[1] O(xs[0])}')
+    assert "E205" not in codes('F main(){xs=[1] O(xs[true])}')
+    assert "E205" not in codes('F main(){m={"a":1} O(m[true])}')
+    assert "E205" not in codes('F main(){m={"a":1} O(m[1.5])}')
+    # unknown key (param, no annotation) never flagged
+    assert "E205" not in codes('F g(n){xs=[1] O(xs[n])}\nF main(){O(g(0))}')
+    # num annotation may be int at runtime → narrow, not flagged
+    assert "E205" not in codes('F g(n:n){xs=[1] O(xs[n])}\nF main(){O(g(0))}')
+    # non-indexable object stays E204, not E205
+    assert "E205" not in codes('F main(){x=5 O(x["a"])}')
+    assert "E204" in codes('F main(){x=5 O(x["a"])}')
+
+
+def test_e205_message():
+    d = diags_with('F main(){xs=[1] O(xs["a"])}', "E205")
+    assert len(d) == 1
+    assert "int key" in d[0].message and "str" in d[0].message
+    assert d[0].severity == "error"
+
+
+# ---- division result type matches VM floor-div ----------------------------
+def test_div_int_stays_int():
+    # VM/JS: int/int floors to int → indexable, not a float key
+    assert "E205" not in codes('F main(){xs=[1,2,3] n=Z(xs) mid=n/2 O(xs[mid])}')
+    assert "E201" not in codes('F main(){n=6 O(n/2+1)}')
+    # a float operand → true division → float
+    assert "E205" in codes('F main(){xs=[1,2,3] mid=6.0/2 O(xs[mid])}')
+    # num operand: runtime int or float → unknown, never flagged
+    assert "E205" not in codes('F g(a:n){xs=[1] mid=a/2 O(xs[mid])}\nF main(){O(g(6))}')
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")

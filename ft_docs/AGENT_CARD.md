@@ -121,18 +121,23 @@ Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 - **`Rg`**: `Rg(n)`→`[0..n)`, `Rg(a,b)`→`[a..b)` (Python `range`, end-exclusive, no step).
 - **Recursion** capped at 256: `recursion limit: 256` (readable FTError).
 
-## Checker tip (static strictness — E201/E203/E204/W201)
+## Checker tip (static strictness — E201/E203/E204/E205/W201)
 
 - `ft check` flags clearly-incompatible binops (`1+"a"`, `true+1`, `[1]+1`→**E201** error),
   calls of known non-functions (`x=5; x(1)` / `5(1)` / `f()()` when f returns num→**E203**),
   indexing of known non-indexables (`x=5; x[0]` / `f()[0]` when f returns num→**E204**),
+  bad index keys on list/str (`xs["a"]` / `xs[1.5]` / `s[null]` — runtime TypeError,
+  but `xs[true]` is legal (True==1)→**E205** error),
   and type-vs-annotation mismatches (**W201** warn). Types come from literals,
   a function-level env (`x=expr` bindings, param annotations `n/s/b/l/m/f/u`,
-  `V x [同型列表]` / `V x "串"` loop vars), and **cross-function return inference**
+  `V x [同型列表]` / `V x "串"` loop vars), **cross-function return inference**
   (annotation `F f() n = …` wins; else the common known type of the tail expr and all
-  `return` values — so `f()+"x"` with f returning num is **E201**). Unannotated chains
-  resolve via a small fixpoint; local shadowing, builtin calls and index results stay
-  unknown and are never flagged.
+  `return` values — so `f()+"x"` with f returning num is **E201**), and **builtin
+  return types** (`Z`/`Floor`→int, `Lwr`/`Fmt`→str, `H`/`Exist`→bool, `Rg`/`Srt`→list,
+  `Sm`/`Pow`→num — so `Z([1])+"x"` is **E201**; arg-dependent ones like `Or`/`C`/`P`
+  follow their known args). Unannotated chains resolve via a small fixpoint;
+  local shadowing and index results stay unknown and are never flagged.
+  `int/int` divides to int (VM floor-div) — `xs[n/2]` with n:int is fine.
   Runtime still coerces `+` with a str (`1+"a"`→`"1a"`), so `ft run` works —
   `ft check` is intentionally stricter to catch likely bugs.
 
