@@ -338,14 +338,73 @@ function Read(p){ const fs=FT_fs(); if(!fs) return null; try{ return fs.readFile
 function Write(p,s){ const fs=FT_fs(); if(!fs) return false; try{ fs.writeFileSync(String(p), FT_str(s)); return true; }catch(e){ return false; } }
 function Exist(p){ const fs=FT_fs(); if(!fs) return false; try{ return fs.existsSync(String(p)); }catch(e){ return false; } }
 function App(p,s){ const fs=FT_fs(); if(!fs) return false; try{ fs.appendFileSync(String(p), FT_str(s)); return true; }catch(e){ return false; } }
+function FT_jpre(s){
+  // Preserve VM/C JSON semantics: JS JSON.parse collapses 2.0→2 and rejects
+  // NaN/Infinity. Pre-mark float-form numbers and NaN/Infinity (value
+  // positions only) as control-char marker strings; FT_jfix unwraps them.
+  const M = "\x01";
+  let out = "", i = 0;
+  const n = s.length;
+  let inStr = false, esc = false;
+  let st = "v"; // v=value, k=key, c=after-key, x=after-value
+  const ctx = [];
+  const numRe = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+  while (i < n) {
+    const c = s[i];
+    if (inStr) {
+      out += c;
+      if (esc) { esc = false; i++; continue; }
+      if (c === "\\") { esc = true; i++; continue; }
+      if (c === '"') { inStr = false; st = (st === "k") ? "c" : "x"; }
+      i++; continue;
+    }
+    if (c === '"') { inStr = true; out += c; i++; continue; }
+    if (c === "{") { ctx.push("o"); out += c; st = "k"; i++; continue; }
+    if (c === "[") { ctx.push("a"); out += c; st = "v"; i++; continue; }
+    if (c === "}" || c === "]") { ctx.pop(); out += c; st = "x"; i++; continue; }
+    if (c === ":") { out += c; st = "v"; i++; continue; }
+    if (c === ",") {
+      out += c;
+      st = (ctx.length > 0 && ctx[ctx.length - 1] === "o") ? "k" : "v";
+      i++; continue;
+    }
+    if (st === "v") {
+      if (s.startsWith("-Infinity", i)) { out += JSON.stringify(M + "FTNINF" + M); i += 10; st = "x"; continue; }
+      if (s.startsWith("Infinity", i)) { out += JSON.stringify(M + "FTINF" + M); i += 8; st = "x"; continue; }
+      if (s.startsWith("NaN", i)) { out += JSON.stringify(M + "FTNN" + M); i += 3; st = "x"; continue; }
+      if (c === "-" || (c >= "0" && c <= "9")) {
+        numRe.lastIndex = i;
+        const m = numRe.exec(s);
+        if (m) {
+          const tok = m[0];
+          out += (tok.indexOf(".") >= 0 || tok.indexOf("e") >= 0 || tok.indexOf("E") >= 0)
+            ? JSON.stringify(M + "FTFL" + M + tok + M) : tok;
+          i += tok.length; st = "x"; continue;
+        }
+      }
+    }
+    out += c; i++;
+  }
+  return out;
+}
 function JsonP(s){
   let v;
-  try { v = JSON.parse(String(s)); } catch(e){ throw new Error("JsonP: invalid JSON"); }
+  try { v = JSON.parse(FT_jpre(String(s))); } catch(e){ throw new Error("JsonP: invalid JSON"); }
   return FT_jfix(v);
 }
 function FT_jfix(v){
   if (Array.isArray(v)){ for (let i=0;i<v.length;i++) v[i]=FT_jfix(v[i]); return v; }
   if (v&&typeof v==="object"){ const m=new Map(); for (const k of Object.keys(v)) FT_mset(m,k,FT_jfix(v[k])); return m; }
+  if (typeof v === "string" && v.length >= 6 && v.charCodeAt(0) === 1) {
+    if (v === "\x01FTNN\x01") return FT_fl(NaN);
+    if (v === "\x01FTINF\x01") return FT_fl(Infinity);
+    if (v === "\x01FTNINF\x01") return FT_fl(-Infinity);
+    if (v.startsWith("\x01FTFL\x01") && v.endsWith("\x01")) {
+      const tok = v.slice(6, v.length - 1);
+      if (/[.eE]/.test(tok) && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(tok)) return FT_fl(parseFloat(tok));
+    }
+    return v;
+  }
   if (typeof v==="number"&&!Number.isInteger(v)) return FT_fl(v);
   return v;
 }

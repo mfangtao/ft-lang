@@ -185,6 +185,33 @@ def test_jsonp_floats():
             "m\nl\nf\n2.5\n2\nm")
 
 
+# JsonP keeps VM/C form for float-text numbers and NaN/Infinity (JS
+# JSON.parse collapses 2.0→2 and rejects NaN/Infinity — FT_jpre marks them).
+def test_jsonp_float_text_tag():
+    _parity('F main(){O(Y(JsonP("2.0"))) O(Y(JsonP("1e2"))) O(Y(JsonP("-0.5")))}',
+            "f\nf\nf")
+    _parity('F main(){O(Y(JsonP("42"))) O(Y(JsonP("-42")))}', "n\nn")
+
+
+def test_jsonp_nan_inf():
+    _parity('F main(){O(Y(JsonP("NaN"))) O(Y(JsonP("Infinity"))) O(Y(JsonP("-Infinity")))}',
+            "f\nf\nf")
+    _parity('F main(){O(JsonP("Infinity")>1000000) O(JsonP("-Infinity")<0)'
+            ' O(JsonP("NaN")!=JsonP("NaN"))}',
+            "true\ntrue\ntrue")
+
+
+def test_jsonp_nested_float_text():
+    _parity('F main(){d=JsonP("{\\"a\\":[1.0,2.5,\\"3.0\\"]}")'
+            ' O(Y(d["a"][0])) O(Y(d["a"][1])) O(Y(d["a"][2]))}',
+            "f\nf\ns")
+
+
+def test_jsonp_string_value_stays_string():
+    # a string "2.0" must not be boxed even though its text looks float-form
+    _parity('F main(){O(Y(JsonP("\\"2.0\\""))) O(JsonP("\\"2.0\\""))}', "s\n2.0")
+
+
 # 273: compound assignment keeps tags through the op helpers
 def test_op_assign_float():
     _parity('F main(){x=1.5 x+=2 O(x) O(Y(x)) x=2 x*=3 O(x) O(Y(x)) x=1 x/=2 O(x) O(Y(x))}',

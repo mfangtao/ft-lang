@@ -40,6 +40,7 @@
 - **VM 微雕：`_exec_tern_s`（shape 2–5）同款下沉**：四处同款移植——① **shape-2 深度记账整块一次**（两串行调用共用一次 inc/try/finally，nparams 早 raise 由 finally 统一减）② 六项调用绑定从函数 setup 下沉到各形态调用段（shape3/5 基例不再付 `name_cache/binop/call/exec_proto` 等绑定）③ `frame_get`/`frame_locals` 下沉到 miss 路径内联 `frame.get`/`frame.locals.get` ④ `lines/cols/cur_line/cur_col` setup 绑定移除、同步块内联 `fc.lines[i]`/`self.cur_line`，op1/op2/TOS 行列同步延迟到唯一可抛错点（frame_get/apply_binop 兜底前；整数比较与 slot 命中不抛错不同步）；另补三处子帧 **slots 复用**（shape 子调用 `ffc.shape && slot_of 同一` 时只重写参数槽，免 `[_MISSING]*n` 分配）；微基准同机 best-of-5：shape3 基例 153.7→141.5ms（**-7.9%**）、shape2 17.1→15.6ms（**-8.9%**）、shape4 336.7→324.1ms（**-3.7%**）、shape3 递归 14.7→14.0ms、fib22 持平 ~47ms；错误定位/递归上限/闭包帧测试全过，acceptance2 **57/57**
 - **REPL `_seen` → `_PINNED` 脏集合**：cProfile 定位 REPL 单行成本随时长线性涨（188→384→622µs，`reset_name_cache` 200 行 100 万次调用）——根因 `_seen` 每行 `extend(mod.protos)` 无限增长且全量 reset（O(行²)）；治理 = vm.py 增 **`_PINNED` 脏集合**（10 个 SP_CALL1 pin 写入点登记 `_PINNED.add(fc)`）+ **`flush_name_pins()`**（pop-loop 清空，O(pins)）取代 `reset_name_cache`，`VM.__init__` 构造时 flush（复用模块/REPL 行界同一收口），repl.py **删除 `_seen`**（reset 循环 + extend + `:clear` 清理全去，`:clear` 改 flush）；REPL 基准 400 行×3 批 **188/384/622 → 73/72/116µs**（平坦不再随时长涨，最快批 **-61%**）；fib22 best-of-5 **34.5ms 持平**（pin 写入仅 cache-miss 路径）；test_repl **21/21**，acceptance2 **57/57**
 - **native 帧池（Frame/Bind 线程本地自由链）**：诊断 fib22 native 子进程 best ~17ms（20ms 边界仅 15% 余量；`call_value` 每次调用 `frame_new`+`frame_define` 各一次 malloc，fib22 ≈57k 调用 ≈11.5 万次分配）→ `frame_acquire`/`frame_release` TLS 自由链 + binds 回收进 `spare` 免二次 malloc；**闭包捕获帧 `pinned` 不入池**（去 pin 复现验证：逃逸帧被复用成自己子调用的父帧 → `frame_get` 父链成环死循环）；同机交错 A/B fib22 子进程 best **10.1→6.9ms（-32%）**、进程内 9.7→7.55ms，20ms 边界余量 15%→~65%；新增 `closure_escape` 奇偶回归用例（`mk(5)/mk(9)/mk(7)` 后闭包仍各持其值）；文档口径 **~10ms/~5× → ~7ms/~6×** 共 13 处（README×2/ADOPTION/AUDIT/ROADMAP/SHOWCASE/tutorial08/NATIVE_VM+帧池注记/index.html；历史 CHANGELOG/1.4.2 博客不动）；acceptance2 **57/57**
+- **JS `JsonP` 数值装箱对齐 VM/C（ROADMAP P0 残留）**：诊断两处 JS 后端 `JsonP` 与参考语义（VM/native/C）分歧——① `Y(JsonP("2.0"))`/`1e2`/`-0.5` 给 `n`（`JSON.parse` 把 `2.0` 塌成 `2`，`FT_jfix` 只按 `!Number.isInteger` 装箱）② `JsonP("NaN")`/`"Infinity"`/`"-Infinity"` 直接抛 invalid JSON（`JSON.parse` 拒非常量，VM/C/native 均接受且 `Y=f`）→ codegen_js 运行时增 **`FT_jpre` 预扫描**（跟踪字符串/转义 + `{[`:,` 结构状态机，仅值位改写：float 形态数 token 与 NaN/Infinity 包成 `\x01` 标记串，键位/字符串内不动、非法 JSON 仍抛）+ `FT_jfix` 解标记还原 `FT_fl(parseFloat/NaN/Infinity)`；探针 26 例 VM↔JS 全对齐（含嵌套、字符串值 `"2.0"` 不误装、`02`/`2.`/`{bad` 仍报错、`+Infinity` 仍报错）；`test_floatbox` 增 4 组 JsonP 装箱回归 → **24/24**；acceptance2 **57/57**；剩余 VM≠JS 仅 `true`/`1` 键折叠（LIMITS L1 已文档化 VM Python-dict quirk，不修）
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
@@ -75,6 +76,7 @@
 > 已完成：`VM 微雕 _exec_tern_s 同款下沉`（2026-12-22 shape-2 深度整块一次 + 六项绑定下沉 + frame_get/locals miss 内联 + 行列延迟到抛错点 + 三处子帧 slots 复用；shape3 基例 **-7.9%**、shape2 **-8.9%**、shape4 **-3.7%**，fib22 持平；acceptance2 57/57）；清单第 1 项子项完成，VM 微雕已无明确热点。
 > 已完成：`REPL _seen → _PINNED 脏集合`（2026-12-22 10 个 pin 写入点登记 + flush_name_pins O(pins) + VM.__init__ 收口 + repl 删 _seen；REPL 基准 188/384/622→73/72/116µs 平坦、fib22 34.5ms 持平，acceptance2 57/57）；清单第 2 项 REPL 部分完成，剩 native 20ms 边界调优。
 > 已完成：`native 20ms 边界调优（帧池）`（2026-12-22 第 1 项 cProfile 无新子热点按规则顺延 → `call_value` Frame/Bind TLS 自由链 + 闭包 pin；同机 A/B fib22 子进程 best **10.1→6.9ms（-32%）**、20ms 边界余量 15%→~65%，closure_escape 回归用例，文档 13 处 ~10ms/~5×→~7ms/~6×；acceptance2 57/57）；清单第 2 项完成，剩第 1 项 VM 微雕（cProfile 无明确热点）。
+> 已完成：`JS JsonP 数值装箱对齐 VM/C`（2026-12-22 第 1 项 cProfile 复测仍无新热点按规则顺延 → 「确认更高价值用户可见缺口」发现 ROADMAP P0 残留：JS `Y(JsonP("2.0"))`=`n`/`NaN` 抛错 vs VM `f`/接受；`FT_jpre` 结构状态机预扫描 + `FT_jfix` 解标记，26 探针 VM↔JS 全对齐，test_floatbox 24/24，acceptance2 57/57）；剩余 VM≠JS 仅 L1 已文档化 quirk。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -116,6 +118,7 @@
 | 2026-12-22 VM 微雕 _exec_tern_s 同款下沉 | OK | 按优先级做清单第 1 项（列表首项即 VM 微雕，该项明列 `_exec_tern_s` 同款下沉，豁免）；四处同款移植 + 三处 slots 复用，shape3 基例 **-7.9%** / shape2 **-8.9%** / shape4 **-3.7%**、fib22 持平无回归，错误定位/递归上限/闭包帧测试全过、acceptance2 57/57，对齐「可开发 + 生态级」 | — |
 | 2026-12-22 REPL _seen → _PINNED | OK | 按优先级做清单第 2 项（第 1 项 cProfile 无新热点顺延；REPL `_seen` 正是清单点名项，非默认 VM 微优化）；cProfile 定位 REPL 单行成本 O(行²) 增长 → pin 写入点登记脏集合 + flush O(pins)，REPL 基准平坦化 **-61%**、fib22 零回归、acceptance2 57/57，对齐「可开发 + 生态级」 | — |
 | 2026-12-22 native 帧池边界调优 | OK | 按优先级做清单第 2 项（第 1 项 cProfile 复测无新子热点，按该项自带条件顺延）；`call_value` 每调用 2 次 malloc → Frame/Bind TLS 池化 + 闭包 pin，fib22 同机 A/B **-32%**、20ms 边界余量 15%→~65%，closure_escape 回归守住逃逸帧语义，文档 13 处口径同步，对齐「可开发 + 生态级」 | — |
+| 2026-12-22 JS JsonP 数值装箱对齐 | OK | 按优先级做清单第 1 项（cProfile 复测无新热点，按该项自带条件顺延）→ 按「确认更高价值用户可见缺口」发现 ROADMAP P0 残留：JS 后端 `JsonP("2.0")` 丢 float 标签、`JsonP("NaN")` 抛错（VM/C/native 均 `f`/接受）；`FT_jpre` 预扫描 + `FT_jfix` 解标记使 JS 与参考语义对齐，26 探针全对齐、test_floatbox 24/24、acceptance2 57/57，直接对齐「生态级 + AI 好用」（跨后端 JSON 语义一致） | — |
 
 
 ## 执行约定（定时任务）
