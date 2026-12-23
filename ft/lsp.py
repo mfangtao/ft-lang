@@ -5,7 +5,8 @@ completion (keywords + builtins + best-effort scope names), definition
 (locals/params/module assignments in-document, then `F`/`R` decls via the
 `I "..."` import closure), references, rename (prepare + document-wide
 workspace edit), hover (builtin arity), signatureHelp (innermost call at
-the cursor), and formatting (`fmt_source`).
+the cursor), formatting (`fmt_source`), and documentSymbol (hierarchical
+outline for the editor).
 
 In-process use: construct `LSPHandler` and call `handle(msg)` — no editor
 or stdio required (see ft_tests/test_lsp.py).
@@ -30,7 +31,7 @@ from .parser import parse
 __all__ = [
     "LSPHandler", "serve_stdio", "path_to_uri", "uri_to_path",
     "collect_definitions", "collect_references", "collect_signatures",
-    "collect_record_fields",
+    "collect_record_fields", "collect_document_symbols",
     "scope_names", "renameable_at", "local_definition",
 ]
 
@@ -803,6 +804,190 @@ def collect_signatures(src: str) -> Dict[str, Dict[str, Any]]:
     return sigs
 
 
+# SymbolKind (LSP)
+_SYM_FIELD = 8
+_SYM_FUNCTION = 12
+_SYM_VARIABLE = 13
+_SYM_STRUCT = 23
+
+
+def _line_offsets(src: str) -> List[int]:
+    """Byte offset of the start of each 1-based line (index 0 → line 1)."""
+    offs = [0]
+    for i, ch in enumerate(src):
+        if ch == "\n":
+            offs.append(i + 1)
+    return offs
+
+
+def _tok_end_pos(src: str, offs: List[int], toks: List[Tok],
+                 i: int) -> Dict[str, int]:
+    """0-based end position just past token i (source-accurate for str/id)."""
+    t = toks[i]
+    off = offs[t.line - 1] + t.col - 1
+    n = len(src)
+    if t.kind == "str":
+        j = off + 1  # past the opening quote
+        while j < n:
+            if src[j] == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if src[j] == '"':
+                j += 1
+                break
+            j += 1
+        end = min(j, n)
+    elif t.kind == "id":
+        j = off
+        while j < n and (src[j].isalnum() or src[j] == "_"):
+            j += 1
+        # stable anchor `name#a1` is consumed by the lexer but not in val
+        if (j < n and src[j] == "#" and j + 1 < n
+                and (src[j + 1].isalnum() or src[j + 1] == "_")):
+            j += 1
+            while j < n and (src[j].isalnum() or src[j] == "_"):
+                j += 1
+        end = j
+    elif t.kind == "eof":
+        end = off
+    else:
+        end = min(off + len(t.val), n)
+    lo, hi = 0, len(offs) - 1
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if offs[mid] <= end:
+            lo = mid
+        else:
+            hi = mid - 1
+    return {"line": lo, "character": end - offs[lo]}
+
+
+def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
+    """Hierarchical `DocumentSymbol[]` for the editor outline (best-effort).
+
+    Top level: module-scope `F`/`R` declarations and module-level variable
+    bindings in document order. Nested `F` become children of the enclosing
+    function; record fields become children of the record. Function locals
+    and lambda parameters are omitted (outline noise). Unlexable source
+    yields `[]`.
+    """
+    try:
+        toks = lex(src)
+        scopes, _ = _build_scopes(toks)
+    except Exception:
+        return []
+    offs = _line_offsets(src)
+    n = len(toks)
+    fn_idx = [k for k, sc in enumerate(scopes) if sc["kind"] == "fn"]
+    fn_scope_at = {scopes[k]["s"]: k for k in fn_idx}
+
+    def start_pos(i: int) -> Dict[str, int]:
+        t = toks[i]
+        return {"line": t.line - 1, "character": t.col - 1}
+
+    def span(i: int) -> Dict[str, Any]:
+        return {"start": start_pos(i), "end": _tok_end_pos(src, offs, toks, i)}
+
+    def owner(tok_i: int) -> int:
+        """Innermost fn scope strictly containing tok_i; 0 = module."""
+        best, best_s = 0, -1
+        for k in fn_idx:
+            sc = scopes[k]
+            if sc["s"] < tok_i < sc["body_e"] and sc["s"] > best_s:
+                best, best_s = k, sc["s"]
+        return best
+
+    buckets: Dict[int, List[Tuple[int, Dict[str, Any]]]] = {
+        k: [] for k in range(len(scopes))}
+
+    # F declarations — extents straight from the scope tree.
+    sigs = collect_signatures(src)
+    for k in fn_idx:
+        sc = scopes[k]
+        s = sc["s"]
+        if s + 1 >= n or toks[s + 1].kind != "id":
+            continue
+        name = toks[s + 1].val
+        end_i = max(min(sc["body_e"] - 1, n - 1), s + 1)
+        sym: Dict[str, Any] = {
+            "name": name,
+            "kind": _SYM_FUNCTION,
+            "range": {"start": start_pos(s),
+                      "end": _tok_end_pos(src, offs, toks, end_i)},
+            "selectionRange": span(s + 1),
+        }
+        sig = sigs.get(name)
+        if sig:
+            parts = [p + (": " + t if t else "") for p, t in sig["params"]]
+            label = name + "(" + ", ".join(parts) + ")"
+            if sig.get("ret"):
+                label += " " + sig["ret"]
+            sym["detail"] = label
+        buckets[owner(s)].append((s, sym))
+
+    # R declarations (+ field children).
+    i = 0
+    while i < n - 2:
+        t = toks[i]
+        if (t.kind == "kw" and t.val == "R" and toks[i + 1].kind == "id"
+                and toks[i + 2].kind == "op" and toks[i + 2].val == "{"):
+            close = _match_close(toks, i + 2)
+            if close < 0:
+                i += 1
+                continue
+            children: List[Dict[str, Any]] = []
+            j = i + 3
+            expect_field = True
+            while j < close:
+                tj = toks[j]
+                if tj.kind == "id" and expect_field:
+                    children.append({
+                        "name": tj.val, "kind": _SYM_FIELD,
+                        "range": span(j), "selectionRange": span(j),
+                    })
+                    expect_field = False
+                elif tj.kind == "op" and tj.val == ",":
+                    expect_field = True
+                j += 1
+            sym = {
+                "name": toks[i + 1].val,
+                "kind": _SYM_STRUCT,
+                "range": {"start": start_pos(i),
+                          "end": _tok_end_pos(src, offs, toks, close)},
+                "selectionRange": span(i + 1),
+            }
+            if children:
+                sym["children"] = children
+            buckets[owner(i)].append((i, sym))
+            i = max(close, i + 3)
+            continue
+        i += 1
+
+    # Module-level variable bindings (skip F/R declaration names).
+    for name, bi in scopes[0].get("bind", {}).items():
+        if bi <= 0 or bi >= n:
+            continue
+        prev = toks[bi - 1]
+        if prev.kind == "kw" and prev.val in ("F", "R"):
+            continue
+        sym = {"name": name, "kind": _SYM_VARIABLE,
+               "range": span(bi), "selectionRange": span(bi)}
+        buckets[0].append((bi, sym))
+
+    def assemble(k: int) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        for tok_i, sym in sorted(buckets[k], key=lambda p: p[0]):
+            m = fn_scope_at.get(tok_i) if sym["kind"] == _SYM_FUNCTION else None
+            if m is not None:
+                kids = assemble(m)
+                if kids:
+                    sym["children"] = kids
+            out.append(sym)
+        return out
+
+    return assemble(0)
+
+
 def _code_chars(src: str, start: int, end: int):
     """Yield (offset, char) for code positions in [start, end).
 
@@ -1073,6 +1258,8 @@ class LSPHandler:
                 return [self._response(msg_id, self._on_signature_help(params))]
             if method == "textDocument/formatting":
                 return [self._response(msg_id, self._on_formatting(params))]
+            if method == "textDocument/documentSymbol":
+                return [self._response(msg_id, self._on_document_symbol(params))]
             if msg_id is not None:
                 return [self._error(msg_id, -32601, f"method not found: {method}")]
             return []
@@ -1110,6 +1297,7 @@ class LSPHandler:
                 "hoverProvider": True,
                 "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
                 "documentFormattingProvider": True,
+                "documentSymbolProvider": True,
             },
             "serverInfo": {"name": "ft-lsp", "version": __version__},
         }
@@ -1698,6 +1886,18 @@ class LSPHandler:
             "range": _range(0, 0, len(lines) - 1, len(lines[-1])),
             "newText": out,
         }]
+
+    def _on_document_symbol(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """textDocument/documentSymbol → hierarchical outline of the document.
+
+        Best-effort lexical symbols via `collect_document_symbols`; unknown
+        (never-opened) documents yield `[]`.
+        """
+        td = params.get("textDocument") or {}
+        src = self.docs.get(td.get("uri", ""))
+        if src is None:
+            return []
+        return collect_document_symbols(src)
 
 
 # ---- stdio transport ----

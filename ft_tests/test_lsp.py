@@ -48,6 +48,7 @@ def test_initialize_capabilities():
     assert cap["hoverProvider"] is True
     assert cap["renameProvider"] == {"prepareProvider": True}
     assert cap["documentFormattingProvider"] is True
+    assert cap["documentSymbolProvider"] is True
     assert out[0]["result"]["serverInfo"]["name"] == "ft-lsp"
 
 
@@ -1386,6 +1387,89 @@ def test_formatting_unknown_doc_returns_empty():
     h = LSPHandler()
     _init(h)
     assert _fmt(h, "file:///never-opened.ft") == []
+
+
+# ---- documentSymbol (editor outline) ----------------------------------------
+
+def _syms(h: LSPHandler, src: str, uri: str = "file:///sym.ft"):
+    _open(h, src, uri=uri)
+    return h.handle({
+        "jsonrpc": "2.0", "id": 60, "method": "textDocument/documentSymbol",
+        "params": {"textDocument": {"uri": uri}},
+    })[0]["result"]
+
+
+def test_document_symbol_top_level():
+    h = LSPHandler()
+    _init(h)
+    src = ("F add(a: n, b: n) n = a + b\n"
+           "R Pt{x: n, y: n}\n"
+           "count = 0\n"
+           "total = count + 1\n")
+    syms = _syms(h, src)
+    assert [s["name"] for s in syms] == ["add", "Pt", "count", "total"]
+    assert [s["kind"] for s in syms] == [12, 23, 13, 13]
+    assert syms[0]["detail"] == "add(a: n, b: n) n"
+
+
+def test_document_symbol_children():
+    h = LSPHandler()
+    _init(h)
+    src = ("F outer() n {\n"
+           "  F inner() n = 1\n"
+           "  return inner()\n"
+           "}\n"
+           "R Pt{x: n, y}\n")
+    syms = _syms(h, src)
+    assert [s["name"] for s in syms] == ["outer", "Pt"]
+    kids = syms[0].get("children") or []
+    assert [c["name"] for c in kids] == ["inner"]
+    assert kids[0]["kind"] == 12
+    flds = syms[1].get("children") or []
+    assert [f["name"] for f in flds] == ["x", "y"]
+    assert all(f["kind"] == 8 for f in flds)
+
+
+def test_document_symbol_ranges():
+    h = LSPHandler()
+    _init(h)
+    src = "F f() n {\n  1\n}\n"
+    syms = _syms(h, src)
+    s = syms[0]
+    assert s["selectionRange"]["start"] == {"line": 0, "character": 2}
+    assert s["selectionRange"]["end"] == {"line": 0, "character": 3}
+    assert s["range"]["start"] == {"line": 0, "character": 0}
+    # range covers through the closing brace on line 2
+    assert s["range"]["end"] == {"line": 2, "character": 1}
+    # range always contains selectionRange
+    assert s["range"]["start"]["line"] <= s["selectionRange"]["start"]["line"]
+    assert s["range"]["end"]["line"] >= s["selectionRange"]["end"]["line"]
+
+
+def test_document_symbol_locals_omitted():
+    h = LSPHandler()
+    _init(h)
+    src = ("F f() n {\n"
+           "  V y in [1, 2]\n"
+           "  z = 2\n"
+           "  return z\n"
+           "}\n")
+    syms = _syms(h, src)
+    assert [s["name"] for s in syms] == ["f"]
+    assert not syms[0].get("children")
+
+
+def test_document_symbol_empty_and_unopened():
+    h = LSPHandler()
+    _init(h)
+    # unlexable source → []
+    assert _syms(h, 'F f() n = "unterminated') == []
+    # never-opened document → []
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 61, "method": "textDocument/documentSymbol",
+        "params": {"textDocument": {"uri": "file:///never-opened.ft"}},
+    })
+    assert out[0]["result"] == []
 
 
 if __name__ == "__main__":
