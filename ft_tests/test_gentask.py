@@ -81,3 +81,12 @@ def test_gen_pipeline_discovers_task():
     assert len(tasks) == 1
     assert tasks[0]["id"] == "gentask"
     assert "rev_book:120" in tasks[0]["expected"]
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn) and not fn.__code__.co_argcount:
+            fn()
+            print("OK", name)
+    print("all passed")

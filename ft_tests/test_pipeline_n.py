@@ -114,3 +114,18 @@ def test_e2e_summary_schema_roundtrip(tmp_path: Path):
     assert len(loaded) == 1
     agg = mod.aggregate(loaded)
     assert agg["stages"]["repair"]["mean"] == 3.0
+
+
+if __name__ == "__main__":
+    import tempfile
+
+    sys.path.insert(0, str(ROOT))
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            if fn.__code__.co_argcount:
+                with tempfile.TemporaryDirectory() as td:
+                    fn(Path(td))
+            else:
+                fn()
+            print("OK", name)
+    print("all passed")

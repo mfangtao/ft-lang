@@ -8,7 +8,7 @@
 
 | Job | OS | 命令 |
 |---|---|---|
-| `acceptance` | `ubuntu-latest` | `python ft_bench/acceptance2.py` + `run_cookbook.py` + `run_golden.py` |
+| `acceptance` | `ubuntu-latest` | `python ft_bench/acceptance2.py` + `perf_gate.py` + `run_cookbook.py` + `run_golden.py` |
 | `unit-windows` | `windows-latest` | `python ft_bench/acceptance2.py` |
 | `unit-macos` | `macos-15-intel` | `python ft_bench/acceptance2.py` |
 | `pages` | `ubuntu-latest` | 部署 `site/` + `ft_docs/` 到 GitHub Pages（仅 main push，需 `acceptance` 绿） |
@@ -28,6 +28,10 @@ diff、fuzz、CLI 契约等全套）；Linux 额外跑 cookbook 与 golden 回�
    blocker，见 `ft_docs/WASM.md`）。
 6. **pages 竞态防护** — 上传前清本 run 旧 `github-pages` artifact、部署前
    轮询恰 1 个可见（见 workflow 内注释）。
+7. **性能回归门（#420）** — `ft_bench/perf_gate.py` 在 acceptance job 单独一步
+   跑 fib22 in-process 计时（本地限 200 ms / CI 限 400 ms，灾难级阈值，
+   `FT_PERF_GATE_MS` 可覆盖）；同一门以 `ft_tests/test_perf_gate.py` 形式
+   挂进三平台 acceptance2。阈值策略与测试见该文件 docstring。
 
 ## 样例 workflow（历史模板）
 

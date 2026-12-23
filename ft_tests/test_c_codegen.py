@@ -377,12 +377,21 @@ def test_buildc_sleep_overlap_parallel():
         "  O(Wait([a,b]))\n"
         "}\n"
     )
-    t0 = time.perf_counter()
     with tempfile.TemporaryDirectory() as d:
-        out = _compile_and_run(emit_c(src), Path(d))
-    elapsed = time.perf_counter() - t0
-    assert "[1,1]" in out
-    assert elapsed < 2.0
+        tmp = Path(d)
+        c_path = tmp / "t.c"
+        exe_path = tmp / "t.exe"
+        c_path.write_text(emit_c(src), encoding="utf-8")
+        ok, cmd, out = compile_c_to_exe(str(c_path), str(exe_path), comp)
+        assert ok, f"compile failed: {cmd}\n{out}"
+        # time only the run: compile+link varies too much across machines
+        t0 = time.perf_counter()
+        r = subprocess.run([str(exe_path)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        elapsed = time.perf_counter() - t0
+    assert r.returncode == 0, r.stderr
+    assert "[1,1]" in r.stdout
+    assert elapsed < 1.0, f"parallel naps took {elapsed:.2f}s"
 
 
 def test_buildc_guard_lambda_parity():

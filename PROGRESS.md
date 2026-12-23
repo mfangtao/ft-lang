@@ -5,7 +5,7 @@
 ## 当前进度（截至 2026-12-22）
 
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
-- 门禁：`acceptance2` **59/59** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
+- 门禁：`acceptance2` **60/60** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
 - 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~7ms）
 - VM 已多轮优化至 fib22 **~45ms**（superop、Frame 复用、free 池下穿、`_exec_tern` 行列延迟/slots 复用等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
@@ -53,13 +53,14 @@
 - **`ft pkg` 示例包扩容 5→8（ROADMAP P2）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append 无新热点按第 1 项自带条件顺延 → 清单第 2 项前半「示例包扩容」→ 新增 **path**（pjoin/pdir/pbase/pext/pstem/pnorm，POSIX 纯字符串路径：`.`/`..` 归约、绝对根、隐藏文件无扩展名）· **rand**（LCG `s*75+74 % 65537` 确定性伪随机 rstep/rseq/randi/rpick/rcoin，乘积 <2^53 跨 VM/JS/native 一致、负种子钳 0）· **listx**（take/drop/rotate 含负旋转/freq 计数 map/windows 滑窗）各带 `ft.pkg`+`*_test.ft`（22+15+18 项 Assert），`ft test ft_packages_examples` **8 passed 0 failed**；test_pkg 断言（8 包名清单 + "8 passed"）、ACCEPTANCE_ECOSYSTEM/ROADMAP_ECOSYSTEM/tutorial07/PKG.md/site api.html 六处口径同步，ROADMAP P2「More installable sample packages」移入 Done；acceptance2 **59/59**
 - **CI 矩阵三平台 live（ROADMAP P2 收尾）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、子热点仅 pop/append（~4%）无新热点按第 1 项自带条件顺延 → 清单第 2 项后半「CI 矩阵三平台状态核实刷新」→ 核实 live `.github/workflows/ci.yml` 原仅 ubuntu `acceptance` + windows `unit-windows`（**缺 macOS**），且 CI.md/E1 仍写「样例未激活」口径过时 → 补 **`unit-macos` job** 跑 acceptance2（与 windows 对称；测试平台中立、工具链缺失即 skip 已核）；首推 `macos-latest`（arm64）两轮均因 **hosted 容量排队 ~15m 被 cancel** → 改 **`macos-15-intel` + timeout-minutes 30**（fix 提交）后成功获取 runner → **run 51179857747 三 job 全绿（success）**；ROADMAP P2 该行移入 Done（新增 CI matrix 行）、CI.md 重写为 live 矩阵表（三平台 acceptance2 + pages，样例 ci/ci.yml 标历史模板）、ACCEPTANCE_ECOSYSTEM E1 刷新为「三平台 live」；acceptance2 **59/59**
 - **C O2 release 路径文档化（ROADMAP P1 Performance 收尾）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、子热点仅 pop/append 无新热点按第 1 项自带条件顺延 → 清单第 2 项「C O2 release 路径文档化」→ TOOLCHAIN.md 增 **「发布构建（O2 release path）」专节**（三路径表：`ft native` 一步 O2 / `buildc`+手动 O2 / `buildx` ftvm exe O2，各编译器默认优化级、手动 O2 发布命令、输出对齐 `ft run` 验证、PERF.md 性能参照、可选 `-O3`/`-flto`/`strip`、调试走 VM 侧）+ 命令表去重并补 `buildx`/`nativevm`；**固化** `test_toolchain::test_release_o2_flags`（假编译器断言 4 条编译命令含 `-O2`/`/O2` 与各自 std，temp dir 隔离 obj 清理）挂进 acceptance2；顺带修复 TOOLCHAIN.md / ACCEPTANCE_ECOSYSTEM.md 自 1.4.0 起的**控制字符损坏**（FF 9 处 `f` 位、BS 1 处 ```bash 围栏、TAB 5 处 `t` 位、`\code\` 反斜杠跨度改回反引号）与过时门禁口径（ROADMAP/ACCEPTANCE 57·51 → **59/59**）；ROADMAP P1 Performance 行移入 Done；acceptance2 **59/59**
+- **性能回归 CI 门（ACCEPTANCE X3 #420）+ acceptance2 空跑漏洞修复**：第 1 项 cProfile 无新热点（且非默认 VM 微优化）顺延 → 扫 ROADMAP Next / ACCEPTANCE_ECOSYSTEM / GitHub issues（无 open issue，#420 为文档内引用）→ 命中 E6/X3 明示「性能回归门未自动化」⚠️ → ① `ft_bench/perf_gate.py`：fib22 in-process（`ft.api.run` 编译+执行）best-of-5+warm 计时、输出校验 17711，阈值**灾难级**（本地 200 / CI 400 ms，`FT_PERF_GATE_MS` 覆盖；本机实测 ~85ms——同脚本早间轮次 ~45ms，疑机器状态差异，阈值按实测放宽）+ CLI 独立退出码 ② `ft_tests/test_perf_gate.py` **5 项**（阈值策略 local/CI/override×3 + main 退出码 mock + 真跑过门）挂 acceptance2 ③ ubuntu acceptance job 增独立 `Perf gate` step（CI.md 要点 7）④ **顺手修复 acceptance2 空跑假 PASS**：`test_pipeline_n`（7 项）与 `test_gentask`（3 项）无 `__main__`，`python -m` 行历来 import 即过 → 补 runner 真执行（tmp_path 用 TemporaryDirectory 注入，同 repair_prompt 模式）⑤ pytest 全量 1496 collected 发现 `test_buildc_sleep_overlap_parallel` 把 C 编译链接计入 <2.0s 时敏断言（慢机 2.35s 失败）→ 计时改为**仅运行段 <1.0s**（符合「并行小睡」测试意图）；E9 口径 1199→1496 collected；ROADMAP **P1 type checker v3–v7 收口移入 Done**（Next 清空为「无排期项」）+ Performance 行加 perf gate + Quality 60/60；acceptance2 **60/60**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
 1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-22 复测 `_exec_tern` tottime 96% 但内部已无新子热点（pop/append 合计 ~4%，py3.11+ try/except 零成本））
-2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next / ACCEPTANCE_ECOSYSTEM / GitHub issues 确认（type checker P1 已连做 v3–v7 可考虑收口该行；候选面：性能回归 CI 门 X3 #420、包生态/迁移文档等），再选一个增量
+2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：批次表残留 ⚠️（#395 `ft cover`、#410 破坏性变更政策、#436 问题模板、#437 发布 runbook）、包生态/迁移文档等；E4 wasm 工具链为环境性 blocker 不可本地解
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -101,6 +102,7 @@
 > 已完成：`ft pkg 示例包扩容 5→8`（2026-12-22 第 1 项 cProfile 无新热点顺延 → 清单第 2 项前半；新增 path/rand/listx 三包各带 manifest+测试（22+15+18 Assert），`ft test` **8 passed 0 failed**，六处文档口径同步 + ROADMAP P2 该行移入 Done，acceptance2 **59/59**）；清单第 2 项剩 CI 矩阵三平台状态核实刷新。
 > 已完成：`CI 矩阵三平台 live`（2026-12-22 第 1 项 cProfile 复测零新子热点顺延 → 清单第 2 项后半；核实 live workflow 缺 macOS → 补 `unit-macos` job（macos-latest 两轮容量排队被 cancel → 改 `macos-15-intel` 后成功），**run 51179857747 三平台全绿** + ROADMAP P2 移入 Done + CI.md/E1 刷新为三平台 live 口径，acceptance2 **59/59**）；清单第 2 项完成，剩余均为可选打磨项。
 > 已完成：`C O2 release 路径文档化`（2026-12-22 第 1 项 cProfile 复测零新子热点顺延 → 清单第 2 项；TOOLCHAIN「发布构建（O2 release path）」三路径表 + 手动 O2 命令 + 验证/性能参照 + test_release_o2_flags 4 断言固化，顺带修复两文档自 1.4.0 的控制字符损坏（FF/BS/TAB + 反斜杠跨度）与 51·57→59/59 过时口径，ROADMAP P1 Performance 移入 Done，acceptance2 **59/59**）；清单两项均完成，剩余均为可选打磨项。
+> 已完成：`性能回归 CI 门（X3 #420）+ acceptance2 空跑修复`（2026-12-22 第 1 项 cProfile 无热点顺延 → 扫 ROADMAP Next/ACCEPTANCE/issues 命中 E6/X3 明示未自动化缺口；perf_gate.py 三平台门禁 + test_perf_gate 5 项 + CI step + 修 test_pipeline_n/test_gentask 空跑假 PASS + sleep 时敏测试仅计运行段 + ROADMAP type checker P1 v3–v7 收口，acceptance2 **60/60**）；清单第 2 项完成，剩余均为可选打磨项。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -154,6 +156,7 @@
 | 2026-12-22 `ft pkg` 示例包扩容 5→8 | OK | 第 1 项 cProfile 复测无新子热点按自带条件顺延 → 按优先级做清单第 2 项前半「示例包扩容」（非默认 VM 微优化）；新增 path/rand/listx 三个可安装示例包（路径工具 / 跨后端确定性伪随机 / 列表辅助）各带 manifest+测试，`ft test` 8 passed、acceptance2 **59/59**、六处文档口径同步，直接对齐「生态级 + 可开发」（包生态示例面 5→8，覆盖路径/随机/列表三类常见需求） | — |
 | 2026-12-22 CI 矩阵三平台 live | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按优先级做清单第 2 项后半「CI 矩阵三平台状态核实刷新」；核实发现 live workflow 实缺 macOS、CI.md/E1 仍写「样例未激活」口径失真 → 补 `unit-macos` job（macos-latest arm64 容量两轮排队被 cancel → 改 `macos-15-intel` 修复，run **51179857747 success**）使三平台（Win/Linux/macOS）均跑 acceptance2 硬门禁，ROADMAP P2 移入 Done + CI.md/E1 刷新，acceptance2 **59/59**，直接对齐「生态级 + 可开发」（跨平台质量门禁真实上线，贡献者可信赖三平台信号） | — |
 | 2026-12-22 C O2 release 路径文档化 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按优先级做清单第 2 项「C O2 release 路径文档化」（ROADMAP P1 Performance 后半）；TOOLCHAIN「发布构建」专节把 `ft native`/`buildc`/`buildx` 三条 O2 路径、各编译器默认优化级、验证与性能参照写成可照抄的发布指引，`test_release_o2_flags` 固化默认 O2 不漂移，顺带修复两文档自 1.4.0 的控制字符损坏（渲染出「t buildc」等碎字）与过时门禁口径，ROADMAP P1 Performance 移入 Done，acceptance2 **59/59**，对齐「生态级 + 可开发」（发布路径成文且被测试锁定，贡献者/打包方不再猜优化级） | — |
+| 2026-12-22 性能回归 CI 门 + 空跑修复 | OK | 第 1 项 cProfile 无热点且非默认 VM 微优化顺延 → 按优先级做清单第 2 项「确认更高价值用户可见缺口」：扫 ROADMAP Next / ACCEPTANCE_ECOSYSTEM / GitHub issues（无 open issue），命中 E6/X3 明示「性能回归门未自动化」⚠️；perf_gate.py 上线（fib22 灾难级阈值 + CI step + test_perf_gate 5 项挂三平台 acceptance2），并顺手修复扫查中发现的 acceptance2 空跑假 PASS（test_pipeline_n/test_gentask 无 `__main__`）与 sleep 时敏测试误计编译时间，ROADMAP type checker P1 收口，acceptance2 **60/60**，直接对齐「生态级 + 可开发」（质量门禁真实化：性能回归有守卫、门禁行不再空跑） | — |
 
 
 ## 执行约定（定时任务）

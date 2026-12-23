@@ -19,6 +19,8 @@ jobs:
           node-version: "20"
       - name: Full gate (acceptance2)
         run: python ft_bench/acceptance2.py
+      - name: Perf gate (fib22 regression)
+        run: python ft_bench/perf_gate.py
       - name: Cookbook
         run: python ft_bench/run_cookbook.py
       - name: Golden
