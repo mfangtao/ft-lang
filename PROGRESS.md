@@ -66,13 +66,14 @@
 - **LSP `textDocument/signatureHelp`（签名提示）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 扫 Next（空）/issues（0 open）后按清单第 2 项候选面「LSP 剩余限制」取最后一项 signatureHelp → ① `collect_signatures`（lexer 提取 `F` 声明参数名/类型/返回类型，首声明优先，未闭合参数收已解析部分，unterminated string 安全返回 `{}`）+ `_read_type`（`id`/`id<...>` 泛型） ② `_code_chars` 前向扫描（跳过字符串转义、`//`/`#` 注释、`name#a1` anchor 保持为代码）→ `_call_context` 不闭合 `(` 栈内层优先找 glued callee（FT 调用粘连规则：`(` 前空白不算调用）+ `_count_args` 顶层逗号计数（嵌套 `()`/`[]`/`{}` 与字符串/注释内逗号不计） ③ `_on_signature_help`：当前文档 `F` 声明（label `add(a, b: n)` + 参数 [start,end] 偏移 + 声明行 documentation）优先 → 内建 `BUILTIN_ARITY` 通用标签（`p1..pn`/`...`/`pN?`），activeParameter 钳到参数范围，无调用/未知 callee → `null`；initialize `signatureHelpProvider:{triggerCharacters:["(",","]}` + handle 接线 + `__all__` 导出；`test_lsp` 增 **7 项**（capabilities / 用户函数参数偏移+activeParameter / 内建 arity+变参钳位 / 嵌套内层优先 / 字符串·嵌套括号逗号不计 / 外层·未知 callee null / collect_signatures 契约）→ **44/44**，LSP.md 方法表+initialize+限制节同步（LSP 未实现清单清零）；acceptance2 **61/61**
 - **CI pages artifact 可见性二次竞态修复**：本轮首次 push（run 51320009822）pages job 的 `deploy-pages` 在轮询读到 1 个 artifact 后 130ms 内又读到 0（同端点多副本最终一致性）→ 轮询改**连续 3 次**读到恰 1（~10s 跨副本稳定）+ `deploy-pages` 失败时自动 **retry 一次**（`continue-on-error` + 条件步，environment url 双 fallback）；修复 push（run **51321691621**）三 job 全绿（success）
 - **LSP 跨文件 definition（import 闭包跳转）**：cProfile 复测 fib22 `_exec_tern` tottime ~95%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 扫 ROADMAP Next（空）/issues（0 open）/ACCEPTANCE 后按清单第 2 项候选面「LSP 剩余限制」取最后一项跨文件 definition → `_on_definition` 当前文档未声明时走 `_definition_in_imports`：`collect_modules` 按与诊断相同的 `I "..."` 解析取传递导入闭包，逐文件 `collect_definitions`，**打开缓冲优先于磁盘**（未保存改名仍可跳），当前文档优先于导入（同名局部遮蔽）；`test_lsp` 增 **5 项**（跨文件跳转 / 局部优先 / 传递导入 main→mid→deep 含 R 记录 / 打开缓冲胜磁盘 / 无导入仍 null）→ **49/49**，LSP.md 方法表 + 限制节同步（跨文件 definition 已落，references/rename/signatureHelp 仍文档扫描）；acceptance2 **61/61**
+- **LSP 跨文件 rename（导入闭包 + 打开的导入方）**：cProfile 复测 fib22 `_exec_tern` tottime ~95%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 扫 ROADMAP Next（空）/issues（0 open）/ACCEPTANCE（仅 #429 宏 non-goal + E4 环境 blocker）后按清单第 2 项候选面「LSP 精细化」取第一项跨文件 rename（definition 上轮已铺路；单文件 rename 改公共函数名会漏改导入方 = 真实破坏）→ ① 抽 `_import_texts`（`collect_modules` 传递闭包、打开缓冲优先于磁盘，`_definition_in_imports` 改为复用）② `_on_rename`：全局符号判定（当前文档或闭包有 `F`/`R` 声明）→ 范围 = 当前文档 ∪ 导入闭包 ∪ **已打开且导入声明文件的文档**（反向导入方；纯局部标识符仍仅当前文档，防误伤他文件同名局部）；`test_lsp` 增 **4 项**（从使用侧跨文件改名 / 从声明侧改名联动打开的导入方 / 局部仅当前文档 / 未打开的兄弟导入方不扫描锁定限制）→ **53/53**，LSP.md 方法表 rename 行 + 限制节同步（references/signatureHelp 仍文档扫描）；acceptance2 **61/61**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
-1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-23 复测 `_exec_tern` tottime ~89% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本））
-2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 仅剩 X4 #429 宏策略（ROADMAP 明列 non-goal，需先定设计）+ E4 wasm 工具链为环境性 blocker 不可本地解；无 open issue；**LSP 未实现清单已全部清零**（definition 跨文件本轮已落，formatting/references/rename/signatureHelp 均已落）——剩余候选为 LSP 精细化（references/rename 跨文件、作用域消歧）或其它主动探查出的用户可见缺口
+1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-23 复测 `_exec_tern` tottime ~95% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本；best 32.4ms 噪声内）
+2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 仅剩 X4 #429 宏策略（ROADMAP 明列 non-goal，需先定设计）+ E4 wasm 工具链为环境性 blocker 不可本地解；无 open issue；**LSP 未实现清单已全部清零**（definition/rename 跨文件均已落）——剩余候选为 LSP 精细化（references 跨文件、rename/references 作用域消歧）或其它主动探查出的用户可见缺口
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -126,6 +127,7 @@
 > 已完成：`LSP textDocument/rename`（2026-12-23 第 1 项 cProfile 复测零新子热点顺延 → 按清单第 2 项候选面「LSP 剩余限制」取下一项 rename；`renameable_at`（拒关键字/内建）+ prepareRename `{range,placeholder}` + rename 全文档词法替换 WorkspaceEdit + 非法新名 JSON-RPC error + renameProvider capabilities，test_lsp 增 6 项 → **37/37**，LSP.md 三处同步（未实现仅剩 signatureHelp）；acceptance2 **61/61**）；清单第 1 项 cProfile 无热点继续顺延，LSP 剩 signatureHelp/跨文件 definition。
 > 已完成：`LSP textDocument/signatureHelp`（2026-12-23 第 1 项 cProfile 复测零新子热点顺延 → 按清单第 2 项候选面「LSP 剩余限制」取最后一项 signatureHelp；`collect_signatures`+`_call_context` 内层 glued callee+顶层逗号 activeParameter，用户 F 声明优先/内建 arity 标签，test_lsp 增 7 项 → **44/44**，LSP.md 三处同步，LSP 未实现清单清零；acceptance2 **61/61**）；清单第 1 项 cProfile 无热点继续顺延，LSP 剩跨文件 definition。
 > 已完成：`LSP 跨文件 definition`（2026-12-23 第 1 项 cProfile 复测零新子热点顺延 → 按清单第 2 项候选面「LSP 剩余限制」取最后一项跨文件 definition；`_definition_in_imports` 传递导入闭包 + 打开缓冲胜磁盘 + 当前文档优先，test_lsp 增 5 项 → **49/49**，LSP.md 两处同步；acceptance2 **61/61**）；清单第 1 项 cProfile 无热点继续顺延，LSP 未实现清单全部清零。
+> 已完成：`LSP 跨文件 rename`（2026-12-23 第 1 项 cProfile 复测零新子热点顺延 → 按清单第 2 项候选面「LSP 精细化」取第一项跨文件 rename；抽 `_import_texts` 助手（definition 复用）+ `_on_rename` 全局符号扩展到导入闭包与已打开的导入方（局部仅当前文档），test_lsp 增 4 项 → **53/53**，LSP.md 两处同步；acceptance2 **61/61**）；清单第 1 项 cProfile 无热点继续顺延，LSP 精细化剩 references 跨文件 / 作用域消歧。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -191,6 +193,7 @@
 | 2026-12-23 LSP rename | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按清单第 2 项候选面「LSP 剩余限制」取下一项 rename（非默认 VM 微优化；references 上轮刚为 rename 铺路）；`renameable_at` 拒关键字/内建 + prepareRename + 全文档词法替换 WorkspaceEdit + 非法新名/无标识符报 error，test_lsp 增 6 项 → 37/37，acceptance2 **61/61**，直接对齐「可开发 + 生态级」（编辑器接入面补齐改名，references/rename 形成闭环） | — |
 | 2026-12-23 LSP signatureHelp | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 扫 Next/issues（0 open）后按清单第 2 项候选面「LSP 剩余限制」取最后一项 signatureHelp（非默认 VM 微优化）；`collect_signatures`（F 声明参数/类型/返回）+ `_call_context`（不闭合 `(` 栈内层 glued callee + 顶层逗号计数）+ 内建 arity 标签，用户声明优先、钳位 activeParameter、无调用/未知 callee 返 null，test_lsp 增 7 项 → 44/44，acceptance2 **61/61**，直接对齐「可开发 + 生态级」（编辑器接入面补上签名提示，LSP 未实现清单清零，仅剩跨文件 definition） | — |
 | 2026-12-23 LSP 跨文件 definition | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按清单第 2 项候选面「LSP 剩余限制」取最后一项跨文件 definition（非默认 VM 微优化）；`_definition_in_imports` 按与诊断相同的 `I "..."` 解析走传递导入闭包，当前文档优先、打开缓冲胜磁盘（未保存改名可跳），test_lsp 增 5 项 → 49/49，acceptance2 **61/61**，直接对齐「可开发 + 生态级」（多文件项目 gd 跳转不再落到空，编辑器接入面收口） | — |
+| 2026-12-23 LSP 跨文件 rename | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按清单第 2 项候选面「LSP 精细化」取第一项跨文件 rename（非默认 VM 微优化；definition 上轮已铺路）；单文件 rename 改公共函数名会漏改导入方 = 真实破坏，`_import_texts` 闭包助手 + 全局符号扩展到导入闭包与打开的导入方、局部标识符仍仅当前文档防误伤，test_lsp 增 4 项 → 53/53，acceptance2 **61/61**，直接对齐「可开发 + 生态级」（多文件项目改名不再产生半更新的坏代码） | — |
 
 
 ## 执行约定（定时任务）

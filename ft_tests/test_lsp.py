@@ -583,6 +583,91 @@ def test_rename_no_ident_errors():
     assert out.get("error"), out
 
 
+def test_rename_cross_file_from_importer(tmp_path):
+    """Renaming an imported symbol also edits the declaration file."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F greet() s = \"hi\"\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(greet())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    main_uri = path_to_uri(str(main))
+    lib_uri = path_to_uri(str(lib))
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    # `greet` call on line 1: `F main(){O(greet())}` — char 11 starts greet
+    out = _rename(h, main_uri, 1, 11, "salute")
+    assert "error" not in out, out
+    changes = out["result"]["changes"]
+    assert main_uri in changes and lib_uri in changes
+    assert len(changes[main_uri]) == 1
+    assert len(changes[lib_uri]) == 1  # the F greet declaration
+    got_main = _apply_edits(main.read_text(encoding="utf-8"),
+                            changes[main_uri])
+    got_lib = _apply_edits(lib.read_text(encoding="utf-8"), changes[lib_uri])
+    assert got_main == 'I "lib.ft"\nF main(){O(salute())}\n'
+    assert got_lib == 'F salute() s = "hi"\n'
+
+
+def test_rename_cross_file_from_declaration_with_importer_open(tmp_path):
+    """Renaming the declaration updates an open importing document too."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(helper())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    lib_uri = path_to_uri(str(lib))
+    main_uri = path_to_uri(str(main))
+    _open(h, lib.read_text(encoding="utf-8"), uri=lib_uri)
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    out = _rename(h, lib_uri, 0, 3, "assist")  # on `helper` in the decl
+    assert "error" not in out, out
+    changes = out["result"]["changes"]
+    assert lib_uri in changes and main_uri in changes
+    got_lib = _apply_edits(lib.read_text(encoding="utf-8"), changes[lib_uri])
+    got_main = _apply_edits(main.read_text(encoding="utf-8"),
+                            changes[main_uri])
+    assert got_lib == "F assist() n = 42\n"
+    assert got_main == 'I "lib.ft"\nF main(){O(assist())}\n'
+
+
+def test_rename_local_stays_document_only(tmp_path):
+    """A local with no F/R declaration anywhere never touches other files."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){x=1 O(x+helper())}\n',
+                    encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    main_uri = path_to_uri(str(main))
+    lib_uri = path_to_uri(str(lib))
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    out = _rename(h, main_uri, 1, 9, "n")  # local `x` at the assignment
+    assert "error" not in out, out
+    changes = out["result"]["changes"]
+    assert list(changes.keys()) == [main_uri]
+    got = _apply_edits(main.read_text(encoding="utf-8"), changes[main_uri])
+    assert got == 'I "lib.ft"\nF main(){n=1 O(n+helper())}\n'
+
+
+def test_rename_closed_sibling_importer_not_scanned(tmp_path):
+    """Closed files outside the current import closure stay untouched."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    sibling = tmp_path / "other.ft"
+    sibling.write_text('I "lib.ft"\nF go(){O(helper())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    lib_uri = path_to_uri(str(lib))
+    _open(h, lib.read_text(encoding="utf-8"), uri=lib_uri)
+    out = _rename(h, lib_uri, 0, 3, "assist")
+    assert "error" not in out, out
+    changes = out["result"]["changes"]
+    assert path_to_uri(str(sibling)) not in changes
+    assert lib_uri in changes
+
+
 # ---- hover -------------------------------------------------------------------
 
 def test_hover_builtin_arity():

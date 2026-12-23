@@ -746,34 +746,43 @@ class LSPHandler:
             }
         return self._definition_in_imports(uri, src, name)
 
-    def _definition_in_imports(self, uri: str, src: str,
-                               name: str) -> Optional[Dict[str, Any]]:
-        """Locate `name`'s F/R declaration in the import closure of `uri`."""
+    def _import_texts(self, uri: str, src: str
+                      ) -> Dict[str, Tuple[str, str]]:
+        """Import closure of `uri` (excluding itself):
+        normpath → (out_uri, text). Open buffers win over disk."""
         if not uri.startswith("file:"):
-            return None
+            return {}
         path = uri_to_path(uri)
         if not path:
-            return None
+            return {}
         try:
             from .visibility import collect_modules
             entry = os.path.abspath(path)
-            base = os.path.dirname(entry)
-            modules = collect_modules(src, base, root=entry)
+            modules = collect_modules(src, os.path.dirname(entry), root=entry)
         except Exception:
-            return None
-        # open buffers keyed by normpath (unsaved edits win over disk)
+            return {}
         open_bufs: Dict[str, Tuple[str, str]] = {}
         for u, t in self.docs.items():
             if u.startswith("file:"):
                 p = os.path.normpath(uri_to_path(u))
                 open_bufs.setdefault(p, (u, t))
+        cur = os.path.normpath(entry)
+        out: Dict[str, Tuple[str, str]] = {}
         for f, text in modules.items():
-            if f == os.path.normpath(entry):
+            nf = os.path.normpath(f)
+            if nf == cur:
                 continue  # current document already searched
-            out_uri = path_to_uri(f)
-            buf = open_bufs.get(f)
+            out_uri = path_to_uri(nf)
+            buf = open_bufs.get(nf)
             if buf is not None:
                 out_uri, text = buf  # unsaved buffer wins over disk
+            out[nf] = (out_uri, text)
+        return out
+
+    def _definition_in_imports(self, uri: str, src: str,
+                               name: str) -> Optional[Dict[str, Any]]:
+        """Locate `name`'s F/R declaration in the import closure of `uri`."""
+        for _p, (out_uri, text) in self._import_texts(uri, src).items():
             d = collect_definitions(text).get(name)
             if d:
                 return {
@@ -833,8 +842,11 @@ class LSPHandler:
     def _on_rename(self, params: Dict[str, Any]) -> Dict[str, Any]:
         """textDocument/rename → WorkspaceEdit {changes: {uri: TextEdit[]}}.
 
-        Document-wide lexical rename (same scan as references): every
-        occurrence of the renameable identifier under the cursor is replaced.
+        Lexical rename (same scan as references). When the identifier is a
+        global — an F/R declaration exists in the current document or its
+        import closure — the edit set expands across the closure plus any
+        other open document that imports the declaration file (buffers win
+        over disk). Purely local identifiers stay document-wide only.
         Rejects invalid new names, keywords, and builtins with a JSON-RPC
         error so the editor surfaces the refusal.
         """
@@ -853,11 +865,52 @@ class LSPHandler:
             raise ValueError(f"rename: invalid new name {new!r}")
         if new in KEYWORDS or new in BUILTINS:
             raise ValueError(f"rename: new name {new!r} is a keyword or builtin")
-        edits = [{
-            "range": _range(r["line"], r["col"], r["line"], r["end"]),
-            "newText": new,
-        } for r in collect_references(src, name)]
-        return {"changes": {uri: edits}}
+
+        def _edits(text: str) -> List[Dict[str, Any]]:
+            return [{
+                "range": _range(r["line"], r["col"], r["line"], r["end"]),
+                "newText": new,
+            } for r in collect_references(text, name)]
+
+        changes: Dict[str, List[Dict[str, Any]]] = {uri: _edits(src)}
+        if not uri.startswith("file:"):
+            return {"changes": changes}
+        cur = os.path.normpath(uri_to_path(uri))
+        # global? F/R declaration in current doc or the import closure
+        decl_path: Optional[str] = cur if name in collect_definitions(src) else None
+        closure = self._import_texts(uri, src)
+        if decl_path is None:
+            for p, (_ou, text) in closure.items():
+                if name in collect_definitions(text):
+                    decl_path = p
+                    break
+        if decl_path is None:
+            return {"changes": changes}  # local identifier: current doc only
+        for _p, (ou, text) in closure.items():
+            edits = _edits(text)
+            if edits:
+                changes[ou] = edits
+        # open documents that import the declaration file (importer side;
+        # closed files outside the current closure are not scanned)
+        for ou2, text2 in list(self.docs.items()):
+            if ou2 == uri or not ou2.startswith("file:"):
+                continue
+            p2 = os.path.normpath(uri_to_path(ou2))
+            if p2 == cur or p2 in closure:
+                continue  # already covered above
+            try:
+                from .visibility import collect_modules
+                entry2 = os.path.abspath(p2)
+                mods = collect_modules(text2, os.path.dirname(entry2),
+                                       root=entry2)
+            except Exception:
+                continue
+            if decl_path not in {os.path.normpath(f) for f in mods}:
+                continue  # does not import the declaration file
+            edits = _edits(text2)
+            if edits:
+                changes[ou2] = edits
+        return {"changes": changes}
 
     def _on_hover(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         td = params.get("textDocument") or {}
