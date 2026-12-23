@@ -2,10 +2,10 @@
 
 Supports initialize/initialized/shutdown/exit, diagnostics on open/change,
 completion (keywords + builtins + best-effort scope names), definition
-(F/R decls, current document first then the `I "..."` import closure),
-references, rename (prepare + document-wide workspace edit),
-hover (builtin arity), signatureHelp (innermost call at the cursor), and
-formatting (`fmt_source`).
+(locals/params/module assignments in-document, then `F`/`R` decls via the
+`I "..."` import closure), references, rename (prepare + document-wide
+workspace edit), hover (builtin arity), signatureHelp (innermost call at
+the cursor), and formatting (`fmt_source`).
 
 In-process use: construct `LSPHandler` and call `handle(msg)` — no editor
 or stdio required (see ft_tests/test_lsp.py).
@@ -30,7 +30,7 @@ from .parser import parse
 __all__ = [
     "LSPHandler", "serve_stdio", "path_to_uri", "uri_to_path",
     "collect_definitions", "collect_references", "collect_signatures",
-    "scope_names", "renameable_at",
+    "scope_names", "renameable_at", "local_definition",
 ]
 
 # CompletionItemKind
@@ -255,14 +255,13 @@ def _expr_end(toks: List[Tok], s: int) -> int:
     return i
 
 
-def _collect_params(toks: List[Tok], lp: int, rp: int) -> Tuple[set, set]:
-    """Param names and their token indices between `(` at lp and `)` at rp.
+def _collect_params(toks: List[Tok], lp: int, rp: int) -> Dict[str, int]:
+    """Param name → token index between `(` at lp and `)` at rp.
 
     Type annotations (`n`, `list<int>`) are skipped: only the name position
-    of each comma-separated parameter counts.
+    of each comma-separated parameter counts. First occurrence of a name wins.
     """
-    names: set = set()
-    idxs: set = set()
+    out: Dict[str, int] = {}
     i = lp + 1
     expect = True
     gen = 0
@@ -278,11 +277,10 @@ def _collect_params(toks: List[Tok], lp: int, rp: int) -> Tuple[set, set]:
             elif t.val == "," and gen == 0:
                 expect = True
         elif t.kind == "id" and expect and gen == 0:
-            names.add(t.val)
-            idxs.add(i)
+            out.setdefault(t.val, i)
             expect = False
         i += 1
-    return names, idxs
+    return out
 
 
 def _build_scopes(toks: List[Tok]) -> Tuple[List[Dict[str, Any]], List[Tuple[int, int, str]]]:
@@ -306,7 +304,8 @@ def _build_scopes(toks: List[Tok]) -> Tuple[List[Dict[str, Any]], List[Tuple[int
             if rp < 0:
                 i += 1
                 continue
-            names, idxs = _collect_params(toks, lp, rp)
+            pmap = _collect_params(toks, lp, rp)
+            names, idxs = set(pmap), set(pmap.values())
             regions.append((lp + 1, rp, "ann"))
             k = rp + 1
             ret_s = k
@@ -330,22 +329,26 @@ def _build_scopes(toks: List[Tok]) -> Tuple[List[Dict[str, Any]], List[Tuple[int
                 body_s = k + 1
                 body_e = _expr_end(toks, body_s)
                 metas.append({"s": i, "body_s": body_s, "body_e": max(body_e, body_s),
-                              "params": names, "param_toks": idxs, "lambda": False})
+                              "params": names, "param_toks": idxs, "pmap": pmap,
+                              "lambda": False})
             elif k < n and toks[k].val == "{":
                 close = _match_close(toks, k)
                 body_e = close + 1 if close >= 0 else n
                 metas.append({"s": i, "body_s": k, "body_e": body_e,
-                              "params": names, "param_toks": idxs, "lambda": False})
+                              "params": names, "param_toks": idxs, "pmap": pmap,
+                              "lambda": False})
         elif t.kind == "op" and t.val == "(":
             rp = _match_close(toks, i)
             if rp >= 0 and rp + 1 < n and toks[rp + 1].kind == "op" \
                     and toks[rp + 1].val == "=>":
-                names, idxs = _collect_params(toks, i, rp)
+                pmap = _collect_params(toks, i, rp)
+                names, idxs = set(pmap), set(pmap.values())
                 regions.append((i + 1, rp, "ann"))
                 body_s = rp + 2
                 body_e = _expr_end(toks, body_s)
                 metas.append({"s": i, "body_s": body_s, "body_e": max(body_e, body_s),
-                              "params": names, "param_toks": idxs, "lambda": True})
+                              "params": names, "param_toks": idxs, "pmap": pmap,
+                              "lambda": True})
         elif (t.kind == "kw" and t.val == "R" and i + 2 < n
                 and toks[i + 1].kind == "id" and toks[i + 2].val == "{"):
             close = _match_close(toks, i + 2)
@@ -355,7 +358,8 @@ def _build_scopes(toks: List[Tok]) -> Tuple[List[Dict[str, Any]], List[Tuple[int
 
     scopes: List[Dict[str, Any]] = [{
         "s": 0, "e": n, "body_s": 0, "body_e": n, "params": set(),
-        "param_toks": set(), "locals": set(), "parent": None, "kind": "module",
+        "param_toks": set(), "locals": set(), "bind": {}, "parent": None,
+        "kind": "module",
     }]
     metas.sort(key=lambda m: m["s"])
     stack = [0]
@@ -366,6 +370,7 @@ def _build_scopes(toks: List[Tok]) -> Tuple[List[Dict[str, Any]], List[Tuple[int
             "s": m["s"], "e": m["body_e"], "body_s": m["body_s"],
             "body_e": m["body_e"], "params": m["params"],
             "param_toks": m["param_toks"], "locals": set(m["params"]),
+            "bind": dict(m["pmap"]),
             "parent": stack[-1],
             "kind": "lambda" if m["lambda"] else "fn",
         }
@@ -376,15 +381,19 @@ def _build_scopes(toks: List[Tok]) -> Tuple[List[Dict[str, Any]], List[Tuple[int
     for sc in scopes:
         if sc["kind"] == "lambda":
             continue  # params only — lambda bodies are expressions
-        _scan_bindings(toks, sc["body_s"], sc["body_e"], sc["locals"], start_map)
+        _scan_bindings(toks, sc["body_s"], sc["body_e"], sc["locals"],
+                       start_map, sc["bind"])
     return scopes, regions
 
 
 def _scan_bindings(toks: List[Tok], s: int, e: int, out: set,
-                   start_map: Dict[int, Dict[str, Any]]) -> None:
+                   start_map: Dict[int, Dict[str, Any]],
+                   bind: Optional[Dict[str, int]] = None) -> None:
     """Collect names bound in [s, e): params come from the caller; here
     nested `F` names, `V`/`for` loop vars, `R` names and assignment targets.
-    Nested function bodies are jumped over (they own their own bindings)."""
+    Nested function bodies are jumped over (they own their own bindings).
+    When `bind` is given, also record the first binding-site token index
+    per name (go-to-definition on locals)."""
     i = s
     n = len(toks)
     while i < e and i < n:
@@ -393,17 +402,23 @@ def _scan_bindings(toks: List[Tok], s: int, e: int, out: set,
             m = start_map[i]
             if i + 1 < n and toks[i + 1].kind == "id":
                 out.add(toks[i + 1].val)
+                if bind is not None:
+                    bind.setdefault(toks[i + 1].val, i + 1)
             i = max(m["body_e"], i + 1)
             continue
         if t.kind == "kw" and t.val in ("V", "R") and i + 1 < n \
                 and toks[i + 1].kind == "id":
             out.add(toks[i + 1].val)
+            if bind is not None:
+                bind.setdefault(toks[i + 1].val, i + 1)
             i += 1
             continue
         if (t.kind == "id" and t.val == "for" and i + 2 < n
                 and toks[i + 1].kind == "id" and toks[i + 2].kind == "id"
                 and toks[i + 2].val == "in"):
             out.add(toks[i + 1].val)
+            if bind is not None:
+                bind.setdefault(toks[i + 1].val, i + 1)
             i += 1
             continue
         if t.kind == "id":
@@ -411,17 +426,24 @@ def _scan_bindings(toks: List[Tok], s: int, e: int, out: set,
             if nxt is not None and nxt.kind == "op":
                 if nxt.val in _ASSIGN_OPS:
                     out.add(t.val)
+                    if bind is not None:
+                        bind.setdefault(t.val, i)
                     i += 1
                     continue
                 if nxt.val == ",":
                     names = [t.val]
+                    name_idxs = [i]
                     k = i + 1
                     while (k < n and toks[k].kind == "op" and toks[k].val == ","
                            and k + 1 < n and toks[k + 1].kind == "id"):
                         names.append(toks[k + 1].val)
+                        name_idxs.append(k + 1)
                         k += 2
                     if k < n and toks[k].kind == "op" and toks[k].val in _ASSIGN_OPS:
                         out.update(names)
+                        if bind is not None:
+                            for nm, nidx in zip(names, name_idxs):
+                                bind.setdefault(nm, nidx)
                     i += 1
                     continue
         i += 1
@@ -563,6 +585,48 @@ def binding_at(src: str, line: int, character: int,
     scope = _resolve(model["scopes"], idx, name)
     return {"name": name,
             "kind": "module" if scope == 0 else "local", "scope": scope}
+
+
+def local_definition(src: str, line: int, character: int,
+                     record_names: Optional[set] = None
+                     ) -> Optional[Dict[str, Any]]:
+    """Binding site of a local/param/module-assignment identifier.
+
+    Returns {"line", "col", "len"} (0-based) of the first binding-site
+    token — parameter name, `V`/`for` loop variable, assignment target or
+    module-level assignment. None when the position has no identifier, is
+    excluded (keyword / field access / record label / type annotation),
+    the name is an `F`/`R` declaration (handled by `collect_definitions`),
+    or the scope model cannot resolve a bind site.
+    """
+    hit = _ident_at(src, line, character)
+    if not hit:
+        return None
+    name, sc, _ec = hit
+    model = _scope_model(src)
+    if model is None:
+        return None
+    records = set(record_names) if record_names is not None else _record_names(src)
+    idx = _token_idx(model, line, sc, name)
+    if idx is None:
+        return None
+    if model["toks"][idx].kind == "kw":
+        return None
+    if _occ_flags(model, records)[idx]:
+        return None
+    scope = _resolve(model["scopes"], idx, name)
+    scopes = model["scopes"]
+    if scope == 0:
+        if name in collect_definitions(src):
+            return None  # F/R declarations keep the existing path
+        bind = scopes[0].get("bind") or {}
+    else:
+        bind = scopes[scope].get("bind") or {}
+    bi = bind.get(name)
+    if bi is None:
+        return None
+    t = model["toks"][bi]
+    return {"line": t.line - 1, "col": t.col - 1, "len": len(name)}
 
 
 def _refs_filtered(model: Dict[str, Any], name: str, records: set,
@@ -1155,12 +1219,15 @@ class LSPHandler:
         return {"isIncomplete": False, "items": items}
 
     def _on_definition(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """textDocument/definition → Location of the F/R declaration.
+        """textDocument/definition → Location of the binding under the cursor.
 
-        Current document first; when the name is not declared locally, walk
-        the `I "..."` import closure (same resolution as diagnostics) and
-        return the first imported module that declares it. Open buffers win
-        over disk for imported files (unsaved edits stay jumpable).
+        Locals first (parameter / `V`/`for` variable / assignment target /
+        module-level assignment → same document, first binding site). Then
+        `F`/`R` declarations: current document first; when the name is not
+        declared locally, walk the `I "..."` import closure (same resolution
+        as diagnostics) and return the first imported module that declares
+        it. Open buffers win over disk for imported files (unsaved edits
+        stay jumpable).
         """
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
@@ -1172,6 +1239,13 @@ class LSPHandler:
         if not hit:
             return None
         name, sc, ec = hit
+        site = local_definition(src, line, character)
+        if site is not None:
+            return {
+                "uri": uri,
+                "range": _range(site["line"], site["col"],
+                                site["line"], site["col"] + site["len"]),
+            }
         defs = collect_definitions(src)
         if name in defs:
             d = defs[name]

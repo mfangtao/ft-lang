@@ -384,6 +384,108 @@ def test_definition_no_import_still_null(tmp_path):
     assert _defn(h, uri, 0, 10) is None
 
 
+def test_definition_local_param():
+    """Go-to-def on a parameter use jumps to the parameter name in the header."""
+    h = LSPHandler()
+    _init(h)
+    src = "F add(a,b)=a+b\nF main()=add(1,2)\n"
+    uri = "file:///p.ft"
+    _open(h, src, uri=uri)
+    # `a` in the one-liner body `a+b` (line 0, char 11)
+    loc = _defn(h, uri, 0, 11)
+    assert loc is not None
+    assert loc["uri"] == uri
+    assert loc["range"]["start"]["line"] == 0
+    assert loc["range"]["start"]["character"] == 6  # `a` in `(a,b)`
+    assert loc["range"]["end"]["character"] == 7
+
+
+def test_definition_local_assignment():
+    """Go-to-def on a local use jumps to its first assignment target."""
+    h = LSPHandler()
+    _init(h)
+    src = "F main(){x=1 O(x)}\n"
+    uri = "file:///v.ft"
+    _open(h, src, uri=uri)
+    loc = _defn(h, uri, 0, 15)  # `x` inside `O(x)`
+    assert loc is not None
+    assert loc["range"]["start"]["line"] == 0
+    assert loc["range"]["start"]["character"] == 9  # `x=1` target
+    assert loc["range"]["end"]["character"] == 10
+
+
+def test_definition_for_loop_var():
+    """Go-to-def on a `for` loop variable use jumps to the loop header."""
+    h = LSPHandler()
+    _init(h)
+    src = "F main(){s=0 for i in Rg(3){s+=i} O(s)}\n"
+    uri = "file:///f.ft"
+    _open(h, src, uri=uri)
+    loc = _defn(h, uri, 0, 31)  # `i` in `s+=i`
+    assert loc is not None
+    assert loc["range"]["start"]["line"] == 0
+    assert loc["range"]["start"]["character"] == 17  # `for i`
+    # the accumulator still resolves to its own assignment
+    loc_s = _defn(h, uri, 0, 36)  # `s` in `O(s)`
+    assert loc_s is not None
+    assert loc_s["range"]["start"]["character"] == 9
+
+
+def test_definition_module_assignment():
+    """Go-to-def on a module-level assignment use jumps to the top-level target."""
+    h = LSPHandler()
+    _init(h)
+    src = "x=5\nF main(){O(x)}\n"
+    uri = "file:///m.ft"
+    _open(h, src, uri=uri)
+    loc = _defn(h, uri, 1, 11)  # `x` in `O(x)` on line 1
+    assert loc is not None
+    assert loc["range"]["start"]["line"] == 0
+    assert loc["range"]["start"]["character"] == 0
+
+
+def test_definition_lambda_param():
+    """Go-to-def inside a lambda body jumps to the lambda parameter."""
+    h = LSPHandler()
+    _init(h)
+    src = "F main(){f=(a)=>a+1 O(f(2))}\n"
+    uri = "file:///l.ft"
+    _open(h, src, uri=uri)
+    loc = _defn(h, uri, 0, 16)  # `a` in `a+1`
+    assert loc is not None
+    assert loc["range"]["start"]["line"] == 0
+    assert loc["range"]["start"]["character"] == 12  # `a` in `(a)=>`
+
+
+def test_definition_local_shadow_is_per_function():
+    """Each function's same-named local resolves to its own binding site."""
+    h = LSPHandler()
+    _init(h)
+    src = "F a1(){x=1 O(x)}\nF a2(){x=2 O(x)}\n"
+    uri = "file:///s.ft"
+    _open(h, src, uri=uri)
+    loc2 = _defn(h, uri, 1, 13)  # `x` in a2's `O(x)`
+    assert loc2 is not None
+    assert loc2["range"]["start"]["line"] == 1
+    assert loc2["range"]["start"]["character"] == 7
+    loc1 = _defn(h, uri, 0, 13)  # `x` in a1's `O(x)`
+    assert loc1 is not None
+    assert loc1["range"]["start"]["line"] == 0
+
+
+def test_definition_multi_assign_targets():
+    """Go-to-def on a destructured name jumps to its target in `a,b=…`."""
+    h = LSPHandler()
+    _init(h)
+    src = "F main(){a,b=1,2 O(a)}\n"
+    uri = "file:///d2.ft"
+    _open(h, src, uri=uri)
+    loc = _defn(h, uri, 0, 19)  # `a` in `O(a)`
+    assert loc is not None
+    assert loc["range"]["start"]["character"] == 9  # first target of `a,b=`
+    assert loc["range"]["end"]["character"] == 10
+
+
 # ---- references ---------------------------------------------------------------
 
 def _refs(h: LSPHandler, uri: str, line: int, char: int, include_decl=True):
