@@ -1099,6 +1099,57 @@ def test_hover_keyword():
     assert "return" in hov["contents"]["value"]
 
 
+def _hover(h: LSPHandler, uri: str, line: int, char: int):
+    return h.handle({
+        "jsonrpc": "2.0", "id": 12, "method": "textDocument/hover",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": line, "character": char}},
+    })[0]["result"]
+
+
+def test_hover_user_function_full_signature():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///hf.ft"
+    _open(h, "F add(a: n, b: n) n {return a+b}\nF main(){O(add(1,2))}\n",
+          uri=uri)
+    # hover the call site on line 1
+    hov = _hover(h, uri, 1, 12)
+    assert hov is not None
+    val = hov["contents"]["value"]
+    assert "F add(a: n, b: n) n" in val
+    assert "function" in val
+    # hover the declaration on line 0
+    hov0 = _hover(h, uri, 0, 3)
+    assert hov0 is not None
+    assert "F add(a: n, b: n) n" in hov0["contents"]["value"]
+
+
+def test_hover_user_function_unannotated():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///hu.ft"
+    _open(h, "F id(x) {return x}\nF main(){O(id(1))}\n", uri=uri)
+    hov = _hover(h, uri, 1, 11)
+    assert hov is not None
+    val = hov["contents"]["value"]
+    assert "F id(x)" in val
+    assert "function" in val
+
+
+def test_hover_record_stays_kind():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///hr.ft"
+    _open(h, "R Pt{x:n}\nF main(){O(1)}\n", uri=uri)
+    hov = _hover(h, uri, 0, 3)
+    assert hov is not None
+    val = hov["contents"]["value"]
+    assert "Pt" in val
+    assert "record" in val
+    assert "F Pt" not in val
+
+
 # ---- signatureHelp -------------------------------------------------------------
 
 def _sig(h: LSPHandler, uri: str, line: int, char: int):

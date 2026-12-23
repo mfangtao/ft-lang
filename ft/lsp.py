@@ -1540,8 +1540,18 @@ class LSPHandler:
         defs = collect_definitions(src)
         if name in defs:
             kind = defs[name]["kind"]
+            value = f"**{name}** · {kind}"
+            if kind == "function":
+                sigs = collect_signatures(src)
+                s = sigs.get(name)
+                if s is not None:
+                    parts = [f"{n}: {t}" if t else n for n, t in s["params"]]
+                    decl = f"F {name}({', '.join(parts)})"
+                    if s["ret"]:
+                        decl += f" {s['ret']}"
+                    value = f"```ft\n{decl}\n```\n· function"
             return {
-                "contents": {"kind": "markdown", "value": f"**{name}** · {kind}"},
+                "contents": {"kind": "markdown", "value": value},
                 "range": _range(line, sc, line, ec),
             }
         return None
