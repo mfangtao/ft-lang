@@ -310,7 +310,9 @@ def _build_fast(proto: "Proto", debug: bool = False):
             n, t = args[j]
             args[j] = (n, mt(t))
     # per-op: does this op need line/col sync (i.e. can it raise)?
-    syncs = [o not in (op.LOAD_CONST, op.LOAD_NAME, op.POP, op.DUP) for o in ops]
+    # _COV syncs every op so line coverage also sees pure load/store lines.
+    syncs = ([True] * len(ops) if _COV else
+             [o not in (op.LOAD_CONST, op.LOAD_NAME, op.POP, op.DUP) for o in ops])
     # prologue-slimming flags: which interpreter resources this body touches.
     # Handlers referencing a resource only run when the matching op exists, so
     # exec_proto may leave the corresponding locals unbound (and skip the
@@ -464,8 +466,25 @@ def _apply_binop(binop, s: int, a: Any, b: Any) -> Any:
 # finally; normal runs pay one global-load branch in _fast_code.
 _DBG = False
 
+# True while an `ft cover` run collects line coverage (ft/cover.py): the
+# bundle is built unfused (like _DBG) *and* every op syncs its line, so
+# lines whose ops are all non-raising loads/stores (e.g. a bare `x`
+# statement: LOAD_NAME+POP — neither syncs normally) are still observed on
+# the line-change hook. Separate `_fast_cov` cache so debug/normal bundles
+# keep their own sync masks.
+_COV = False
+
 
 def _fast_code(proto: "Proto"):
+    if _COV:
+        fc = getattr(proto, "_fast_cov", None)
+        if fc is None:
+            fc = _build_fast(proto, debug=True)
+            try:
+                proto._fast_cov = fc
+            except AttributeError:
+                pass
+        return fc
     if _DBG:
         fc = getattr(proto, "_fast_dbg", None)
         if fc is None:

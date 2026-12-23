@@ -55,6 +55,7 @@ python -m ft buildc ft_examples/hello.ft   # → hello.c (full builtins)
 python -m ft nativevm ft_examples/hello.ft # → native exe via ftvm
 python -m ft repl
 python -m ft debug ft_examples/fib.ft -b 1 # line debugger: breakpoints/step ((ft-debug) prompt)
+python -m ft cover ft_examples/fib.ft      # line coverage report (--min PCT gates CI)
 ```
 
 ## 1.4.6 at a glance

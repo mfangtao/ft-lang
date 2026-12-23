@@ -94,6 +94,7 @@ for _mod in (
     "ft_tests.test_json_store",
     "ft_tests.test_doc",
     "ft_tests.test_debug",
+    "ft_tests.test_cover",
     "ft_tests.test_repair_prompt",
     "ft_tests.test_pipeline_n",
     "ft_tests.test_perf_gate",

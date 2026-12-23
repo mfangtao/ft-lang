@@ -2,11 +2,57 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Optional
+from typing import Any, List, Optional, Tuple
 
 from .compiler import compile_program, Module
 from .parser import parse
 from .vm import VM
+
+
+class LineMap:
+    """Expanded-program line → (source path, original line) attribution.
+
+    `I "..."` imports are inlined textually, so parser/VM line numbers live
+    in the *expanded* coordinate space. `ft cover` feeds every expansion
+    segment through `feed` so each expanded line can be mapped back to the
+    file and line it came from.
+    """
+    __slots__ = ("origins", "_open")
+
+    def __init__(self) -> None:
+        self.origins: List[Tuple[str, int]] = []
+        self._open = False  # last expanded line has no trailing newline yet
+
+    def feed(self, text: str, path: str, start_ln: int) -> None:
+        """Attribute `text` (a whole expansion segment) starting at `start_ln`.
+
+        `start_ln` is the source line of the text's first character. A
+        segment may continue a line left open by a previous segment (an
+        import whose file lacks a trailing newline) — that line's origin is
+        already recorded and is skipped up to the first newline.
+        """
+        if not text:
+            return
+        pos = 0
+        if self._open:
+            j = text.find("\n")
+            if j < 0:
+                return  # still the same open line
+            pos = j + 1
+            if pos >= len(text):
+                self._open = False
+                return
+        first = start_ln + text.count("\n", 0, pos)
+        seg = text[pos:]
+        n = seg.count("\n") + (0 if seg.endswith("\n") else 1)
+        for k in range(n):
+            self.origins.append((path, first + k))
+        self._open = not seg.endswith("\n")
+
+    def origin(self, exp_line: int) -> Optional[Tuple[str, int]]:
+        if 1 <= exp_line <= len(self.origins):
+            return self.origins[exp_line - 1]
+        return None
 
 
 def _expand_imports(src: str, base_dir: str = ".") -> str:
@@ -37,7 +83,8 @@ def _expand_imports(src: str, base_dir: str = ".") -> str:
 
 
 def _expand_text(src: str, base_dir: str, seen: set, stack: Optional[list] = None,
-                 root: Optional[str] = None) -> str:
+                 root: Optional[str] = None, line_map: Optional[LineMap] = None,
+                 src_path: str = "<entry>") -> str:
     import re
     from .errors import FTParseError
     pat = re.compile(r'^\s*I\s+"([^"]+)"\s*$', re.M)
@@ -46,7 +93,18 @@ def _expand_text(src: str, base_dir: str, seen: set, stack: Optional[list] = Non
         if root:
             stack.append(os.path.normpath(os.path.abspath(root)))
 
-    def repl(m):
+    # Same semantics as pat.sub(repl, src), but attribution-friendly: each
+    # segment is appended (and, when line_map is given, fed with its source
+    # origin) so expanded line numbers can be mapped back to source files.
+    parts: List[str] = []
+    pos = 0          # offset of the next unconsumed char in src
+    seg_ln = 1       # source line number of the line holding offset pos
+    for m in pat.finditer(src):
+        pre = src[pos:m.start()]
+        if line_map is not None:
+            line_map.feed(pre, src_path, seg_ln)
+        parts.append(pre)
+        seg_ln += pre.count("\n")   # now the I-line's number
         raw = m.group(1)
         path = raw if os.path.isabs(raw) else os.path.join(base_dir, raw)
         path = os.path.normpath(path)
@@ -56,20 +114,34 @@ def _expand_text(src: str, base_dir: str, seen: set, stack: Optional[list] = Non
             line = src.count("\n", 0, m.start()) + 1
             raise FTParseError("import cycle: " + " -> ".join(names), line=line)
         if path in seen:
-            return ""
+            # duplicate import expands to nothing
+            pos = m.end()
+            continue
         seen.add(path)
         try:
             with open(path, encoding="utf-8") as f:
                 sub = f.read()
         except OSError as e:
-            raise FTParseError(f"cannot import {raw!r}: {e}", line=src.count("\n", 0, m.start()) + 1) from None
-        return _expand_text(sub, os.path.dirname(path), seen, stack + [path])
+            raise FTParseError(f"cannot import {raw!r}: {e}",
+                               line=src.count("\n", 0, m.start()) + 1) from None
+        parts.append(_expand_text(sub, os.path.dirname(path), seen,
+                                  stack + [path], line_map=line_map,
+                                  src_path=raw))
+        pos = m.end()
+        # offset pos sits on the I-line (before its newline): seg_ln stays
+    tail = src[pos:]
+    if line_map is not None:
+        line_map.feed(tail, src_path, seg_ln)
+    parts.append(tail)
+    return "".join(parts)
 
-    return pat.sub(repl, src)
 
-
-def compile_source(src: str, base_dir: str = ".", root: Optional[str] = None) -> Module:
-    return compile_program(parse(_expand_text(src, base_dir, set(), root=root)))
+def compile_source(src: str, base_dir: str = ".", root: Optional[str] = None,
+                   line_map: Optional[LineMap] = None,
+                   src_path: str = "<entry>") -> Module:
+    return compile_program(parse(_expand_text(src, base_dir, set(), root=root,
+                                              line_map=line_map,
+                                              src_path=src_path)))
 
 
 def run(src: str, base_dir: str = ".", root: Optional[str] = None) -> Any:

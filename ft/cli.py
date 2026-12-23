@@ -938,6 +938,16 @@ def cmd_debug(args: argparse.Namespace) -> int:
     return debug_run(args.file, breaks=breaks, argv=prog_args)
 
 
+def cmd_cover(args: argparse.Namespace) -> int:
+    """Run a .ft file once and report per-file line coverage."""
+    from .cover import cover_file
+    path = Path(args.file)
+    if _is_pack(path):
+        print("ft cover does not support packs; unpack first", file=sys.stderr)
+        return 1
+    return cover_file(args.file, min_pct=args.min)
+
+
 def main(argv=None) -> int:
     from .version import __version__
     ap = argparse.ArgumentParser(prog="ft", description="FT language toolchain")
@@ -1117,6 +1127,13 @@ def main(argv=None) -> int:
     p.add_argument("args", nargs=argparse.REMAINDER,
                    help="arguments exposed to the program as Argv()")
     p.set_defaults(func=cmd_debug)
+
+    p = sub.add_parser("cover",
+                       help="run .ft once and report line coverage")
+    p.add_argument("file")
+    p.add_argument("--min", type=float, default=None, metavar="PCT",
+                   help="exit 1 if total coverage is below PCT (e.g. 80)")
+    p.set_defaults(func=cmd_cover)
 
     args = ap.parse_args(argv)
     try:

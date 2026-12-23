@@ -23,6 +23,7 @@ python -m ft lsp                # Language Server（stdio JSON-RPC；见 LSP.md�
 python -m ft lsp --stdio        # 同上（显式 stdio，便于编辑器配置）
 python -m ft repl               # 交互解释器（持久会话；:help :load :quit）
 python -m ft debug file.ft      # 行级调试器：断点/步进（-b LINE；(ft-debug) 提示符 c n s bt p l b d q h）
+python -m ft cover file.ft      # 行覆盖率：跑一次出报告（--min PCT 不达标退出 1；含 I 导入按文件分行号）
 python ft/dist/ft.pyz run file.ft   # zipapp，仅需 Python3
 ```
 
