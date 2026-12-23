@@ -1611,6 +1611,57 @@ def test_document_symbol_empty_and_unopened():
     assert out[0]["result"] == []
 
 
+def test_document_symbol_duplicate_fn_own_signature():
+    h = LSPHandler()
+    _init(h)
+    src = ("F f(a: s) s = a\n"
+           "F f(a: n) n = a + 1\n")
+    syms = _syms(h, src)
+    assert [s["name"] for s in syms] == ["f", "f"]
+    # each declaration shows its own signature, not the first one's
+    assert syms[0]["detail"] == "f(a: s) s"
+    assert syms[1]["detail"] == "f(a: n) n"
+    assert syms[1]["range"]["start"]["line"] == 1
+
+
+def test_document_symbol_rebinding_sites():
+    h = LSPHandler()
+    _init(h)
+    src = ("V x = 1\n"
+           "x = 5\n"
+           "total = 0\n"
+           "total = total + x\n")
+    syms = _syms(h, src)
+    # every binding site gets its own entry (rebindings included)
+    assert [(s["name"], s["range"]["start"]["line"]) for s in syms] == [
+        ("x", 0), ("x", 1), ("total", 2), ("total", 3)]
+    assert all(s["kind"] == 13 for s in syms)
+    # duplicates without distinguishing details get a line suffix
+    assert syms[0]["detail"] == "line 1"
+    assert syms[1]["detail"] == "line 2"
+    assert syms[2]["detail"] == "line 3"
+    assert syms[3]["detail"] == "line 4"
+
+
+def test_document_symbol_no_suffix_when_detail_distinguishes():
+    h = LSPHandler()
+    _init(h)
+    # distinct signatures already tell the duplicates apart → no suffix
+    src = "F f(a: s) s = a\nF f(a: n) n = a + 1\n"
+    syms = _syms(h, src)
+    assert syms[0]["detail"] == "f(a: s) s"
+    assert syms[1]["detail"] == "f(a: n) n"
+    # locals (incl. rebindings) still omitted from the outline
+    src2 = ("F outer() n {\n"
+            "  V q = 1\n"
+            "  q = 2\n"
+            "  return q\n"
+            "}\n")
+    syms2 = _syms(h, src2, uri="file:///sym2.ft")
+    assert [s["name"] for s in syms2] == ["outer"]
+    assert not syms2[0].get("children")
+
+
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
     for name, fn in list(globals().items()):

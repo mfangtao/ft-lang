@@ -391,37 +391,45 @@ def _build_scopes(toks: List[Tok]) -> Tuple[List[Dict[str, Any]], List[Tuple[int
 
 def _scan_bindings(toks: List[Tok], s: int, e: int, out: set,
                    start_map: Dict[int, Dict[str, Any]],
-                   bind: Optional[Dict[str, int]] = None) -> None:
+                   bind: Optional[Dict[str, int]] = None,
+                   sites: Optional[List[Tuple[str, int]]] = None) -> None:
     """Collect names bound in [s, e): params come from the caller; here
     nested `F` names, `V`/`for` loop vars, `R` names and assignment targets.
     Nested function bodies are jumped over (they own their own bindings).
     When `bind` is given, also record the first binding-site token index
-    per name (go-to-definition on locals)."""
+    per name (go-to-definition on locals). When `sites` is given, record
+    every binding occurrence (name, token idx) in document order — the
+    outline needs rebindings too, go-to-definition must not jump past
+    the first site."""
     i = s
     n = len(toks)
+
+    def note(name: str, idx: int) -> None:
+        if bind is not None:
+            bind.setdefault(name, idx)
+        if sites is not None:
+            sites.append((name, idx))
+
     while i < e and i < n:
         t = toks[i]
         if t.kind == "kw" and t.val == "F" and i in start_map:
             m = start_map[i]
             if i + 1 < n and toks[i + 1].kind == "id":
                 out.add(toks[i + 1].val)
-                if bind is not None:
-                    bind.setdefault(toks[i + 1].val, i + 1)
+                note(toks[i + 1].val, i + 1)
             i = max(m["body_e"], i + 1)
             continue
         if t.kind == "kw" and t.val in ("V", "R") and i + 1 < n \
                 and toks[i + 1].kind == "id":
             out.add(toks[i + 1].val)
-            if bind is not None:
-                bind.setdefault(toks[i + 1].val, i + 1)
+            note(toks[i + 1].val, i + 1)
             i += 1
             continue
         if (t.kind == "id" and t.val == "for" and i + 2 < n
                 and toks[i + 1].kind == "id" and toks[i + 2].kind == "id"
                 and toks[i + 2].val == "in"):
             out.add(toks[i + 1].val)
-            if bind is not None:
-                bind.setdefault(toks[i + 1].val, i + 1)
+            note(toks[i + 1].val, i + 1)
             i += 1
             continue
         if t.kind == "id":
@@ -429,8 +437,7 @@ def _scan_bindings(toks: List[Tok], s: int, e: int, out: set,
             if nxt is not None and nxt.kind == "op":
                 if nxt.val in _ASSIGN_OPS:
                     out.add(t.val)
-                    if bind is not None:
-                        bind.setdefault(t.val, i)
+                    note(t.val, i)
                     i += 1
                     continue
                 if nxt.val == ",":
@@ -444,9 +451,8 @@ def _scan_bindings(toks: List[Tok], s: int, e: int, out: set,
                         k += 2
                     if k < n and toks[k].kind == "op" and toks[k].val in _ASSIGN_OPS:
                         out.update(names)
-                        if bind is not None:
-                            for nm, nidx in zip(names, name_idxs):
-                                bind.setdefault(nm, nidx)
+                        for nm, nidx in zip(names, name_idxs):
+                            note(nm, nidx)
                     i += 1
                     continue
         i += 1
@@ -755,13 +761,49 @@ def collect_record_fields(src: str) -> Dict[str, List[Tuple[str, str]]]:
     return out
 
 
+def _fn_sig_at(toks: List[Tok], i: int
+               ) -> Optional[Tuple[str, List[Tuple[str, str]], str, int]]:
+    """Parse the `F` declaration starting at toks[i].
+
+    Returns (name, params, ret, next_i) or None when toks[i] is not a
+    declaration header. Return type is the bare type between `)` and
+    `=`/`{`/`->`, exactly what `parse_fn` accepts.
+    """
+    n = len(toks)
+    if (i + 1 >= n or toks[i].kind != "kw" or toks[i].val != "F"
+            or toks[i + 1].kind != "id"):
+        return None
+    name = toks[i + 1].val
+    j = i + 2
+    params: List[Tuple[str, str]] = []
+    ret = ""
+    if j < n and toks[j].kind == "op" and toks[j].val == "(":
+        j += 1
+        while j < n and not (toks[j].kind == "op" and toks[j].val == ")"):
+            if toks[j].kind != "id":
+                j += 1
+                continue
+            pname = toks[j].val
+            j += 1
+            ptype = ""
+            if j < n and toks[j].kind == "op" and toks[j].val == ":":
+                j += 1
+                ptype, j = _read_type(toks, j)
+            params.append((pname, ptype))
+            if j < n and toks[j].kind == "op" and toks[j].val == ",":
+                j += 1
+        if j < n:  # at ')'
+            j += 1
+            ret, j = _read_type(toks, j)
+    return name, params, ret, max(j, i + 2)
+
+
 def collect_signatures(src: str) -> Dict[str, Dict[str, Any]]:
     """Map F declaration names → {params: [(name, type)...], ret: str}.
 
     Lexer-based (works on partially-typed documents; only an unterminated
     string aborts). First declaration of a name wins — mirrors
-    `collect_definitions`. Return type is the bare type between `)` and
-    `=`/`{`/`->`, exactly what `parse_fn` accepts.
+    `collect_definitions`.
     """
     try:
         toks = lex(src)
@@ -770,37 +812,13 @@ def collect_signatures(src: str) -> Dict[str, Dict[str, Any]]:
     sigs: Dict[str, Dict[str, Any]] = {}
     i = 0
     while i < len(toks) - 1:
-        t = toks[i]
-        if not (t.kind == "kw" and t.val == "F" and toks[i + 1].kind == "id"):
+        parsed = _fn_sig_at(toks, i)
+        if parsed is None:
             i += 1
             continue
-        name = toks[i + 1].val
-        j = i + 2
-        params: List[Tuple[str, str]] = []
-        ret = ""
-        if j < len(toks) and toks[j].kind == "op" and toks[j].val == "(":
-            j += 1
-            while (j < len(toks)
-                   and not (toks[j].kind == "op" and toks[j].val == ")")):
-                if toks[j].kind != "id":
-                    j += 1
-                    continue
-                pname = toks[j].val
-                j += 1
-                ptype = ""
-                if (j < len(toks) and toks[j].kind == "op"
-                        and toks[j].val == ":"):
-                    j += 1
-                    ptype, j = _read_type(toks, j)
-                params.append((pname, ptype))
-                if (j < len(toks) and toks[j].kind == "op"
-                        and toks[j].val == ","):
-                    j += 1
-            if j < len(toks):  # at ')'
-                j += 1
-                ret, j = _read_type(toks, j)
+        name, params, ret, j = parsed
         if name not in sigs:
-            sigs[name] = {"params": params, "ret": ret, "line": t.line}
+            sigs[name] = {"params": params, "ret": ret, "line": toks[i].line}
         i = max(j, i + 2)
     return sigs
 
@@ -867,10 +885,12 @@ def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
     """Hierarchical `DocumentSymbol[]` for the editor outline (best-effort).
 
     Top level: module-scope `F`/`R` declarations and module-level variable
-    bindings in document order. Nested `F` become children of the enclosing
-    function; record fields become children of the record. Function locals
-    and lambda parameters are omitted (outline noise). Unlexable source
-    yields `[]`.
+    bindings in document order — every binding site, so rebindings (`x = 5`
+    after `V x = 1`) each get their own entry. Nested `F` become children
+    of the enclosing function; record fields become children of the record.
+    Function locals and lambda parameters are omitted (outline noise).
+    Duplicate names at the same level get a `line N` detail suffix so the
+    outline can tell them apart. Unlexable source yields `[]`.
     """
     try:
         toks = lex(src)
@@ -901,8 +921,9 @@ def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
     buckets: Dict[int, List[Tuple[int, Dict[str, Any]]]] = {
         k: [] for k in range(len(scopes))}
 
-    # F declarations — extents straight from the scope tree.
-    sigs = collect_signatures(src)
+    # F declarations — extents from the scope tree, signature parsed from
+    # this declaration's own header (duplicate names must not inherit the
+    # first declaration's signature).
     for k in fn_idx:
         sc = scopes[k]
         s = sc["s"]
@@ -917,12 +938,13 @@ def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
                       "end": _tok_end_pos(src, offs, toks, end_i)},
             "selectionRange": span(s + 1),
         }
-        sig = sigs.get(name)
-        if sig:
-            parts = [p + (": " + t if t else "") for p, t in sig["params"]]
+        parsed = _fn_sig_at(toks, s)
+        if parsed:
+            _, params, ret, _ = parsed
+            parts = [p + (": " + t if t else "") for p, t in params]
             label = name + "(" + ", ".join(parts) + ")"
-            if sig.get("ret"):
-                label += " " + sig["ret"]
+            if ret:
+                label += " " + ret
             sym["detail"] = label
         buckets[owner(s)].append((s, sym))
 
@@ -964,10 +986,18 @@ def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
             continue
         i += 1
 
-    # Module-level variable bindings (skip F/R declaration names).
-    for name, bi in scopes[0].get("bind", {}).items():
-        if bi <= 0 or bi >= n:
+    # Module-level variable bindings — every binding site (rebindings
+    # included); re-scan with `sites` because go-to-definition's `bind`
+    # map is first-wins by design. F/R declaration names are skipped
+    # (already listed as their own symbols).
+    start_map = {scopes[k]["s"]: scopes[k] for k in fn_idx}
+    sites: List[Tuple[str, int]] = []
+    _scan_bindings(toks, 0, n, set(), start_map, None, sites)
+    seen_idx: set = set()
+    for name, bi in sites:
+        if bi in seen_idx or bi <= 0 or bi >= n:
             continue
+        seen_idx.add(bi)
         prev = toks[bi - 1]
         if prev.kind == "kw" and prev.val in ("F", "R"):
             continue
@@ -984,6 +1014,22 @@ def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
                 if kids:
                     sym["children"] = kids
             out.append(sym)
+        # Duplicate names at one level: when their details do not already
+        # tell them apart, suffix `line N` so the outline can.
+        groups: Dict[str, List[Dict[str, Any]]] = {}
+        for sym in out:
+            groups.setdefault(sym["name"], []).append(sym)
+        for members in groups.values():
+            if len(members) < 2:
+                continue
+            details = [m.get("detail") for m in members]
+            if len(set(details)) == len(details) and all(details):
+                continue
+            for m in members:
+                line = m["selectionRange"]["start"]["line"] + 1
+                suffix = "line %d" % line
+                m["detail"] = (m["detail"] + " · " + suffix
+                               if m.get("detail") else suffix)
         return out
 
     return assemble(0)
