@@ -10,6 +10,7 @@ or stdio required (see ft_tests/test_lsp.py).
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -320,7 +321,7 @@ class LSPHandler:
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
         self.docs[uri] = td.get("text", "")
-        return [self._publish(uri)]
+        return self._publish(uri)
 
     def _on_did_change(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         td = params.get("textDocument") or {}
@@ -329,7 +330,7 @@ class LSPHandler:
         if changes:
             # full sync: last change carries the whole text
             self.docs[uri] = changes[-1].get("text", "")
-        return [self._publish(uri)]
+        return self._publish(uri)
 
     def _on_did_close(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         td = params.get("textDocument") or {}
@@ -342,18 +343,84 @@ class LSPHandler:
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
         if uri in self.docs:
-            return [self._publish(uri)]
+            return self._publish(uri)
         return []
 
-    def _publish(self, uri: str) -> Dict[str, Any]:
+    def _publish(self, uri: str) -> List[Dict[str, Any]]:
+        """Publish diagnostics for `uri` and, when imports are involved, for
+        imported files that have diagnostics (multi-file attribution).
+
+        Single-file documents keep one publishDiagnostics message exactly as
+        before. Multi-file entries expand `I "..."` via LineMap so imported
+        symbols resolve (no false E001) and each diag lands on its own file.
+        """
         src = self.docs.get(uri, "")
+        path = uri_to_path(uri) if uri.startswith("file:") else uri
+        base = os.path.dirname(os.path.abspath(path)) if path else "."
+        entry = os.path.abspath(path) if path else None
+
+        by_file: Dict[str, List[Tuple[Diag, str]]] = {}
         try:
-            diags = check_source(src)
+            from .api import _expand_text, LineMap
+            lmap = LineMap()
+            expanded = _expand_text(src, base, set(), root=entry,
+                                    line_map=lmap, src_path=entry or uri)
+            diags = check_source(expanded)
+            for d in diags:
+                if d.line:
+                    origin = lmap.origin(d.line)
+                    if origin:
+                        d.file, d.line = origin[0], origin[1]
+                if d.file is None:
+                    d.file = entry or uri
+            # E202 across the import closure (per-file raw sources)
+            from .visibility import check_visibility, collect_modules
+            if entry:
+                modules = collect_modules(src, base, root=entry)
+                diags += check_visibility(modules)
+                src_of = {entry: src}
+                for p, text in modules.items():
+                    src_of.setdefault(p, text)
+            else:
+                src_of = {uri: src}
+            for d in diags:
+                f = os.path.normpath(d.file or entry or uri)
+                text = src_of.get(f)
+                if text is None:
+                    # open buffer wins for the current document
+                    buf = self.docs.get(path_to_uri(f) if os.path.isabs(f) else uri)
+                    if buf is not None and (
+                            not entry or os.path.normpath(f) == entry):
+                        text = buf
+                    elif os.path.isfile(f):
+                        try:
+                            text = Path(f).read_text(encoding="utf-8")
+                        except OSError:
+                            text = ""
+                    else:
+                        text = src
+                by_file.setdefault(f, []).append((d, text))
         except Exception as e:
-            diags = [Diag("error", 1, 1, "E004", f"internal: {e}")]
-        items = [_to_lsp_diagnostic(d, src) for d in diags]
-        return self._notify("textDocument/publishDiagnostics",
-                            {"uri": uri, "diagnostics": items})
+            by_file = {(entry or uri): [(Diag("error", 1, 1, "E004",
+                                              f"internal: {e}", file=entry),
+                                         src)]}
+
+        msgs: List[Dict[str, Any]] = []
+        # Always publish for the current document first (clears stale diags).
+        cur_key = os.path.normpath(entry) if entry else uri
+        cur_items = [_to_lsp_diagnostic(d, text)
+                     for d, text in by_file.get(cur_key, [])]
+        msgs.append(self._notify("textDocument/publishDiagnostics",
+                                 {"uri": uri, "diagnostics": cur_items}))
+        # Other files in the import closure that have diagnostics.
+        for f, pairs in by_file.items():
+            if f == cur_key:
+                continue
+            items = [_to_lsp_diagnostic(d, text) for d, text in pairs]
+            other_uri = path_to_uri(f) if os.path.isabs(f) else f
+            msgs.append(self._notify("textDocument/publishDiagnostics",
+                                     {"uri": other_uri, "diagnostics": items}))
+        return msgs
 
     # ---- language features ----
     def _on_completion(self, params: Dict[str, Any]) -> Dict[str, Any]:

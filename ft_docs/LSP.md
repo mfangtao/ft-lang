@@ -22,6 +22,11 @@
 诊断复用 `ft.checker.check_source`（含词法/语法错误 E004/E005），
 行列映射为 LSP 的 **0-based** `line`/`character`（`ft check` 的诊断是 1-based）。
 
+**多文件**：入口文档的 `I "..."` 会按磁盘展开（`LineMap` 归因），
+导入符号不再误报 `E001 undefined`；诊断按文件分组——当前文档始终先
+`publishDiagnostics`，import 闭包内其它有诊断的文件也会收到各自的推送
+（行号为该文件原始坐标）。
+
 补全关键字：`F R V T return break continue f in I true false null for`。
 
 ## 启动 / Launch
@@ -31,7 +36,8 @@ python -m ft lsp            # stdio 传输（默认）
 python -m ft lsp --stdio    # 等价，便于编辑器配置显式声明
 ```
 
-工作目录随意；诊断基于编辑器传入的文档文本，不依赖磁盘文件。
+工作目录随意；当前文档诊断基于编辑器传入的文本，`I "..."` 导入按
+入口文件所在目录从磁盘读取。
 
 ## VS Code
 

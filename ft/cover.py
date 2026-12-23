@@ -99,6 +99,16 @@ def cover_file(path: str, out=None, min_pct: Optional[float] = None) -> int:
         out.write(f"{path}: 100.0% (0/0 lines)\n")
         return status
 
+    def _disp(pth: str) -> str:
+        """Entry keeps the caller's spelling; imports show entry-dir relative."""
+        if pth == path:
+            return pth
+        try:
+            base = os.path.dirname(os.path.abspath(path)) or "."
+            return os.path.relpath(pth, base)
+        except ValueError:
+            return os.path.basename(pth)
+
     # Entry file first, then alphabetical.
     order = sorted(files, key=lambda p: (p != path, p))
     total_cov = total_exe = 0
@@ -109,13 +119,14 @@ def cover_file(path: str, out=None, min_pct: Optional[float] = None) -> int:
         total_cov += len(cov)
         total_exe += len(exe)
         pct = (100.0 * len(exe) / len(cov)) if cov else 100.0
-        out.write(f"{pth}: {pct:.1f}% ({len(exe)}/{len(cov)} lines)\n")
+        out.write(f"{_disp(pth)}: {pct:.1f}% ({len(exe)}/{len(cov)} lines)\n")
         miss = sorted(cov - exe)
         if miss:
             shown = ", ".join(str(n) for n in miss[:_UNCOVERED_CAP])
             if len(miss) > _UNCOVERED_CAP:
                 shown += f", +{len(miss) - _UNCOVERED_CAP} more"
-            prefix = f"uncovered {pth}: " if len(files) > 1 else "uncovered: "
+            label = _disp(pth)
+            prefix = f"uncovered {label}: " if len(files) > 1 else "uncovered: "
             uncovered_all.append(f"{prefix}{shown}")
     if len(files) > 1:
         tpct = (100.0 * total_exe / total_cov) if total_cov else 100.0

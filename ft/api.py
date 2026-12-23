@@ -126,7 +126,7 @@ def _expand_text(src: str, base_dir: str, seen: set, stack: Optional[list] = Non
                                line=src.count("\n", 0, m.start()) + 1) from None
         parts.append(_expand_text(sub, os.path.dirname(path), seen,
                                   stack + [path], line_map=line_map,
-                                  src_path=raw))
+                                  src_path=path))
         pos = m.end()
         # offset pos sits on the I-line (before its newline): seg_ln stays
     tail = src[pos:]

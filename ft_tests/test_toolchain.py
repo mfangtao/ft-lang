@@ -95,6 +95,46 @@ def test_check_json_error_exit():
         bad.unlink(missing_ok=True)
 
 
+def test_check_multi_file_attribution(tmp_path):
+    """Errors in imported files carry file + original line, not expanded coords."""
+    lib = tmp_path / "lib.ft"
+    # 10 lines; error only on line 10
+    lines = [f"F f{i}() n = {i}" for i in range(1, 10)]
+    lines.append('F bad() n = 1+"x"')
+    lib.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(f1())}\n', encoding="utf-8")
+
+    r = ft_cli("check", "--json", str(main))
+    assert r.returncode == 1, r.stdout + r.stderr
+    data = json.loads(r.stdout)
+    e201 = [d for d in data if d["code"] == "E201"]
+    assert e201, data
+    for d in e201:
+        assert d.get("file") == "lib.ft", d
+        assert d["line"] == 10, d  # original lib.ft line, not expanded-only
+
+    # human format prefixes non-entry file
+    r2 = ft_cli("check", str(main))
+    assert r2.returncode == 1
+    assert "lib.ft:10:" in r2.stdout, r2.stdout
+
+
+def test_check_single_file_json_has_file(tmp_path):
+    f = tmp_path / "s.ft"
+    f.write_text("F main(){O(nope)}\n", encoding="utf-8")
+    r = ft_cli("check", "--json", str(f))
+    assert r.returncode == 1
+    data = json.loads(r.stdout)
+    assert data
+    for d in data:
+        assert d.get("file") == "s.ft", d
+        # single-file human output keeps classic line:col (no file prefix)
+    r2 = ft_cli("check", str(f))
+    assert "error:1:" in r2.stdout, r2.stdout
+    assert "s.ft:1:" not in r2.stdout, r2.stdout
+
+
 # ---- fmt --check -----------------------------------------------------------
 
 def test_fmt_check_clean(tmp_path):

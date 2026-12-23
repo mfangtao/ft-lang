@@ -1,9 +1,15 @@
 """LSP unit tests — in-process handler, no editor or stdio required."""
 from __future__ import annotations
 
+import sys
+import tempfile
+from pathlib import Path
+
 from ft.lsp import (
     LSPHandler, collect_definitions, path_to_uri, scope_names, uri_to_path,
 )
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _init(h: LSPHandler) -> None:
@@ -128,6 +134,51 @@ def test_diagnostics_zero_based_line():
     diags = _pubs(out)[0]["params"]["diagnostics"]
     err = [d for d in diags if d["severity"] == 1]
     assert err and err[0]["range"]["start"]["line"] == 1
+
+
+def test_diagnostics_import_no_false_e001(tmp_path):
+    """Opening main.ft must resolve imported symbols (no false undefined)."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F lib_ok() n = 1\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(lib_ok())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    out = _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    pubs = _pubs(out)
+    assert pubs and pubs[0]["params"]["uri"] == uri
+    diags = pubs[0]["params"]["diagnostics"]
+    errors = [d for d in diags if d["severity"] == 1]
+    assert not errors, f"false positives on multi-file main: {errors}"
+
+
+def test_diagnostics_import_error_lands_on_lib(tmp_path):
+    """E201 inside lib.ft is published under lib.ft, not mislabeled on main."""
+    lib = tmp_path / "lib.ft"
+    lines = [f"F f{i}() n = {i}" for i in range(1, 10)]
+    lines.append('F bad() n = 1+"x"')  # lib.ft line 10
+    lib.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(f1())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    out = _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    pubs = _pubs(out)
+    # first publish is always the current document
+    assert pubs[0]["params"]["uri"] == uri
+    main_diags = pubs[0]["params"]["diagnostics"]
+    # main itself is clean of type errors
+    assert not [d for d in main_diags if d["severity"] == 1], main_diags
+    # lib gets its own publish with 0-based line 9 (line 10)
+    lib_uri = path_to_uri(str(lib))
+    lib_pubs = [p for p in pubs if p["params"]["uri"] == lib_uri]
+    assert lib_pubs, f"expected publish for lib: {[p['params']['uri'] for p in pubs]}"
+    lib_diags = lib_pubs[0]["params"]["diagnostics"]
+    e201 = [d for d in lib_diags if d.get("code") == "E201"]
+    assert e201, lib_diags
+    assert e201[0]["range"]["start"]["line"] == 9  # 0-based → source line 10
 
 
 # ---- completion --------------------------------------------------------------
@@ -291,3 +342,17 @@ def test_did_close_clears_diagnostics():
     })
     diags = _pubs(out)[0]["params"]["diagnostics"]
     assert diags == []
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+    for name, fn in list(globals().items()):
+        if not (name.startswith("test_") and callable(fn)):
+            continue
+        if "tmp_path" in fn.__code__.co_varnames[:fn.__code__.co_argcount]:
+            with tempfile.TemporaryDirectory() as dd:
+                fn(Path(dd))
+        else:
+            fn()
+        print("OK", name)
+    print("all passed")

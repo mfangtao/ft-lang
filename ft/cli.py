@@ -486,38 +486,79 @@ def cmd_gen(args: argparse.Namespace) -> int:
 
 def cmd_check(args: argparse.Namespace) -> int:
     from .checker import check_source, Diag
-    from .api import _expand_text
+    from .api import _expand_text, LineMap
+    from .errors import FTParseError
     import os
     raw = Path(args.file).read_text(encoding="utf-8")
     base = os.path.dirname(os.path.abspath(args.file)) or "."
+    entry = os.path.abspath(args.file)
+    lmap = LineMap()
     try:
-        src = _expand_text(raw, base, set())
+        src = _expand_text(raw, base, set(), root=entry, line_map=lmap,
+                           src_path=entry)
     except OSError as e:
-        d = Diag("error", 0, 0, "E004", f"import failed: {e}")
-        return _emit_diags([d], args)
+        d = Diag("error", 0, 0, "E004", f"import failed: {e}", file=entry)
+        return _emit_diags([d], args, entry=entry)
+    except FTParseError as e:
+        # import cycle / bad import path — line is in the *importing* file
+        d = Diag("error", e.line or 0, e.col or 0, "E004", e.message, file=entry)
+        return _emit_diags([d], args, entry=entry)
     diags = check_source(src)
+    # Map expanded coordinates back to (file, original line).
+    for d in diags:
+        if d.line:
+            origin = lmap.origin(d.line)
+            if origin:
+                d.file, d.line = origin[0], origin[1]
+        if d.file is None:
+            d.file = entry
     # E202 module visibility: needs raw per-file sources (flattening loses them)
     from .visibility import check_visibility, collect_modules
-    diags += check_visibility(collect_modules(raw, base, root=str(args.file)))
-    return _emit_diags(diags, args)
+    diags += check_visibility(collect_modules(raw, base, root=entry))
+    return _emit_diags(diags, args, entry=entry)
 
 
-def _emit_diags(diags, args: argparse.Namespace) -> int:
+def _rel_diag_file(path: Optional[str], entry: Optional[str]) -> Optional[str]:
+    """Path for JSON `file`: relative to entry's directory when possible."""
+    import os
+    if not path:
+        return None
+    if not entry:
+        return os.path.basename(path)
+    try:
+        rel = os.path.relpath(path,
+                              os.path.dirname(os.path.abspath(entry)) or ".")
+    except ValueError:
+        return os.path.basename(path)
+    return rel
+
+
+def _emit_diags(diags, args: argparse.Namespace,
+                entry: Optional[str] = None) -> int:
     import json
+    import os
     err = 0
     for d in diags:
         if d.severity == "error":
             err = 1
     if getattr(args, "json", False):
-        payload = [
-            {"severity": d.severity, "line": d.line, "col": d.col,
-             "code": d.code, "message": d.message}
-            for d in diags
-        ]
+        payload = []
+        for d in diags:
+            item = {"severity": d.severity, "line": d.line, "col": d.col,
+                    "code": d.code, "message": d.message}
+            rel = _rel_diag_file(getattr(d, "file", None), entry)
+            if rel is not None:
+                item["file"] = rel
+            payload.append(item)
         print(json.dumps(payload, ensure_ascii=False))
         return err
+    entry_abs = os.path.abspath(entry) if entry else None
     for d in diags:
-        print(f"{d.severity}:{d.line}:{d.col}: {d.message}")
+        loc = f"{d.line}:{d.col}"
+        f = getattr(d, "file", None)
+        if f and entry_abs and os.path.normpath(f) != entry_abs:
+            loc = f"{os.path.basename(f)}:{d.line}:{d.col}"
+        print(f"{d.severity}:{loc}: {d.message}")
     if not diags:
         print("ok")
     return err

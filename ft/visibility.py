@@ -7,8 +7,9 @@ file's privates with E202 (see ft_docs/DIAG_CODES.md). Same-file use of a
 private is fine; public names (no leading `_`) stay importable.
 
 Positions in the returned Diags are raw-source coordinates of the file where
-the use occurs. Uses inside non-entry modules are prefixed with that file's
-name in the message so CLI output (which has no file field) stays unambiguous.
+the use occurs; `Diag.file` carries that path. Uses inside non-entry modules
+are also prefixed with that file's basename in the message so older CLI
+output without a file field stays unambiguous.
 """
 from __future__ import annotations
 
@@ -268,7 +269,7 @@ def check_visibility(modules: Dict[str, str], entry: Optional[str] = None,
             msg = f"private name {name!r} of {who} is not visible here"
             if path != entry:
                 msg = f"{os.path.basename(path)}: {msg}"
-            diags.append(Diag("error", line, col, "E202", msg))
+            diags.append(Diag("error", line, col, "E202", msg, file=path))
     diags.sort(key=lambda d: (d.line, d.col, d.message))
     deduped: List[Diag] = []
     for d in diags:

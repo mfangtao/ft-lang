@@ -18,6 +18,9 @@ class Diag:
     col: int
     code: str
     message: str
+    # Source file this diagnostic belongs to (absolute/normpath). Set by
+    # multi-file check/LSP after LineMap remap or by visibility per-module.
+    file: Optional[str] = None
 
 
 KNOWN_TYPES = {"n", "s", "b", "l", "m", "u", "f", "any", ""}

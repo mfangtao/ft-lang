@@ -58,13 +58,14 @@
 - **破坏性变更政策 #410（ROADMAP/批次表 X2 残留）**：cProfile 复测 fib22 `_exec_tern` tottime ~88%、pop/append 外零新子热点按第 1 项自带条件顺延 → 扫 ROADMAP Next（空）/ issues（0 open）→ 命中 ACCEPTANCE X2 残留 ⚠️ #410 → `ft_docs/BREAKING.md`（SemVer 子集 MAJOR/MINOR/PATCH 语义、七类破坏面表（语法/语义/后端一致/CLI/诊断/包/门禁输出格式）、不算破坏四条、弃用流程「MINOR 警示+迁移行 → 下一 MAJOR 才移除」、1.x 稳定性承诺（承诺 SPEC/AGENT_CARD/已发布 CLI/生成协议分数行；不承诺字节码布局/私有 API/性能绝对值））+ CONTRIBUTING checklist 增 breaking 行与专节 + README×2 文档链 + ACCEPTANCE X2 ⚠️→✅；**固化** `test_toolchain::test_breaking_policy_doc`（断言文档必备节 + CONTRIBUTING 有链）挂进 acceptance2 → **61/61**
 - **GitHub 问题模板 #436（批次表 X5 残留）**：cProfile 复测 fib22 零新子热点按第 1 项顺延 → 扫 Next/ACCEPTANCE 命中 X5 残留 ⚠️ #436 → `.github/ISSUE_TEMPLATE/` 新增 **bug_report / feature_request / question 三份 issue form**（bug 强制 version·stage·repro·expected·actual，feature 强制 area·problem·proposal + ROADMAP/BREAKING checklist，question 强制 topic）+ **config.yml**（`blank_issues_enabled: false` + 文档站/生成流水线 contact links）；**固化** `test_toolchain::test_issue_templates`（表单必填字段 + config 关 blank issues + 文档链接）挂进 acceptance2 → **61/61**；ACCEPTANCE X5 刷新（剩 #437 发布 runbook）
 - **发布流程 runbook #437（批次表 X5 收口）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append 零新热点按第 1 项顺延 → 扫 Next/ACCEPTANCE 命中 X5 最后残留 ⚠️ #437 → **`ft_docs/RELEASE_RUNBOOK.md`**（前置 TAP_TOKEN/版本真源 → Pre-flight 清单（CHANGELOG·version.py·acceptance2·README 徽章·CI 绿再 tag）→ `git tag vX.Y.Z` 触发 `release.yml` 三 job 表 + `workflow_call` bump-taps → Post-flight 资产/tap 验证与 `bump_taps.py` 本地补救 → 失败模式速查（CI 红禁打 tag/无资产/缺 TAP_TOKEN/uncommitted/tag 打错））+ **`test_toolchain::test_release_runbook`**（13 个必含片段 + workflow/bump_taps 文件存在 + CONTRIBUTING 链）挂 acceptance2；CONTRIBUTING checklist/「Cutting a release」专节、BREAKING 关联、README×2 文档链同步；ACCEPTANCE X5 全 ✅（#436+#437）；acceptance2 **61/61**
+- **多文件诊断归属（ft check + LSP）**：cProfile 复测 fib22 `_exec_tern` tottime ~88%、子热点仅 pop/append 零新热点按第 1 项顺延 → 扫 ROADMAP Next（空）/issues（0 open）→ 探查发现真实用户可见缺口：① `ft check main.ft` 把 `lib.ft` 的错误报成**展开坐标且无 file 字段**（main 只有 3 行却报 `10:13`）② **LSP 打开入口不展开 `I`**，对导入符号误报 `E001 undefined` → ① `Diag` 增可选 `file` + `cmd_check` 用 `LineMap` 归因回 `(file, 原始行)`，JSON 增 `file`（相对入口目录）、人类输出非入口文件前缀 `lib.ft:10:13:` ② `_expand_text` 对 import 记**绝对路径**进 LineMap（cover 显示改 entry-dir 相对名，测试仍 `lib.ft:`）③ LSP `_publish` 展开 import + 按文件分组推送（当前文档先发，闭包内有诊断的文件各自 publish）④ visibility E202 带 `file` ⑤ **修 `test_lsp` 无 `__main__` 空跑假 PASS**（acceptance2 此前行 import 即过）→ 新增 `test_check_multi_file_attribution` / `test_check_single_file_json_has_file` / `test_diagnostics_import_no_false_e001` / `test_diagnostics_import_error_lands_on_lib`，test_lsp 补真实 runner；DIAG_CODES（file 字段 + 多文件行号）/ LSP.md（多文件诊断）/ TOOLCHAIN check 注同步；acceptance2 **61/61**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
-1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-22 复测 `_exec_tern` tottime ~88% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本））
-2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：包生态/迁移文档打磨等；E4 wasm 工具链为环境性 blocker 不可本地解；批次表 ⚠️ #437 已清（本轮回）
+1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-23 复测 `_exec_tern` tottime ~88% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本））
+2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 残留 2 文案已过时（循环依赖检测与 E202 可见性实际已落）+ 头部 60/60·1.3.1 口径、X4 「#421 渐进类型未排期」与 type checker v3–v7 实际状态不符（公开状态刷新类）；E4 wasm 工具链为环境性 blocker 不可本地解；批次表 ⚠️ #436/#437 已清
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -111,6 +112,7 @@
 > 已完成：`破坏性变更政策 #410`（2026-12-22 第 1 项 cProfile 零新子热点顺延 → 扫 Next/ACCEPTANCE/issues 命中 X2 ⚠️ #410；ft_docs/BREAKING.md 七类破坏面 + 弃用流程 + 1.x 承诺，CONTRIBUTING/README×2 链入，test_breaking_policy_doc 固化，acceptance2 **61/61**）；清单第 2 项剩 #436/#437 文档类残留。
 > 已完成：`GitHub 问题模板 #436`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 扫 Next/ACCEPTANCE 命中 X5 ⚠️ #436；bug/feature/question 三份 issue form + config 关 blank issues + 文档 contact links，test_issue_templates 固化，acceptance2 **61/61**）；清单第 2 项剩 #437 发布 runbook。
 > 已完成：`发布流程 runbook #437`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 扫 Next/ACCEPTANCE 命中 X5 最后残留 ⚠️ #437；RELEASE_RUNBOOK.md 全流程 + test_release_runbook 固化 + CONTRIBUTING/BREAKING/README×2 链入，ACCEPTANCE X5 全 ✅，acceptance2 **61/61**）；清单两项均完成，剩余均为可选打磨项。
+> 已完成：`多文件诊断归属（ft check + LSP）`（2026-12-23 第 1 项 cProfile 无新热点顺延 → 扫 Next/issues 后探查发现 check 展开坐标无 file、LSP 不展开 I 误报 E001；LineMap 归因 + JSON file 字段 + LSP 按文件推送 + 修 test_lsp 空跑；acceptance2 **61/61**）；清单第 2 项剩 ACCEPTANCE 公开状态过时刷新。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -169,6 +171,7 @@
 | 2026-12-22 破坏性变更政策 #410 | OK | 第 1 项 cProfile 复测 `_exec_tern` tottime ~88% 零新子热点按自带条件顺延 → 按优先级做清单第 2 项「确认更高价值用户可见缺口」：扫 ROADMAP Next（空）/issues（0 open）命中 ACCEPTANCE X2 残留 ⚠️ #410；`ft_docs/BREAKING.md`（SemVer 语义 + 七类破坏面 + 弃用流程 + 1.x 承诺）+ CONTRIBUTING/README 链入 + `test_breaking_policy_doc` 固化挂 acceptance2 → **61/61**，直接对齐「生态级 + 可开发」（贡献者与包作者有明确的兼容性边界与迁移流程，发布不再靠口口相传） | — |
 | 2026-12-23 GitHub 问题模板 #436 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按优先级做清单第 2 项「确认更高价值用户可见缺口」：扫 ROADMAP Next（空）/ACCEPTANCE 命中 X5 残留 ⚠️ #436；bug/feature/question 三份 issue form（必填字段强制最小复现/问题+方案/主题）+ config 关 blank issues + 文档 contact links，`test_issue_templates` 固化挂 acceptance2 → **61/61**，直接对齐「生态级 + 可开发」（社区反馈入口结构化，triage 成本下降） | — |
 | 2026-12-23 发布流程 runbook #437 | OK | 第 1 项 cProfile 复测 `_exec_tern` 主导、子热点仅 pop/append 零新热点按自带条件顺延 → 按优先级做清单第 2 项：扫 ACCEPTANCE 命中 X5 **最后**残留 ⚠️ #437；`RELEASE_RUNBOOK.md` 把「version.py→门禁→tag→release.yml→bump-taps→资产/tap 验证→失败模式」写成可照抄流程，`test_release_runbook` 锁定必含片段与链入，CONTRIBUTING/BREAKING/README×2 同步，X5 全 ✅、acceptance2 **61/61**，直接对齐「生态级 + 可开发」（发版不再口口相传，维护者/打包方可按 runbook 独立完成一次 release） | — |
+| 2026-12-23 多文件诊断归属 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 扫 Next/issues 后主动探查多文件工作流，发现 `ft check` 展开坐标无 file、LSP 打开入口对导入符号误报 E001（真实可开发缺口）；LineMap 归因 + JSON `file` + LSP 按文件分组推送 + 修 test_lsp 空跑，acceptance2 **61/61**，直接对齐「可开发 + AI 好用」（多文件项目的静态诊断/编辑器信号不再骗人） | — |
 
 
 ## 执行约定（定时任务）

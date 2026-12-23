@@ -8,8 +8,8 @@ python -m ft native file.ft    # 生成 .c → 调本机 C 编译器（O2）→ 
 python -m ft buildx file.ft    # 字节码链入 ftvm → 独立 exe（O2）
 python -m ft nativevm file.ft  # 同 buildx，构建到临时目录并直接运行
 python -m ft gen file.ft       # 生成管道：check → fmt --check → run（任一步失败退出非 0）
-python -m ft check file.ft     # 静态检查（未定义名、参数个数、记录字段）
-python -m ft check --json file.ft  # 同上，JSON 诊断数组（见 DIAG_CODES.md）
+python -m ft check file.ft     # 静态检查（未定义名、参数个数、记录字段；I 导入按文件归因行号）
+python -m ft check --json file.ft  # 同上，JSON 诊断数组（含可选 file 字段，见 DIAG_CODES.md）
 python -m ft fmt --check file.ft   # CI：已格式化则 0，否则 1 并打印 diff
 python -m ft test [dir|file]   # 跑 *_test.ft / 含 Assert / // test: 的程序
 python -m ft lint --fix file.ft [-w]  # 安全修复：# 注释、?→T、去 let、伪关键字 W/If、裸 map 键、表达式位 T、多余括号、C 三参、循环增量逃逸等 L001–L018

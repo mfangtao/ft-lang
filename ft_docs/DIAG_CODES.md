@@ -108,7 +108,7 @@ python -m ft check --json file.ft
 ```json
 [
   {"severity": "error", "line": 3, "col": 5, "code": "E001",
-   "message": "undefined name 'nope'"}
+   "message": "undefined name 'nope'", "file": "file.ft"}
 ]
 ```
 
@@ -117,18 +117,23 @@ python -m ft check --json file.ft
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `severity` | `"error"` \| `"warn"` | 错误使退出码为 1 |
-| `line` | int | 1-based 行号；未知时为 0 |
+| `line` | int | 1-based 行号（**该诊断所属文件**的原始行号，非展开坐标）；未知时为 0 |
 | `col` | int | 1-based 列号；未知时为 0 |
 | `code` | string | 本表中的稳定诊断码 |
 | `message` | string | 人类可读说明 |
+| `file` | string | 可选；诊断所在文件，相对入口目录（多文件项目必有；单文件为入口文件名） |
+
+多文件项目：入口 `I "lib.ft"` 展开后，诊断经 `LineMap` 归因回原始
+`(file, line)`——不会把 `lib.ft` 的错误标成入口文件的展开行号。
 
 ## 默认人类输出
 
-不加 `--json` 时保持原有格式：
+不加 `--json` 时保持原有格式；**非入口文件**的诊断加文件前缀：
 
 ```text
 error:3:5: undefined name 'nope'
 warn:0:0: no main()
+error:lib.ft:10:13: cannot apply '+' to int and str literals
 ```
 
 全部通过时打印 `ok` 并退出 0。
