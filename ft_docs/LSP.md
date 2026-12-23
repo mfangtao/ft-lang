@@ -20,8 +20,8 @@
 | `textDocument/references` | request | 该标识符**同一绑定**的全部出现位置（`Location[]`）——作用域消歧：其它函数的同名局部、遮蔽绑定、字段访问 `p.x`、记录字段标签、类型标注不混入（光标落在这些非绑定位置时回退词法扫描）；模块级符号（当前文档或导入闭包有 `F`/`R` 声明）跨文件扫描——范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档，纯局部标识符仅当前文档；`context.includeDeclaration:false` 可去掉 `F`/`R` 声明点（含跨文件声明点）；无标识符返回 `[]` |
 | `textDocument/prepareRename` | request | 光标处可改名标识符的 `{range, placeholder}`；无标识符 / 关键字 / 内建 / 字段访问 / 记录字段标签 / 类型标注返回 `null` |
 | `textDocument/rename` | request | **作用域感知改名**（同 references 扫描）→ `WorkspaceEdit {changes}`：只改与光标同一绑定的出现（函数局部互不串、遮蔽不误伤、字段/标签/类型标注不动）；模块级符号（当前文档或导入闭包有 `F`/`R` 声明）时扩展到导入闭包 + 其它**已打开**且导入声明文件的文档（打开缓冲优先于磁盘），纯局部标识符仅当前文档；新名非法 / 是关键字或内建 / 光标无可改名标识符（含字段·标签·类型位）时报 JSON-RPC error |
-| `textDocument/hover` | request | 内置函数元数（`BUILTIN_ARITY`）/ 关键字 / 用户函数完整签名 / 记录字段列表（`collect_record_fields`：`- field` / `- field: type`） |
-| `textDocument/signatureHelp` | request | 光标处最内层调用的签名：当前文档 `F` 声明（参数名+类型+声明行）优先，否则内建元数标签（`p1..pn`/`...`/`pN?`）；`activeParameter` 按顶层逗号计数（字符串/注释/嵌套括号内逗号不计），超出范围钳到最后一个参数；无包裹调用或未知 callee 返回 `null`；触发字符 `(` `,` |
+| `textDocument/hover` | request | 内置函数元数（`BUILTIN_ARITY`）/ 关键字 / 用户函数完整签名 / 记录字段列表（`collect_record_fields`：`- field` / `- field: type`）；用户声明查当前文档，未声明时按 `I "..."` 导入闭包查找（打开缓冲优先于磁盘；本地遮蔽不借用导入的 hover） |
+| `textDocument/signatureHelp` | request | 光标处最内层调用的签名：当前文档 `F` 声明（参数名+类型+声明行）优先，否则内建元数标签（`p1..pn`/`...`/`pN?`），再否则 `I "..."` 导入闭包的 `F` 声明（打开缓冲优先于磁盘；callee 被本地绑定遮蔽时返回 `null`）；`activeParameter` 按顶层逗号计数（字符串/注释/嵌套括号内逗号不计），超出范围钳到最后一个参数；无包裹调用或未知 callee 返回 `null`；触发字符 `(` `,` |
 | `textDocument/formatting` | request | 全文档替换编辑，复用 `ft fmt`（`fmt_source`）；style由 formatter 决定，忽略客户端 `tabSize`/`insertSpaces`；文档未打开或解析失败返回空编辑（format-on-save 不报错） |
 | `textDocument/documentSymbol` | request | 层级大纲 `DocumentSymbol[]`：模块级 `F`（kind Function，`detail` 为完整签名）/ `R`（kind Struct，字段为 children kind Field）/ 模块级变量赋值（kind Variable），文档序；嵌套 `F` 挂为父函数 children；函数局部与 lambda 参数不进大纲；文档未打开或词法失败返回 `[]` |
 
@@ -110,8 +110,8 @@ vim.api.nvim_create_autocmd("FileType", {
 - 文档同步为全量（不做增量 diff）
 - 补全不过滤前缀（客户端侧过滤）；作用域名字为文件级 best-effort
 - 定义跳转覆盖**局部绑定**（参数 / `V`/`for` 循环变量 / 赋值目标 / 模块级赋值 → 当前文档首个绑定位，与 references/rename 同一作用域模型）与 `F`/`R` 名字（跨文件 definition 覆盖 `I "..."` 导入闭包：当前文档优先，未声明再查导入文件，打开缓冲优先于磁盘）；字段访问/类型标注等非绑定位置不跳
-- references / signatureHelp 的 callee 解析不跨文件；references / rename 已**作用域消歧**——按 `F`/lambda 作用域解析绑定（模块 / 函数局部两层 + 参数、`V`/`for` 循环变量、赋值、嵌套 `F` 名），同名局部互不串、遮蔽绑定不误伤、字段访问/记录字段标签/类型标注不参与改名（这些位置的 rename 拒绝、references 回退词法）；作用域为词法近似（函数内任一处赋值即视为该函数局部，镜像 VM 槽位语义的静态化；编辑中途的不完整源码 best-effort）；references 已跨文件——模块级符号范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档（与 rename 同一 `_global_docs` 助手；**未打开且不在当前闭包内的兄弟导入方不扫描**）；rename 同范围（拒绝关键字与内建名）
-- hover 覆盖内置元数与关键字；用户函数显示**完整签名**（`F name(a, b: n) ret`，取自当前文档 `collect_signatures`，未标注参数/返回类型即省略）、记录显示**字段列表**（`collect_record_fields` 词法提取 `R Name{f, g: t}`，逐字段 `- f` / `- f: type`，空记录回退种类）；hover 的声明查询不跨文件
+- signatureHelp 的 callee 解析已跨文件（当前文档 → 内建 → 导入闭包的 `F` 声明，打开缓冲优先于磁盘，本地遮蔽抑制导入）；references / rename 已**作用域消歧**——按 `F`/lambda 作用域解析绑定（模块 / 函数局部两层 + 参数、`V`/`for` 循环变量、赋值、嵌套 `F` 名），同名局部互不串、遮蔽绑定不误伤、字段访问/记录字段标签/类型标注不参与改名（这些位置的 rename 拒绝、references 回退词法）；作用域为词法近似（函数内任一处赋值即视为该函数局部，镜像 VM 槽位语义的静态化；编辑中途的不完整源码 best-effort）；references 已跨文件——模块级符号范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档（与 rename 同一 `_global_docs` 助手；**未打开且不在当前闭包内的兄弟导入方不扫描**）；rename 同范围（拒绝关键字与内建名）
+- hover 覆盖内置元数与关键字；用户函数显示**完整签名**（`F name(a, b: n) ret`，取自 `collect_signatures`，未标注参数/返回类型即省略）、记录显示**字段列表**（`collect_record_fields` 词法提取 `R Name{f, g: t}`，逐字段 `- f` / `- f: type`，空记录回退种类）；声明查询已跨文件——当前文档未声明时按导入闭包查找（打开缓冲优先于磁盘，本地遮蔽优先于导入）
 - documentSymbol 为词法近似的大纲：只列模块级绑定与嵌套 `F`/记录字段，不区分重名绑定（同名函数/变量按文档序各列一条）、不列函数局部与 lambda；范围由 token 位置推得（best-effort，编辑中途的不完整源码可能缺项）
 
 ## 进程内自测 / In-process tests

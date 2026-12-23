@@ -1070,11 +1070,14 @@ def _count_args(src: str, p: int, end: int) -> int:
 
 
 def _call_context(src: str, line: int, character: int
-                  ) -> Optional[Tuple[str, int]]:
-    """(callee, active_param) for the innermost call enclosing the cursor.
+                  ) -> Optional[Tuple[str, int, int, int]]:
+    """(callee, active_param, callee_line, callee_char) for the innermost
+    call enclosing the cursor.
 
     Walks the unclosed-`(` stack innermost-first so nested calls win;
     returns None when the cursor is not inside any glued call.
+    `callee_line`/`callee_char` point at the callee's last character so
+    callers can run scope checks at the callee, not at the cursor.
     """
     lines = src.split("\n")
     if line >= len(lines) or line < 0:
@@ -1092,7 +1095,11 @@ def _call_context(src: str, line: int, character: int
     for p in reversed(stack):
         callee = _ident_before(src, p)
         if callee:
-            return callee, _count_args(src, p, offset)
+            j = p - 1  # last char of the callee (identifiers are single-line)
+            ln = src.count("\n", 0, j)
+            ls = src.rfind("\n", 0, j)
+            col = j - (ls + 1) if ls >= 0 else j
+            return callee, _count_args(src, p, offset), ln, col
     return None
 
 
@@ -1523,18 +1530,31 @@ class LSPHandler:
             out[nf] = (out_uri, text)
         return out
 
-    def _definition_in_imports(self, uri: str, src: str,
-                               name: str) -> Optional[Dict[str, Any]]:
-        """Locate `name`'s F/R declaration in the import closure of `uri`."""
+    def _decl_in_imports(self, uri: str, src: str, name: str
+                         ) -> Optional[Tuple[str, str, Dict[str, Any]]]:
+        """First F/R declaration of `name` in the import closure of `uri`.
+
+        Returns (out_uri, text, decl) — open buffers win over disk — or
+        None when the name is not declared anywhere in the closure.
+        """
         for _p, (out_uri, text) in self._import_texts(uri, src).items():
             d = collect_definitions(text).get(name)
             if d:
-                return {
-                    "uri": out_uri,
-                    "range": _range(d["line"], d["col"],
-                                    d["line"], d["col"] + len(name)),
-                }
+                return out_uri, text, d
         return None
+
+    def _definition_in_imports(self, uri: str, src: str,
+                               name: str) -> Optional[Dict[str, Any]]:
+        """Locate `name`'s F/R declaration in the import closure of `uri`."""
+        hit = self._decl_in_imports(uri, src, name)
+        if hit is None:
+            return None
+        out_uri, _text, d = hit
+        return {
+            "uri": out_uri,
+            "range": _range(d["line"], d["col"],
+                            d["line"], d["col"] + len(name)),
+        }
 
     def _global_docs(self, uri: str, src: str, name: str
                      ) -> Optional[Dict[str, Tuple[str, str]]]:
@@ -1772,44 +1792,56 @@ class LSPHandler:
                 "range": _range(line, sc, line, ec),
             }
         defs = collect_definitions(src)
+        decl_src = src
         if name in defs:
-            kind = defs[name]["kind"]
-            value = f"**{name}** · {kind}"
-            if kind == "function":
-                sigs = collect_signatures(src)
-                s = sigs.get(name)
-                if s is not None:
-                    parts = [f"{n}: {t}" if t else n for n, t in s["params"]]
-                    decl = f"F {name}({', '.join(parts)})"
-                    if s["ret"]:
-                        decl += f" {s['ret']}"
-                    value = f"```ft\n{decl}\n```\n· function"
-            elif kind == "record":
-                fields = collect_record_fields(src).get(name)
-                if fields:
-                    fl = "\n".join(
-                        f"- `{fn}`" + (f": `{ft}`" if ft else "")
-                        for fn, ft in fields)
-                    value = (f"**{name}** · record · "
-                             f"{len(fields)} field"
-                             + ("s" if len(fields) != 1 else "")
-                             + f"\n{fl}")
-            return {
-                "contents": {"kind": "markdown", "value": value},
-                "range": _range(line, sc, line, ec),
-            }
-        return None
+            d = defs[name]
+        else:
+            # Imported F/R — but only when the cursor identifier is not a
+            # local binding here (a local shadow must not borrow the
+            # import's hover).
+            if local_definition(src, line, character) is not None:
+                return None
+            hit = self._decl_in_imports(uri, src, name)
+            if hit is None:
+                return None
+            decl_src, d = hit[1], hit[2]
+        kind = d["kind"]
+        value = f"**{name}** · {kind}"
+        if kind == "function":
+            s = collect_signatures(decl_src).get(name)
+            if s is not None:
+                parts = [f"{n}: {t}" if t else n for n, t in s["params"]]
+                decl = f"F {name}({', '.join(parts)})"
+                if s["ret"]:
+                    decl += f" {s['ret']}"
+                value = f"```ft\n{decl}\n```\n· function"
+        elif kind == "record":
+            fields = collect_record_fields(decl_src).get(name)
+            if fields:
+                fl = "\n".join(
+                    f"- `{fn}`" + (f": `{ft}`" if ft else "")
+                    for fn, ft in fields)
+                value = (f"**{name}** · record · "
+                         f"{len(fields)} field"
+                         + ("s" if len(fields) != 1 else "")
+                         + f"\n{fl}")
+        return {
+            "contents": {"kind": "markdown", "value": value},
+            "range": _range(line, sc, line, ec),
+        }
 
     def _on_signature_help(self, params: Dict[str, Any]
                            ) -> Optional[Dict[str, Any]]:
         """textDocument/signatureHelp → SignatureHelp for the call at cursor.
 
-        Best-effort (current document): user `F` declarations from
-        `collect_signatures`, otherwise builtins from `BUILTIN_ARITY`
-        (generic `p1..pn` / `...` / `pN?` slots). `activeParameter` counts
-        top-level commas inside the innermost glued call — commas in
-        strings, comments, and nested ()/[]/{} do not count. No enclosing
-        call or unknown callee → null.
+        Best-effort: user `F` declarations from the current document
+        (`collect_signatures`), otherwise builtins from `BUILTIN_ARITY`
+        (generic `p1..pn` / `...` / `pN?` slots), otherwise an `F`
+        declared in the `I "..."` import closure (open buffers win over
+        disk; a local binding shadowing the name suppresses the import).
+        `activeParameter` counts top-level commas inside the innermost
+        glued call — commas in strings, comments, and nested ()/[]/{}
+        do not count. No enclosing call or unknown callee → null.
         """
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
@@ -1820,7 +1852,7 @@ class LSPHandler:
         ctx = _call_context(src, line, character)
         if ctx is None:
             return None
-        callee, active = ctx
+        callee, active, cal, cac = ctx
 
         parts: List[str] = []
         doc: Optional[str] = None
@@ -1846,7 +1878,22 @@ class LSPHandler:
                 arity = f"{lo}–{hi} args"
             doc = f"builtin · {arity}"
         else:
-            return None
+            # Imported F — but only when the callee is not a local binding
+            # in this document (a local shadow must not borrow the
+            # import's signature).
+            if local_definition(src, cal, cac) is not None:
+                return None
+            hit = self._decl_in_imports(uri, src, callee)
+            if hit is None or hit[2]["kind"] != "function":
+                return None
+            text = hit[1]
+            s = collect_signatures(text).get(callee)
+            if s is None:
+                return None
+            parts = [f"{n}: {t}" if t else n for n, t in s["params"]]
+            lines = text.split("\n")
+            if 1 <= s["line"] <= len(lines):
+                doc = lines[s["line"] - 1].strip()
 
         label, ranges = _sig_label(callee, parts)
         if ranges:

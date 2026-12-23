@@ -1179,6 +1179,63 @@ def test_hover_record_unannotated_empty_fallback():
     assert "fields" not in val
 
 
+def test_hover_cross_file_function(tmp_path):
+    """Hover on an imported function shows its full signature from lib."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper(a: n) n = a*2\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(helper(1))}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    # line1: F main(){O(helper(1))} — char inside `helper`
+    hov = _hover(h, uri, 1, 13)
+    assert hov is not None, "imported function must get a hover"
+    val = hov["contents"]["value"]
+    assert "F helper(a: n) n" in val
+    assert "function" in val
+
+
+def test_hover_cross_file_record(tmp_path):
+    """Hover on an imported record name shows its field list from lib."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("R Pt{x:n,y}\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){p=Pt{x:1} O(p)}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    src = main.read_text(encoding="utf-8")
+    _open(h, src, uri=uri)
+    line1 = src.split("\n")[1]
+    col = line1.index("Pt") + 1  # inside the record name of the RecLit
+    hov = _hover(h, uri, 1, col)
+    assert hov is not None, "imported record must get a hover"
+    val = hov["contents"]["value"]
+    assert "**Pt** · record · 2 fields" in val
+    assert "- `x`: `n`" in val
+    assert "- `y`" in val
+
+
+def test_hover_local_shadows_import(tmp_path):
+    """A local binding shadowing an imported F must not borrow its hover."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper(a: n) n = a*2\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){helper=5 O(helper)}\n',
+                    encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    src = main.read_text(encoding="utf-8")
+    _open(h, src, uri=uri)
+    line1 = src.split("\n")[1]
+    # assignment target and use site are the local, not the import
+    assert _hover(h, uri, 1, line1.index("helper") + 2) is None
+    assert _hover(h, uri, 1, line1.rindex("helper") + 2) is None
+
+
 # ---- signatureHelp -------------------------------------------------------------
 
 def _sig(h: LSPHandler, uri: str, line: int, char: int):
@@ -1291,6 +1348,46 @@ def test_signature_null_outside_call_or_unknown_callee():
     _open(h, src2, uri=uri2)
     l2 = src2.split("\n")[0]
     assert _sig(h, uri2, 0, l2.index("zzz(") + 4) is None  # unknown callee
+
+
+def test_signature_cross_file_function(tmp_path):
+    """Calling an imported F shows its real signature from the lib."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper(a: n, b: n) n = a+b\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(helper(1, 2))}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    src = main.read_text(encoding="utf-8")
+    _open(h, src, uri=uri)
+    line1 = src.split("\n")[1]
+    # cursor just after the top-level comma → second parameter active
+    res = _sig(h, uri, 1, line1.index(",") + 1)
+    assert res is not None, "imported callee must get a signature"
+    sig = res["signatures"][0]
+    assert sig["label"] == "helper(a: n, b: n)"
+    assert "F helper(a: n, b: n) n = a+b" in sig["documentation"]
+    assert res["activeParameter"] == 1
+    # cursor right after `helper(` → first parameter
+    res0 = _sig(h, uri, 1, line1.index("helper(") + 7)
+    assert res0["activeParameter"] == 0
+
+
+def test_signature_local_shadow_import_null(tmp_path):
+    """A local shadowing an imported F must not borrow its signature."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper(a: n) n = a*2\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){helper=5 O(helper(1))}\n',
+                    encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    src = main.read_text(encoding="utf-8")
+    _open(h, src, uri=uri)
+    line1 = src.split("\n")[1]
+    assert _sig(h, uri, 1, line1.index("helper(") + 7) is None
 
 
 def test_collect_signatures_helper():
