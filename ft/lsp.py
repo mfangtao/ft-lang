@@ -2,7 +2,8 @@
 
 Supports initialize/initialized/shutdown/exit, diagnostics on open/change,
 completion (keywords + builtins + best-effort scope names), definition
-(F/R decls), references, hover (builtin arity), and formatting (`fmt_source`).
+(F/R decls), references, rename (prepare + document-wide workspace edit),
+hover (builtin arity), and formatting (`fmt_source`).
 
 In-process use: construct `LSPHandler` and call `handle(msg)` — no editor
 or stdio required (see ft_tests/test_lsp.py).
@@ -27,6 +28,7 @@ from .parser import parse
 __all__ = [
     "LSPHandler", "serve_stdio", "path_to_uri", "uri_to_path",
     "collect_definitions", "collect_references", "scope_names",
+    "renameable_at",
 ]
 
 # CompletionItemKind
@@ -101,6 +103,22 @@ def _ident_at(src: str, line: int, character: int) -> Optional[Tuple[str, int, i
         if sl == line and sc <= character < end:
             return name, sc, end
     return None
+
+
+_NEW_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def renameable_at(src: str, line: int, character: int
+                  ) -> Optional[Tuple[str, int, int]]:
+    """(name, start_col, end_col) when the token under the cursor can be
+    renamed; None for no identifier, keywords, and builtins."""
+    hit = _ident_at(src, line, character)
+    if not hit:
+        return None
+    name, sc, ec = hit
+    if name in KEYWORDS or name in BUILTINS:
+        return None
+    return hit
 
 
 def collect_definitions(src: str) -> Dict[str, Dict[str, Any]]:
@@ -304,6 +322,10 @@ class LSPHandler:
                 return [self._response(msg_id, self._on_definition(params))]
             if method == "textDocument/references":
                 return [self._response(msg_id, self._on_references(params))]
+            if method == "textDocument/prepareRename":
+                return [self._response(msg_id, self._on_prepare_rename(params))]
+            if method == "textDocument/rename":
+                return [self._response(msg_id, self._on_rename(params))]
             if method == "textDocument/hover":
                 return [self._response(msg_id, self._on_hover(params))]
             if method == "textDocument/formatting":
@@ -341,6 +363,7 @@ class LSPHandler:
                 },
                 "definitionProvider": True,
                 "referencesProvider": True,
+                "renameProvider": {"prepareProvider": True},
                 "hoverProvider": True,
                 "documentFormattingProvider": True,
             },
@@ -549,6 +572,50 @@ class LSPHandler:
                 "range": _range(r["line"], r["col"], r["line"], r["end"]),
             })
         return out
+
+    def _on_prepare_rename(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """textDocument/prepareRename → {range, placeholder} of the renameable
+        identifier under the cursor, or null (no ident / keyword / builtin)."""
+        td = params.get("textDocument") or {}
+        uri = td.get("uri", "")
+        src = self.docs.get(uri, "")
+        pos = params.get("position") or {}
+        hit = renameable_at(src, int(pos.get("line", 0)),
+                            int(pos.get("character", 0)))
+        if not hit:
+            return None
+        name, sc, ec = hit
+        line = int(pos.get("line", 0))
+        return {"range": _range(line, sc, line, ec), "placeholder": name}
+
+    def _on_rename(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """textDocument/rename → WorkspaceEdit {changes: {uri: TextEdit[]}}.
+
+        Document-wide lexical rename (same scan as references): every
+        occurrence of the renameable identifier under the cursor is replaced.
+        Rejects invalid new names, keywords, and builtins with a JSON-RPC
+        error so the editor surfaces the refusal.
+        """
+        td = params.get("textDocument") or {}
+        uri = td.get("uri", "")
+        src = self.docs.get(uri, "")
+        pos = params.get("position") or {}
+        line = int(pos.get("line", 0))
+        character = int(pos.get("character", 0))
+        hit = renameable_at(src, line, character)
+        if not hit:
+            raise ValueError("rename: no renameable identifier at position")
+        name, _sc, _ec = hit
+        new = params.get("newName") or ""
+        if not _NEW_IDENT_RE.match(new):
+            raise ValueError(f"rename: invalid new name {new!r}")
+        if new in KEYWORDS or new in BUILTINS:
+            raise ValueError(f"rename: new name {new!r} is a keyword or builtin")
+        edits = [{
+            "range": _range(r["line"], r["col"], r["line"], r["end"]),
+            "newText": new,
+        } for r in collect_references(src, name)]
+        return {"changes": {uri: edits}}
 
     def _on_hover(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         td = params.get("textDocument") or {}

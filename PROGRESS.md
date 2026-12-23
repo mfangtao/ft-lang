@@ -62,13 +62,14 @@
 - **ACCEPTANCE 公开状态刷新（残留 2 文案 + 头部口径 + X4 #421）**：第 1 项 cProfile 零新子热点顺延 → 按清单第 2 项扫 ROADMAP Next（空）/issues（0 open）命中 ACCEPTANCE 三处失真 → ① 头部 `1.3.1`/`60/60` → **1.4.7/61/61**（E1/E9/Gates 表同步）② **残留 2**「可见性 pending + 循环依赖亦未做」划掉（实测已落：`ft/visibility.py` E202 `test_vis` 18 绿 + `ft/api.py` `import cycle` `test_import_cycle_error`）③ **X4**「#421 渐进类型未排期」→ checker v3–v7 已落（`test_checker_v2` 68 项、全仓 0 误报），仅 #429 宏策略仍 ⚠️；E9 测试口径 1496→**1514 collected（1473 passed + 41 skip，全量实跑）**，`docs/ROADMAP.md` Quality 行 60/60→61/61；acceptance2 **61/61**
 - **LSP `textDocument/formatting`（编辑器 format-on-save）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 扫 Next（空）/issues（0 open）/ACCEPTANCE（仅 #429 宏 non-goal + E4 环境 blocker）后主动探查 → 命中 `LSP.md` 限制节明列「未实现 formatting」（编辑器格式化不可用，真实可开发缺口）→ `_on_formatting` 全文档替换编辑（复用 `fmt_source`，style 归 formatter、忽略客户端 tabSize/insertSpaces；未打开/解析失败返回空编辑不报错）+ initialize 增 `documentFormattingProvider` + handle 接线；`test_lsp` 增 **4 项**（capabilities 断言 / 全替换编辑与 fmt_source 逐字节一致 / 已格式化 no-op / 坏语法与未打开空编辑）→ **26/26**，LSP.md 方法表+initialize+限制节同步；acceptance2 **61/61**
 - **LSP `textDocument/references`（查找引用）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append（~10%）零新热点按第 1 项自带条件顺延 → 扫 Next（空）/issues（0 open）/ACCEPTANCE（仅 non-goal #429 + E4 环境 blocker）后按清单第 2 项候选面「LSP 剩余限制」取第一项 references → `collect_references`（lexer 词法扫描 id/kw 全文档出现位置）+ `_on_references`（`Location[]`；`context.includeDeclaration:false` 去掉 F/R 声明点；无标识符 `[]`）+ initialize `referencesProvider` + handle 接线 + `__all__` 导出；`test_lsp` 增 **5 项**（capabilities / decl+calls / includeDeclaration 关 / 局部变量三处 / 无标识符空 + helper）→ **31/31**，LSP.md 方法表+initialize+限制节同步（未实现仅剩 rename/signatureHelp）；acceptance2 **61/61**
+- **LSP `textDocument/rename`（改名）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 按清单第 2 项候选面「LSP 剩余限制」取下一项 rename（references 上轮已为 rename 铺路）→ `renameable_at`（光标标识符 + 拒关键字/内建）+ `_on_prepare_rename`（`{range, placeholder}` 或 `null`）+ `_on_rename`（全文档词法替换复用 `collect_references` → `WorkspaceEdit {changes}`；新名非法/关键字/内建/无可改名标识符 → JSON-RPC error）+ initialize `renameProvider:{prepareProvider:True}` + handle 接线 + `__all__` 导出；`test_lsp` 增 **6 项**（capabilities / prepare range+placeholder / 拒关键字·内建·无标识符 / 全替换工作区编辑 / 局部变量三处 / 非法新名 error ×3 / 无标识符 error）→ **37/37**，LSP.md 方法表+initialize+限制节同步（未实现仅剩 signatureHelp）；acceptance2 **61/61**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
 1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-23 复测 `_exec_tern` tottime ~89% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本））
-2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 仅剩 X4 #429 宏策略（ROADMAP 明列 non-goal，需先定设计）+ E4 wasm 工具链为环境性 blocker 不可本地解；无 open issue；LSP 剩余限制（rename/signatureHelp、跨文件 definition）为候选打磨面（references 已落）
+2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 仅剩 X4 #429 宏策略（ROADMAP 明列 non-goal，需先定设计）+ E4 wasm 工具链为环境性 blocker 不可本地解；无 open issue；LSP 剩余限制（signatureHelp、跨文件 definition）为候选打磨面（references/rename 已落）
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -119,6 +120,7 @@
 > 已完成：`ACCEPTANCE 公开状态刷新`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 按清单第 2 项；头部 1.3.1/60/60→1.4.7/61/61、残留 2 可见性+循环依赖已落划掉、X4 #421 type checker v3–v7 已落、E9 1514 collected 实跑、docs/ROADMAP Quality 行同步；acceptance2 **61/61**）；清单第 2 项完成，剩余均为可选打磨项（#429 宏策略需先定设计）。
 > 已完成：`LSP textDocument/formatting`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 扫 Next/issues/ACCEPTANCE 后主动探查，命中 LSP.md 限制节明列未实现 formatting；`_on_formatting` 全文档替换复用 fmt_source + documentFormattingProvider，test_lsp 增 4 项 → 26/26，LSP.md 三处同步；acceptance2 **61/61**）；清单第 1 项 cProfile 无热点继续顺延。
 > 已完成：`LSP textDocument/references`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 按清单第 2 项候选面「LSP 剩余限制」取 references；`collect_references` 词法全文档扫描 + `_on_references` Location[] + includeDeclaration + referencesProvider，test_lsp 增 5 项 → 31/31，LSP.md 三处同步；acceptance2 **61/61**）；清单第 1 项 cProfile 无热点继续顺延，LSP 剩 rename/signatureHelp/跨文件 definition。
+> 已完成：`LSP textDocument/rename`（2026-12-23 第 1 项 cProfile 复测零新子热点顺延 → 按清单第 2 项候选面「LSP 剩余限制」取下一项 rename；`renameable_at`（拒关键字/内建）+ prepareRename `{range,placeholder}` + rename 全文档词法替换 WorkspaceEdit + 非法新名 JSON-RPC error + renameProvider capabilities，test_lsp 增 6 项 → **37/37**，LSP.md 三处同步（未实现仅剩 signatureHelp）；acceptance2 **61/61**）；清单第 1 项 cProfile 无热点继续顺延，LSP 剩 signatureHelp/跨文件 definition。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -181,6 +183,7 @@
 | 2026-12-23 ACCEPTANCE 公开状态刷新 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按优先级做清单第 2 项：扫 ROADMAP Next（空）/issues（0 open）后核对 ACCEPTANCE 发现三处公开失真（头部 1.3.1/60/60、残留 2 称可见性+循环依赖未做但实测已落、X4 称 #421 未排期但 checker v3–v7 已完成）；全部刷新为实测口径（1.4.7/61/61、1514 collected、#421 已落仅剩 #429），acceptance2 **61/61**，对齐「生态级 + 可开发」（公开状态失真会误导贡献者与生成器，刷新即文档可信度） | — |
 | 2026-12-23 LSP formatting | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 扫 Next/issues（0 open）/ACCEPTANCE（仅 non-goal #429 + 环境 blocker E4）后主动探查，命中 LSP.md 限制节明列「未实现 formatting」（编辑器 format-on-save 不可用的真实可开发缺口）；`_on_formatting` 全文档替换复用 `fmt_source`（坏语法/未打开返回空编辑不报错），test_lsp 增 4 项 → 26/26，acceptance2 **61/61**，直接对齐「可开发 + 生态级」（编辑器接入面从诊断/补全/跳转补齐到格式化） | — |
 | 2026-12-23 LSP references | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按清单第 2 项候选面「LSP 剩余限制」取第一项 references（非默认 VM 微优化）；`collect_references` + `_on_references` + `referencesProvider`，includeDeclaration 可关声明点，test_lsp 增 5 项 → 31/31，acceptance2 **61/61**，直接对齐「可开发 + 生态级」（编辑器接入面从格式化补齐到查找引用，为 rename 铺路） | — |
+| 2026-12-23 LSP rename | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按清单第 2 项候选面「LSP 剩余限制」取下一项 rename（非默认 VM 微优化；references 上轮刚为 rename 铺路）；`renameable_at` 拒关键字/内建 + prepareRename + 全文档词法替换 WorkspaceEdit + 非法新名/无标识符报 error，test_lsp 增 6 项 → 37/37，acceptance2 **61/61**，直接对齐「可开发 + 生态级」（编辑器接入面补齐改名，references/rename 形成闭环） | — |
 
 
 ## 执行约定（定时任务）

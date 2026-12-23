@@ -46,6 +46,7 @@ def test_initialize_capabilities():
     assert cap["definitionProvider"] is True
     assert cap["referencesProvider"] is True
     assert cap["hoverProvider"] is True
+    assert cap["renameProvider"] == {"prepareProvider": True}
     assert cap["documentFormattingProvider"] is True
     assert out[0]["result"]["serverInfo"]["name"] == "ft-lsp"
 
@@ -361,6 +362,123 @@ def test_collect_references_helper():
     # keyword F is matched as surface form
     fs = collect_references(src, "F")
     assert len(fs) == 2 and all(r["col"] == 0 for r in fs)
+
+
+# ---- rename ------------------------------------------------------------------
+
+def _prepare(h: LSPHandler, uri: str, line: int, char: int):
+    return h.handle({
+        "jsonrpc": "2.0", "id": 30, "method": "textDocument/prepareRename",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": line, "character": char}},
+    })[0]
+
+
+def _rename(h: LSPHandler, uri: str, line: int, char: int, new: str):
+    return h.handle({
+        "jsonrpc": "2.0", "id": 31, "method": "textDocument/rename",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": line, "character": char},
+                   "newName": new},
+    })[0]
+
+
+def _apply_edits(src: str, edits) -> str:
+    """Apply TextEdits (any order) by rewriting each target line."""
+    lines = src.split("\n")
+    for e in sorted(edits, key=lambda e: (e["range"]["start"]["line"],
+                                          e["range"]["start"]["character"]),
+                    reverse=True):
+        rng = e["range"]
+        sl, sc = rng["start"]["line"], rng["start"]["character"]
+        ec = rng["end"]["character"]
+        lines[sl] = lines[sl][:sc] + e["newText"] + lines[sl][ec:]
+    return "\n".join(lines)
+
+
+def test_prepare_rename_returns_range_and_placeholder():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///rn1.ft"
+    src = "F add(a,b)=a+b\nF main(){O(add(1,2))}\n"
+    _open(h, src, uri=uri)
+    out = _prepare(h, uri, 1, 11)  # `add` in the call
+    res = out["result"]
+    assert res is not None
+    assert res["placeholder"] == "add"
+    assert res["range"]["start"] == {"line": 1, "character": 11}
+    assert res["range"]["end"] == {"line": 1, "character": 14}
+
+
+def test_prepare_rename_rejects_keyword_and_builtin():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///rn2.ft"
+    _open(h, "F main(){O(1)}", uri=uri)
+    # `F` keyword at 0,0
+    assert _prepare(h, uri, 0, 0)["result"] is None
+    # `O` builtin at 0,9
+    assert _prepare(h, uri, 0, 9)["result"] is None
+    # no identifier at `{` (char 8)
+    assert _prepare(h, uri, 0, 8)["result"] is None
+
+
+def test_rename_produces_workspace_edit():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///rn3.ft"
+    src = "F add(a,b)=a+b\nF main(){O(add(1,2)) x=add(3,4)}\n"
+    _open(h, src, uri=uri)
+    out = _rename(h, uri, 1, 11, "sum2")
+    assert "error" not in out, out
+    changes = out["result"]["changes"]
+    assert uri in changes
+    edits = changes[uri]
+    assert len(edits) == 3  # decl + 2 calls
+    for e in edits:
+        assert e["newText"] == "sum2"
+        rng = e["range"]
+        assert rng["end"]["character"] > rng["start"]["character"]
+    got = _apply_edits(src, edits)
+    assert got == "F sum2(a,b)=a+b\nF main(){O(sum2(1,2)) x=sum2(3,4)}\n"
+
+
+def test_rename_local_variable():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///rn4.ft"
+    src = "F main(){x=1 y=x+1 O(x)}\n"
+    _open(h, src, uri=uri)
+    out = _rename(h, uri, 0, 9, "n")  # `x` at the assignment
+    assert "error" not in out, out
+    edits = out["result"]["changes"][uri]
+    assert len(edits) == 3
+    assert _apply_edits(src, edits) == "F main(){n=1 y=n+1 O(n)}\n"
+
+
+def test_rename_invalid_new_name_errors():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///rn5.ft"
+    _open(h, "F add(a,b)=a+b\nF main(){O(add(1,2))}\n", uri=uri)
+    # invalid identifier
+    out = _rename(h, uri, 1, 11, "1bad")
+    assert out.get("error"), out
+    # keyword target
+    out2 = _rename(h, uri, 1, 11, "F")
+    assert out2.get("error"), out2
+    # builtin target
+    out3 = _rename(h, uri, 1, 11, "O")
+    assert out3.get("error"), out3
+
+
+def test_rename_no_ident_errors():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///rn6.ft"
+    _open(h, "F main(){O(1)}", uri=uri)
+    out = _rename(h, uri, 0, 8, "foo")  # `{` has no identifier
+    assert out.get("error"), out
 
 
 # ---- hover -------------------------------------------------------------------
