@@ -7,7 +7,7 @@
 
 | Method | 类型 | 行为 |
 |---|---|---|
-| `initialize` | request | 返回 capabilities（sync/completion/definition/hover/formatting） |
+| `initialize` | request | 返回 capabilities（sync/completion/definition/references/hover/formatting） |
 | `initialized` | notification | 记录就绪状态 |
 | `shutdown` | request | 结果 `null`，进入可退出状态 |
 | `exit` | notification | 结束进程（`shutdown` 后 → 0，否则 → 1） |
@@ -17,6 +17,7 @@
 | `textDocument/didSave` | notification | 重新发布诊断 |
 | `textDocument/completion` | request | 关键字 + `BUILTINS` + 当前文档名字（best-effort） |
 | `textDocument/definition` | request | 跳到 `F`/`R` 声明（按 token 位置） |
+| `textDocument/references` | request | 当前文档内该标识符全部出现位置（`Location[]`）；`context.includeDeclaration:false` 可去掉 `F`/`R` 声明点；无标识符返回 `[]` |
 | `textDocument/hover` | request | 内置函数元数（`BUILTIN_ARITY`）/ 关键字 / 声明种类 |
 | `textDocument/formatting` | request | 全文档替换编辑，复用 `ft fmt`（`fmt_source`）；style由 formatter 决定，忽略客户端 `tabSize`/`insertSpaces`；文档未打开或解析失败返回空编辑（format-on-save 不报错） |
 
@@ -104,9 +105,10 @@ vim.api.nvim_create_autocmd("FileType", {
 
 - 文档同步为全量（不做增量 diff）
 - 补全不过滤前缀（客户端侧过滤）；作用域名字为文件级 best-effort
-- 定义跳转仅 `F`/`R` 名字（不做引用查找 / 重命名）
+- 定义跳转仅 `F`/`R` 名字（不做跨文件 definition）
+- references 为当前文档词法扫描（不做跨文件 / 作用域消歧；`includeDeclaration` 可关声明点）
 - hover 覆盖内置元数与关键字；用户函数仅显示种类
-- 未实现：`textDocument/references`、`rename`、`signatureHelp`
+- 未实现：`rename`、`signatureHelp`
 
 ## 进程内自测 / In-process tests
 

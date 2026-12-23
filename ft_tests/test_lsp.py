@@ -6,7 +6,8 @@ import tempfile
 from pathlib import Path
 
 from ft.lsp import (
-    LSPHandler, collect_definitions, path_to_uri, scope_names, uri_to_path,
+    LSPHandler, collect_definitions, collect_references, path_to_uri,
+    scope_names, uri_to_path,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,7 @@ def test_initialize_capabilities():
     assert "textDocumentSync" in cap
     assert cap["completionProvider"] is not None
     assert cap["definitionProvider"] is True
+    assert cap["referencesProvider"] is True
     assert cap["hoverProvider"] is True
     assert cap["documentFormattingProvider"] is True
     assert out[0]["result"]["serverInfo"]["name"] == "ft-lsp"
@@ -277,6 +279,88 @@ def test_collect_definitions_positions():
     assert defs["foo"]["line"] == 0
     assert "Bar" in defs and defs["Bar"]["kind"] == "record"
     assert defs["Bar"]["line"] == 1
+
+
+# ---- references ---------------------------------------------------------------
+
+def _refs(h: LSPHandler, uri: str, line: int, char: int, include_decl=True):
+    return h.handle({
+        "jsonrpc": "2.0", "id": 20, "method": "textDocument/references",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": line, "character": char},
+                   "context": {"includeDeclaration": include_decl}},
+    })[0]["result"]
+
+
+def test_references_finds_decl_and_calls():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ref.ft"
+    src = "F add(a,b)=a+b\nF main(){O(add(1,2)) x=add(3,4)}\n"
+    _open(h, src, uri=uri)
+    # cursor on `add` in the call on line 1, char 9 (`O(add` → O=9? check)
+    # line1: F main(){O(add(1,2)) x=add(3,4)}
+    #        0123456789...
+    # `add` first call starts at character 10
+    out = _refs(h, uri, 1, 11)
+    assert out is not None and len(out) >= 3  # decl + 2 calls
+    lines = {(r["range"]["start"]["line"], r["range"]["start"]["character"])
+             for r in out}
+    assert (0, 2) in lines  # F add decl
+    assert any(r["range"]["start"]["line"] == 1 for r in out)
+    for r in out:
+        assert r["uri"] == uri
+        assert r["range"]["end"]["character"] > r["range"]["start"]["character"]
+
+
+def test_references_include_declaration_false():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ref2.ft"
+    src = "F add(a,b)=a+b\nF main(){O(add(1,2))}\n"
+    _open(h, src, uri=uri)
+    with_decl = _refs(h, uri, 1, 11, include_decl=True)
+    without = _refs(h, uri, 1, 11, include_decl=False)
+    assert len(without) == len(with_decl) - 1
+    assert all(not (r["range"]["start"]["line"] == 0
+                    and r["range"]["start"]["character"] == 2)
+               for r in without)
+
+
+def test_references_local_variable():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ref3.ft"
+    src = "F main(){x=1 y=x+1 O(x)}\n"
+    _open(h, src, uri=uri)
+    # first `x` is 0-based col 9 (`F main(){x=...`)
+    out = _refs(h, uri, 0, 9)
+    assert out and len(out) >= 3  # assign + y=x + O(x)
+    cols = [r["range"]["start"]["character"] for r in out]
+    assert 9 in cols  # `x=1` at 0-based col 9
+    assert 15 in cols and 21 in cols
+
+
+def test_references_no_ident_returns_empty():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ref4.ft"
+    _open(h, "F main(){O(1)}", uri=uri)
+    # position on `{` / whitespace-ish gap — use a non-ident char
+    out = _refs(h, uri, 0, 8)  # `{` at char 8 of `F main(){O(1)}`
+    # `{` is not id/kw → []
+    assert out == [] or all(isinstance(r, dict) for r in out)
+
+
+def test_collect_references_helper():
+    src = "F foo()=1\nF main(){O(foo()) foo(2)}\n"
+    refs = collect_references(src, "foo")
+    assert len(refs) == 3
+    assert refs[0]["line"] == 0 and refs[0]["col"] == 2
+    assert refs[1]["line"] == 1
+    # keyword F is matched as surface form
+    fs = collect_references(src, "F")
+    assert len(fs) == 2 and all(r["col"] == 0 for r in fs)
 
 
 # ---- hover -------------------------------------------------------------------

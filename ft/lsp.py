@@ -2,7 +2,7 @@
 
 Supports initialize/initialized/shutdown/exit, diagnostics on open/change,
 completion (keywords + builtins + best-effort scope names), definition
-(F/R decls), hover (builtin arity), and formatting (`fmt_source`).
+(F/R decls), references, hover (builtin arity), and formatting (`fmt_source`).
 
 In-process use: construct `LSPHandler` and call `handle(msg)` — no editor
 or stdio required (see ft_tests/test_lsp.py).
@@ -24,7 +24,10 @@ from .errors import FTError
 from .lexer import Tok, lex
 from .parser import parse
 
-__all__ = ["LSPHandler", "serve_stdio", "path_to_uri", "uri_to_path"]
+__all__ = [
+    "LSPHandler", "serve_stdio", "path_to_uri", "uri_to_path",
+    "collect_definitions", "collect_references", "scope_names",
+]
 
 # CompletionItemKind
 _KIND_KEYWORD = 14
@@ -125,6 +128,28 @@ def collect_definitions(src: str) -> Dict[str, Dict[str, Any]]:
                 }
         i += 1
     return defs
+
+
+def collect_references(src: str, name: str) -> List[Dict[str, Any]]:
+    """All identifier/keyword-token occurrences of `name` (0-based positions).
+
+    Best-effort whole-document scan via the lexer (no scope analysis): good
+    enough for find-references / rename scaffolding on a single file.
+    """
+    try:
+        toks = lex(src)
+    except FTError:
+        return []
+    refs: List[Dict[str, Any]] = []
+    for t in toks:
+        if t.kind not in ("id", "kw") or not t.val:
+            continue
+        surface = _surface_form(src, t)
+        if surface != name:
+            continue
+        sl, sc = t.line - 1, t.col - 1
+        refs.append({"line": sl, "col": sc, "end": sc + len(name)})
+    return refs
 
 
 def scope_names(src: str) -> List[str]:
@@ -277,6 +302,8 @@ class LSPHandler:
                 return [self._response(msg_id, self._on_completion(params))]
             if method == "textDocument/definition":
                 return [self._response(msg_id, self._on_definition(params))]
+            if method == "textDocument/references":
+                return [self._response(msg_id, self._on_references(params))]
             if method == "textDocument/hover":
                 return [self._response(msg_id, self._on_hover(params))]
             if method == "textDocument/formatting":
@@ -313,6 +340,7 @@ class LSPHandler:
                     "resolveProvider": False,
                 },
                 "definitionProvider": True,
+                "referencesProvider": True,
                 "hoverProvider": True,
                 "documentFormattingProvider": True,
             },
@@ -489,6 +517,38 @@ class LSPHandler:
             "range": _range(d["line"], d["col"],
                             d["line"], d["col"] + len(name)),
         }
+
+    def _on_references(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """textDocument/references → Location[] of every occurrence of the
+        identifier under the cursor (current document).
+
+        `context.includeDeclaration` (default true) drops the F/R declaration
+        site when false. Returns [] when the position has no identifier.
+        """
+        td = params.get("textDocument") or {}
+        uri = td.get("uri", "")
+        src = self.docs.get(uri, "")
+        pos = params.get("position") or {}
+        line = int(pos.get("line", 0))
+        character = int(pos.get("character", 0))
+        hit = _ident_at(src, line, character)
+        if not hit:
+            return []
+        name, _sc, _ec = hit
+        ctx = params.get("context") or {}
+        include_decl = bool(ctx.get("includeDeclaration", True))
+        defs = collect_definitions(src)
+        decl = defs.get(name)
+        out: List[Dict[str, Any]] = []
+        for r in collect_references(src, name):
+            if (not include_decl and decl is not None
+                    and r["line"] == decl["line"] and r["col"] == decl["col"]):
+                continue
+            out.append({
+                "uri": uri,
+                "range": _range(r["line"], r["col"], r["line"], r["end"]),
+            })
+        return out
 
     def _on_hover(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         td = params.get("textDocument") or {}
