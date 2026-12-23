@@ -455,6 +455,92 @@ def test_references_no_ident_returns_empty():
     assert out == [] or all(isinstance(r, dict) for r in out)
 
 
+def test_references_cross_file_from_importer(tmp_path):
+    """References on an imported symbol also cover the declaration file."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F greet() s = \"hi\"\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(greet())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    main_uri = path_to_uri(str(main))
+    lib_uri = path_to_uri(str(lib))
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    # `greet` call on line 1: `F main(){O(greet())}` — char 11 starts greet
+    out = _refs(h, main_uri, 1, 11)
+    assert out, out
+    uris = {r["uri"] for r in out}
+    assert uris == {main_uri, lib_uri}
+    lib_lines = [(r["range"]["start"]["line"], r["range"]["start"]["character"])
+                 for r in out if r["uri"] == lib_uri]
+    assert lib_lines == [(0, 2)]  # the F greet declaration
+    main_hits = [(r["range"]["start"]["line"], r["range"]["start"]["character"])
+                 for r in out if r["uri"] == main_uri]
+    assert (1, 11) in main_hits
+
+
+def test_references_cross_file_from_declaration_with_importer_open(tmp_path):
+    """References on a declaration cover an open importing document too."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(helper())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    lib_uri = path_to_uri(str(lib))
+    main_uri = path_to_uri(str(main))
+    _open(h, lib.read_text(encoding="utf-8"), uri=lib_uri)
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    out = _refs(h, lib_uri, 0, 3)  # on `helper` in the decl
+    assert out, out
+    uris = {r["uri"] for r in out}
+    assert uris == {lib_uri, main_uri}
+    main_hits = [(r["range"]["start"]["line"], r["range"]["start"]["character"])
+                 for r in out if r["uri"] == main_uri]
+    # `F main(){O(helper())}` — `helper` starts at char 11
+    assert (1, 11) in main_hits
+
+
+def test_references_include_declaration_false_cross_file(tmp_path):
+    """includeDeclaration:false drops the cross-file declaration site too."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F greet() s = \"hi\"\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(greet())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    main_uri = path_to_uri(str(main))
+    lib_uri = path_to_uri(str(lib))
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    with_decl = _refs(h, main_uri, 1, 11, include_decl=True)
+    without = _refs(h, main_uri, 1, 11, include_decl=False)
+    assert len(without) == len(with_decl) - 1
+    assert all(not (r["uri"] == lib_uri
+                    and r["range"]["start"]["line"] == 0
+                    and r["range"]["start"]["character"] == 2)
+               for r in without)
+
+
+def test_references_local_stays_document_only(tmp_path):
+    """A local with no F/R declaration anywhere never leaves the document."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){x=1 O(x+helper())}\n',
+                    encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    main_uri = path_to_uri(str(main))
+    lib_uri = path_to_uri(str(lib))
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    out = _refs(h, main_uri, 1, 9)  # local `x` at the assignment
+    assert out, out
+    assert {r["uri"] for r in out} == {main_uri}
+    assert lib_uri not in {r["uri"] for r in out}
+    cols = [r["range"]["start"]["character"] for r in out]
+    assert 9 in cols  # `x=1` at 0-based col 9
+
+
 def test_collect_references_helper():
     src = "F foo()=1\nF main(){O(foo()) foo(2)}\n"
     refs = collect_references(src, "foo")

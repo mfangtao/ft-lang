@@ -792,12 +792,58 @@ class LSPHandler:
                 }
         return None
 
+    def _global_docs(self, uri: str, src: str, name: str
+                     ) -> Optional[Dict[str, Tuple[str, str]]]:
+        """Document set for a global F/R symbol: {normpath: (out_uri, text)}
+        including the current document — current doc ∪ import closure ∪ open
+        documents that import the declaration file (buffers win over disk).
+
+        None when the identifier is purely local (no F/R declaration in the
+        current doc or its closure) or the uri is not a file.
+        """
+        if not uri.startswith("file:"):
+            return None
+        cur = os.path.normpath(uri_to_path(uri))
+        decl_path: Optional[str] = cur if name in collect_definitions(src) else None
+        closure = self._import_texts(uri, src)
+        if decl_path is None:
+            for p, (_ou, text) in closure.items():
+                if name in collect_definitions(text):
+                    decl_path = p
+                    break
+        if decl_path is None:
+            return None
+        docs: Dict[str, Tuple[str, str]] = {cur: (uri, src)}
+        for p, (ou, text) in closure.items():
+            docs[p] = (ou, text)
+        for ou2, text2 in list(self.docs.items()):
+            if ou2 == uri or not ou2.startswith("file:"):
+                continue
+            p2 = os.path.normpath(uri_to_path(ou2))
+            if p2 == cur or p2 in closure:
+                continue  # already covered above
+            try:
+                from .visibility import collect_modules
+                entry2 = os.path.abspath(p2)
+                mods = collect_modules(text2, os.path.dirname(entry2),
+                                       root=entry2)
+            except Exception:
+                continue
+            if decl_path not in {os.path.normpath(f) for f in mods}:
+                continue  # does not import the declaration file
+            docs[p2] = (ou2, text2)
+        return docs
+
     def _on_references(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         """textDocument/references → Location[] of every occurrence of the
-        identifier under the cursor (current document).
+        identifier under the cursor.
 
-        `context.includeDeclaration` (default true) drops the F/R declaration
-        site when false. Returns [] when the position has no identifier.
+        Global symbols (F/R declared in the current document or its import
+        closure) scan the same document set as rename: current doc ∪ import
+        closure ∪ open importers of the declaration file. Local identifiers
+        stay current-document only. `context.includeDeclaration` (default
+        true) drops the F/R declaration site when false. Returns [] when the
+        position has no identifier.
         """
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
@@ -811,17 +857,23 @@ class LSPHandler:
         name, _sc, _ec = hit
         ctx = params.get("context") or {}
         include_decl = bool(ctx.get("includeDeclaration", True))
-        defs = collect_definitions(src)
-        decl = defs.get(name)
+        gdocs = self._global_docs(uri, src, name)
+        if gdocs is None:
+            docs: Dict[str, Tuple[str, str]] = {uri: (uri, src)}
+        else:
+            docs = gdocs
         out: List[Dict[str, Any]] = []
-        for r in collect_references(src, name):
-            if (not include_decl and decl is not None
-                    and r["line"] == decl["line"] and r["col"] == decl["col"]):
-                continue
-            out.append({
-                "uri": uri,
-                "range": _range(r["line"], r["col"], r["line"], r["end"]),
-            })
+        for _p, (out_uri, text) in docs.items():
+            decl = collect_definitions(text).get(name)
+            for r in collect_references(text, name):
+                if (not include_decl and decl is not None
+                        and r["line"] == decl["line"]
+                        and r["col"] == decl["col"]):
+                    continue
+                out.append({
+                    "uri": out_uri,
+                    "range": _range(r["line"], r["col"], r["line"], r["end"]),
+                })
         return out
 
     def _on_prepare_rename(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -873,43 +925,15 @@ class LSPHandler:
             } for r in collect_references(text, name)]
 
         changes: Dict[str, List[Dict[str, Any]]] = {uri: _edits(src)}
-        if not uri.startswith("file:"):
-            return {"changes": changes}
-        cur = os.path.normpath(uri_to_path(uri))
-        # global? F/R declaration in current doc or the import closure
-        decl_path: Optional[str] = cur if name in collect_definitions(src) else None
-        closure = self._import_texts(uri, src)
-        if decl_path is None:
-            for p, (_ou, text) in closure.items():
-                if name in collect_definitions(text):
-                    decl_path = p
-                    break
-        if decl_path is None:
+        gdocs = self._global_docs(uri, src, name)
+        if gdocs is None:
             return {"changes": changes}  # local identifier: current doc only
-        for _p, (ou, text) in closure.items():
+        for _p, (ou, text) in gdocs.items():
+            if ou == uri:
+                continue  # current document already edited above
             edits = _edits(text)
             if edits:
                 changes[ou] = edits
-        # open documents that import the declaration file (importer side;
-        # closed files outside the current closure are not scanned)
-        for ou2, text2 in list(self.docs.items()):
-            if ou2 == uri or not ou2.startswith("file:"):
-                continue
-            p2 = os.path.normpath(uri_to_path(ou2))
-            if p2 == cur or p2 in closure:
-                continue  # already covered above
-            try:
-                from .visibility import collect_modules
-                entry2 = os.path.abspath(p2)
-                mods = collect_modules(text2, os.path.dirname(entry2),
-                                       root=entry2)
-            except Exception:
-                continue
-            if decl_path not in {os.path.normpath(f) for f in mods}:
-                continue  # does not import the declaration file
-            edits = _edits(text2)
-            if edits:
-                changes[ou2] = edits
         return {"changes": changes}
 
     def _on_hover(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:

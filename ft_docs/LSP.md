@@ -17,7 +17,7 @@
 | `textDocument/didSave` | notification | 重新发布诊断 |
 | `textDocument/completion` | request | 关键字 + `BUILTINS` + 当前文档名字（best-effort） |
 | `textDocument/definition` | request | 跳到 `F`/`R` 声明（按 token 位置）；当前文档未声明时按 `I "..."` 导入闭包查找（含传递导入），未保存的打开缓冲优先于磁盘 |
-| `textDocument/references` | request | 当前文档内该标识符全部出现位置（`Location[]`）；`context.includeDeclaration:false` 可去掉 `F`/`R` 声明点；无标识符返回 `[]` |
+| `textDocument/references` | request | 该标识符全部出现位置（`Location[]`）；全局符号（当前文档或导入闭包有 `F`/`R` 声明）跨文件扫描——范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档，纯局部标识符仅当前文档；`context.includeDeclaration:false` 可去掉 `F`/`R` 声明点（含跨文件声明点）；无标识符返回 `[]` |
 | `textDocument/prepareRename` | request | 光标处可改名标识符的 `{range, placeholder}`；无标识符 / 关键字 / 内建返回 `null` |
 | `textDocument/rename` | request | 词法替换（同 references 扫描）→ `WorkspaceEdit {changes}`；全局符号（当前文档或导入闭包有 `F`/`R` 声明）时扩展到导入闭包 + 其它**已打开**且导入声明文件的文档（打开缓冲优先于磁盘），纯局部标识符仅当前文档；新名非法 / 是关键字或内建 / 光标无可改名标识符时报 JSON-RPC error |
 | `textDocument/hover` | request | 内置函数元数（`BUILTIN_ARITY`）/ 关键字 / 声明种类 |
@@ -109,7 +109,7 @@ vim.api.nvim_create_autocmd("FileType", {
 - 文档同步为全量（不做增量 diff）
 - 补全不过滤前缀（客户端侧过滤）；作用域名字为文件级 best-effort
 - 定义跳转仅 `F`/`R` 名字（跨文件 definition 覆盖 `I "..."` 导入闭包：当前文档优先，未声明再查导入文件，打开缓冲优先于磁盘）
-- references / signatureHelp 为当前文档词法扫描（`includeDeclaration` 可关声明点；signatureHelp 的 callee 解析不跨文件）；rename 已跨文件——范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档（**未打开且不在当前闭包内的兄弟导入方不扫描**；不做作用域消歧，同名局部遮蔽按词法全改；拒绝关键字与内建名）
+- references / signatureHelp 为词法扫描（signatureHelp 的 callee 解析不跨文件）；references 已跨文件——全局符号范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档（与 rename 同一 `_global_docs` 助手；**未打开且不在当前闭包内的兄弟导入方不扫描**）；rename 同范围（**不做作用域消歧，同名局部遮蔽按词法全改**；拒绝关键字与内建名）
 - hover 覆盖内置元数与关键字；用户函数仅显示种类（签名看 signatureHelp）
 
 ## 进程内自测 / In-process tests
