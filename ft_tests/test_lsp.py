@@ -217,6 +217,48 @@ def test_completion_keywords_builtins_scope():
     assert "args" in o_item.get("detail", "")
 
 
+def test_completion_import_closure(tmp_path):
+    """Completion offers public F/R names from the transitive import closure."""
+    deep = tmp_path / "deep.ft"
+    deep.write_text("F deep_fn() n = 1\n", encoding="utf-8")
+    lib = tmp_path / "lib.ft"
+    lib.write_text(
+        'I "deep.ft"\n'
+        "F lib_ok() n = 1\n"
+        "R Box{x:n}\n"
+        "F _priv() n = 2\n"   # private to lib (E202) — must not be offered
+        "F dup() n = 2\n",    # shadowed by main's own dup — one item only
+        encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text(
+        'I "lib.ft"\n'
+        "F dup() n = 1\n"
+        "F main(){O(lib_ok())}\n",
+        encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 9, "method": "textDocument/completion",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 2, "character": 5}},
+    })
+    items = out[0]["result"]["items"]
+    labels = [i["label"] for i in items]
+    assert "lib_ok" in labels, "imported F missing from completion"
+    assert "Box" in labels, "imported R missing from completion"
+    assert "deep_fn" in labels, "transitive import name missing"
+    assert "_priv" not in labels, "private import name must stay hidden"
+    assert labels.count("dup") == 1, "current-doc name must not duplicate"
+    dup = next(i for i in items if i["label"] == "dup")
+    assert dup.get("detail") == "local"  # current doc wins the label slot
+    f_item = next(i for i in items if i["label"] == "lib_ok")
+    assert f_item["kind"] == 3 and "lib.ft" in f_item.get("detail", "")
+    r_item = next(i for i in items if i["label"] == "Box")
+    assert r_item["kind"] == 22 and "imported record" in r_item.get("detail", "")
+
+
 # ---- definition --------------------------------------------------------------
 
 def test_definition_goto_fn():

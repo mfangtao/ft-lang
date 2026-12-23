@@ -40,6 +40,7 @@ _KIND_KEYWORD = 14
 _KIND_FUNCTION = 3
 _KIND_VARIABLE = 6
 _KIND_FIELD = 5
+_KIND_STRUCT = 22
 
 # DiagnosticSeverity
 _SEV_ERROR = 1
@@ -1455,6 +1456,17 @@ class LSPHandler:
             add(name, _KIND_FUNCTION, detail)
         for name in scope_names(src):
             add(name, _KIND_VARIABLE, "local")
+        # import-closure public F/R names (multi-file completion; open
+        # buffers win over disk; private `_` names stay hidden per E202)
+        for p, (_ou, text) in self._import_texts(uri, src).items():
+            fname = os.path.basename(p)
+            for name, d in collect_definitions(text).items():
+                if name.startswith("_"):
+                    continue
+                if d.get("kind") == "record":
+                    add(name, _KIND_STRUCT, f"imported record · {fname}")
+                else:
+                    add(name, _KIND_FUNCTION, f"imported · {fname}")
         # unused args kept for API stability / future prefix filtering
         _ = (line, character)
         return {"isIncomplete": False, "items": items}

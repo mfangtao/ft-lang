@@ -15,7 +15,7 @@
 | `textDocument/didChange` | notification | 全量同步（`textDocumentSync: 1`），刷新诊断 |
 | `textDocument/didClose` | notification | 清空该文档诊断 |
 | `textDocument/didSave` | notification | 重新发布诊断 |
-| `textDocument/completion` | request | 关键字 + `BUILTINS` + 当前文档名字（best-effort） |
+| `textDocument/completion` | request | 关键字 + `BUILTINS` + 当前文档名字 + 导入闭包公开 `F`/`R`（私有 `_` 名不列） |
 | `textDocument/definition` | request | 跳到光标标识符的绑定点：**局部/参数优先**（参数名、`V`/`for` 循环变量、赋值目标、模块级赋值 → 当前文档首个绑定位），否则 `F`/`R` 声明（按 token 位置）；当前文档未声明时按 `I "..."` 导入闭包查找（含传递导入），未保存的打开缓冲优先于磁盘 |
 | `textDocument/references` | request | 该标识符**同一绑定**的全部出现位置（`Location[]`）——作用域消歧：其它函数的同名局部、遮蔽绑定、字段访问 `p.x`、记录字段标签、类型标注不混入（光标落在这些非绑定位置时回退词法扫描）；模块级符号（当前文档或导入闭包有 `F`/`R` 声明）跨文件扫描——范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档，纯局部标识符仅当前文档；`context.includeDeclaration:false` 可去掉 `F`/`R` 声明点（含跨文件声明点）；无标识符返回 `[]` |
 | `textDocument/prepareRename` | request | 光标处可改名标识符的 `{range, placeholder}`；无标识符 / 关键字 / 内建 / 字段访问 / 记录字段标签 / 类型标注返回 `null` |
@@ -108,7 +108,7 @@ vim.api.nvim_create_autocmd("FileType", {
 ## 限制 / Limits（1.3.x 最小实现）
 
 - 文档同步为全量（不做增量 diff）
-- 补全不过滤前缀（客户端侧过滤）；作用域名字为文件级 best-effort
+- 补全不过滤前缀（客户端侧过滤）；作用域名字为文件级 best-effort；补全已含**导入闭包**的公开 `F`/`R` 名（当前文档 ∪ `I "..."` 传递闭包，打开缓冲优先于磁盘，私有 `_` 名按 E202 不列，当前文档同名标签优先），但不含导入文件的模块级赋值名
 - 定义跳转覆盖**局部绑定**（参数 / `V`/`for` 循环变量 / 赋值目标 / 模块级赋值 → 当前文档首个绑定位，与 references/rename 同一作用域模型）与 `F`/`R` 名字（跨文件 definition 覆盖 `I "..."` 导入闭包：当前文档优先，未声明再查导入文件，打开缓冲优先于磁盘）；字段访问/类型标注等非绑定位置不跳
 - signatureHelp 的 callee 解析已跨文件（当前文档 → 内建 → 导入闭包的 `F` 声明，打开缓冲优先于磁盘，本地遮蔽抑制导入）；references / rename 已**作用域消歧**——按 `F`/lambda 作用域解析绑定（模块 / 函数局部两层 + 参数、`V`/`for` 循环变量、赋值、嵌套 `F` 名），同名局部互不串、遮蔽绑定不误伤、字段访问/记录字段标签/类型标注不参与改名（这些位置的 rename 拒绝、references 回退词法）；作用域为词法近似（函数内任一处赋值即视为该函数局部，镜像 VM 槽位语义的静态化；编辑中途的不完整源码 best-effort）；references 已跨文件——模块级符号范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档（与 rename 同一 `_global_docs` 助手；**未打开且不在当前闭包内的兄弟导入方不扫描**）；rename 同范围（拒绝关键字与内建名）
 - hover 覆盖内置元数与关键字；用户函数显示**完整签名**（`F name(a, b: n) ret`，取自 `collect_signatures`，未标注参数/返回类型即省略）、记录显示**字段列表**（`collect_record_fields` 词法提取 `R Name{f, g: t}`，逐字段 `- f` / `- f: type`，空记录回退种类）；声明查询已跨文件——当前文档未声明时按导入闭包查找（打开缓冲优先于磁盘，本地遮蔽优先于导入）
