@@ -2,7 +2,8 @@
 
 Supports initialize/initialized/shutdown/exit, diagnostics on open/change,
 completion (keywords + builtins + best-effort scope names), definition
-(F/R decls), references, rename (prepare + document-wide workspace edit),
+(F/R decls, current document first then the `I "..."` import closure),
+references, rename (prepare + document-wide workspace edit),
 hover (builtin arity), signatureHelp (innermost call at the cursor), and
 formatting (`fmt_source`).
 
@@ -718,6 +719,13 @@ class LSPHandler:
         return {"isIncomplete": False, "items": items}
 
     def _on_definition(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """textDocument/definition → Location of the F/R declaration.
+
+        Current document first; when the name is not declared locally, walk
+        the `I "..."` import closure (same resolution as diagnostics) and
+        return the first imported module that declares it. Open buffers win
+        over disk for imported files (unsaved edits stay jumpable).
+        """
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
         src = self.docs.get(uri, "")
@@ -729,14 +737,51 @@ class LSPHandler:
             return None
         name, sc, ec = hit
         defs = collect_definitions(src)
-        if name not in defs:
+        if name in defs:
+            d = defs[name]
+            return {
+                "uri": uri,
+                "range": _range(d["line"], d["col"],
+                                d["line"], d["col"] + len(name)),
+            }
+        return self._definition_in_imports(uri, src, name)
+
+    def _definition_in_imports(self, uri: str, src: str,
+                               name: str) -> Optional[Dict[str, Any]]:
+        """Locate `name`'s F/R declaration in the import closure of `uri`."""
+        if not uri.startswith("file:"):
             return None
-        d = defs[name]
-        return {
-            "uri": uri,
-            "range": _range(d["line"], d["col"],
-                            d["line"], d["col"] + len(name)),
-        }
+        path = uri_to_path(uri)
+        if not path:
+            return None
+        try:
+            from .visibility import collect_modules
+            entry = os.path.abspath(path)
+            base = os.path.dirname(entry)
+            modules = collect_modules(src, base, root=entry)
+        except Exception:
+            return None
+        # open buffers keyed by normpath (unsaved edits win over disk)
+        open_bufs: Dict[str, Tuple[str, str]] = {}
+        for u, t in self.docs.items():
+            if u.startswith("file:"):
+                p = os.path.normpath(uri_to_path(u))
+                open_bufs.setdefault(p, (u, t))
+        for f, text in modules.items():
+            if f == os.path.normpath(entry):
+                continue  # current document already searched
+            out_uri = path_to_uri(f)
+            buf = open_bufs.get(f)
+            if buf is not None:
+                out_uri, text = buf  # unsaved buffer wins over disk
+            d = collect_definitions(text).get(name)
+            if d:
+                return {
+                    "uri": out_uri,
+                    "range": _range(d["line"], d["col"],
+                                    d["line"], d["col"] + len(name)),
+                }
+        return None
 
     def _on_references(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         """textDocument/references → Location[] of every occurrence of the

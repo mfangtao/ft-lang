@@ -282,6 +282,108 @@ def test_collect_definitions_positions():
     assert defs["Bar"]["line"] == 1
 
 
+def _defn(h: LSPHandler, uri: str, line: int, char: int):
+    return h.handle({
+        "jsonrpc": "2.0", "id": 8, "method": "textDocument/definition",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": line, "character": char}},
+    })[0]["result"]
+
+
+def test_definition_cross_file_import(tmp_path):
+    """Go-to-def on an imported symbol jumps into lib.ft, not null."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){O(helper())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    # `helper` on line 1: `F main(){O(helper())}` — char 10 is inside helper
+    loc = _defn(h, uri, 1, 11)
+    assert loc is not None, "imported symbol must resolve"
+    assert loc["uri"] == path_to_uri(str(lib))
+    assert loc["range"]["start"]["line"] == 0
+    assert loc["range"]["start"]["character"] == 2  # after `F `
+    assert loc["range"]["end"]["character"] == 8    # len("helper")=6 → 2+6
+
+
+def test_definition_prefers_local_over_import(tmp_path):
+    """A local declaration wins over the same name in the import closure."""
+    lib = tmp_path / "lib2.ft"
+    lib.write_text("F dup() n = 1\n", encoding="utf-8")
+    main = tmp_path / "main2.ft"
+    main.write_text('I "lib2.ft"\nF dup() n = 2\nF main(){O(dup())}\n',
+                    encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    # `dup()` call on line 2
+    loc = _defn(h, uri, 2, 11)
+    assert loc is not None
+    assert loc["uri"] == uri  # local decl, not lib2.ft
+    assert loc["range"]["start"]["line"] == 1
+
+
+def test_definition_transitive_import(tmp_path):
+    """Import closure is transitive: main → mid → deep."""
+    deep = tmp_path / "deep.ft"
+    deep.write_text("R Box{v}\n", encoding="utf-8")
+    mid = tmp_path / "mid.ft"
+    mid.write_text('I "deep.ft"\nF mk() n = 1\n', encoding="utf-8")
+    main = tmp_path / "main3.ft"
+    main.write_text('I "mid.ft"\nF main(){O(mk())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    loc_mk = _defn(h, uri, 1, 11)
+    assert loc_mk is not None and loc_mk["uri"] == path_to_uri(str(mid))
+    # cursor on `Box`… construct a use: open a doc that references Box via mid
+    # (Box is re-exported textually); jump from a direct reference
+    main2 = tmp_path / "main4.ft"
+    main2.write_text('I "deep.ft"\nF main(){v=Box{v:1} O(v)}\n', encoding="utf-8")
+    uri2 = path_to_uri(str(main2))
+    _open(h, main2.read_text(encoding="utf-8"), uri=uri2)
+    loc_box = _defn(h, uri2, 1, 12)  # inside `Box` of `Box{v:1}`
+    assert loc_box is not None
+    assert loc_box["uri"] == path_to_uri(str(deep))
+    assert loc_box["range"]["start"]["line"] == 0
+
+
+def test_definition_open_buffer_wins_over_disk(tmp_path):
+    """Unsaved edits in an open imported buffer are what jump-to resolves."""
+    lib = tmp_path / "lib3.ft"
+    lib.write_text("F old_name() n = 1\n", encoding="utf-8")
+    main = tmp_path / "main5.ft"
+    main.write_text('I "lib3.ft"\nF main(){O(new_name())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    # open lib buffer with a rename not yet saved
+    lib_uri = path_to_uri(str(lib))
+    _open(h, "F new_name() n = 1\n", uri=lib_uri)
+    loc = _defn(h, uri, 1, 11)
+    assert loc is not None
+    assert loc["uri"] == lib_uri
+    assert loc["range"]["start"]["line"] == 0
+
+
+def test_definition_no_import_still_null(tmp_path):
+    """No local decl and no imports → null (unchanged single-file behavior)."""
+    main = tmp_path / "plain.ft"
+    main.write_text("F main(){O(1)}\n", encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    # `1` is not an identifier; position on `O` (builtin, no F/R decl)
+    assert _defn(h, uri, 0, 10) is None
+
+
 # ---- references ---------------------------------------------------------------
 
 def _refs(h: LSPHandler, uri: str, line: int, char: int, include_decl=True):
