@@ -30,6 +30,7 @@ from .parser import parse
 __all__ = [
     "LSPHandler", "serve_stdio", "path_to_uri", "uri_to_path",
     "collect_definitions", "collect_references", "collect_signatures",
+    "collect_record_fields",
     "scope_names", "renameable_at", "local_definition",
 ]
 
@@ -705,6 +706,51 @@ def _read_type(toks: List[Tok], j: int) -> Tuple[str, int]:
             if depth == 0:
                 break
     return out, j
+
+
+def collect_record_fields(src: str) -> Dict[str, List[Tuple[str, str]]]:
+    """Map R declaration name → [(field, type)...] (type "" if unannotated).
+
+    Lexer-based (same tolerance as `collect_signatures`: only an
+    unterminated string aborts). First declaration of a name wins —
+    mirrors `collect_definitions`.
+    """
+    try:
+        toks = lex(src)
+    except FTError:
+        return {}
+    out: Dict[str, List[Tuple[str, str]]] = {}
+    i = 0
+    while i < len(toks) - 1:
+        t = toks[i]
+        if not (t.kind == "kw" and t.val == "R" and toks[i + 1].kind == "id"):
+            i += 1
+            continue
+        name = toks[i + 1].val
+        j = i + 2
+        fields: List[Tuple[str, str]] = []
+        if j < len(toks) and toks[j].kind == "op" and toks[j].val == "{":
+            j += 1
+            while (j < len(toks) and toks[j].kind != "eof"
+                   and not (toks[j].kind == "op" and toks[j].val == "}")):
+                if toks[j].kind != "id":
+                    j += 1
+                    continue
+                fname = toks[j].val
+                j += 1
+                ftype = ""
+                if (j < len(toks) and toks[j].kind == "op"
+                        and toks[j].val == ":"):
+                    j += 1
+                    ftype, j = _read_type(toks, j)
+                fields.append((fname, ftype))
+                if (j < len(toks) and toks[j].kind == "op"
+                        and toks[j].val == ","):
+                    j += 1
+        if name not in out:
+            out[name] = fields
+        i = max(j, i + 2)
+    return out
 
 
 def collect_signatures(src: str) -> Dict[str, Dict[str, Any]]:
@@ -1550,6 +1596,16 @@ class LSPHandler:
                     if s["ret"]:
                         decl += f" {s['ret']}"
                     value = f"```ft\n{decl}\n```\n· function"
+            elif kind == "record":
+                fields = collect_record_fields(src).get(name)
+                if fields:
+                    fl = "\n".join(
+                        f"- `{fn}`" + (f": `{ft}`" if ft else "")
+                        for fn, ft in fields)
+                    value = (f"**{name}** · record · "
+                             f"{len(fields)} field"
+                             + ("s" if len(fields) != 1 else "")
+                             + f"\n{fl}")
             return {
                 "contents": {"kind": "markdown", "value": value},
                 "range": _range(line, sc, line, ec),

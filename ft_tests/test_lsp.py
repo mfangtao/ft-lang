@@ -1137,17 +1137,45 @@ def test_hover_user_function_unannotated():
     assert "function" in val
 
 
-def test_hover_record_stays_kind():
+def test_hover_record_field_list():
     h = LSPHandler()
     _init(h)
     uri = "file:///hr.ft"
-    _open(h, "R Pt{x:n}\nF main(){O(1)}\n", uri=uri)
+    _open(h, "R Pt{x:n,y}\nF main(){O(1)}\n", uri=uri)
     hov = _hover(h, uri, 0, 3)
     assert hov is not None
     val = hov["contents"]["value"]
-    assert "Pt" in val
-    assert "record" in val
+    assert "**Pt** · record · 2 fields" in val
+    assert "- `x`: `n`" in val
+    assert "- `y`" in val
     assert "F Pt" not in val
+
+
+def test_hover_record_use_site_and_generic_field():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///hg.ft"
+    _open(h, "R Box{xs:list<int>,tag}\n"
+             "F main(){V b Box{xs:[1],tag:\"t\"}\nO(b)}\n", uri=uri)
+    # RecLit use site on line 1 (`Box` at col 13)
+    hov = _hover(h, uri, 1, 14)
+    assert hov is not None
+    val = hov["contents"]["value"]
+    assert "**Box** · record · 2 fields" in val
+    assert "- `xs`: `list<int>`" in val
+    assert "- `tag`" in val
+
+
+def test_hover_record_unannotated_empty_fallback():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///he.ft"
+    _open(h, "R E{}\nF main(){O(1)}\n", uri=uri)
+    hov = _hover(h, uri, 0, 2)
+    assert hov is not None
+    val = hov["contents"]["value"]
+    assert "**E** · record" in val
+    assert "fields" not in val
 
 
 # ---- signatureHelp -------------------------------------------------------------
