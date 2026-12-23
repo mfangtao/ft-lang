@@ -3,7 +3,8 @@
 Supports initialize/initialized/shutdown/exit, diagnostics on open/change,
 completion (keywords + builtins + best-effort scope names), definition
 (F/R decls), references, rename (prepare + document-wide workspace edit),
-hover (builtin arity), and formatting (`fmt_source`).
+hover (builtin arity), signatureHelp (innermost call at the cursor), and
+formatting (`fmt_source`).
 
 In-process use: construct `LSPHandler` and call `handle(msg)` — no editor
 or stdio required (see ft_tests/test_lsp.py).
@@ -27,8 +28,8 @@ from .parser import parse
 
 __all__ = [
     "LSPHandler", "serve_stdio", "path_to_uri", "uri_to_path",
-    "collect_definitions", "collect_references", "scope_names",
-    "renameable_at",
+    "collect_definitions", "collect_references", "collect_signatures",
+    "scope_names", "renameable_at",
 ]
 
 # CompletionItemKind
@@ -168,6 +169,199 @@ def collect_references(src: str, name: str) -> List[Dict[str, Any]]:
         sl, sc = t.line - 1, t.col - 1
         refs.append({"line": sl, "col": sc, "end": sc + len(name)})
     return refs
+
+
+def _sig_label(name: str, parts: List[str]) -> Tuple[str, List[List[int]]]:
+    """Signature label `name(p1, p2)` + per-parameter [start, end] offsets."""
+    label = name + "("
+    ranges: List[List[int]] = []
+    for i, p in enumerate(parts):
+        if i:
+            label += ", "
+        st = len(label)
+        label += p
+        ranges.append([st, len(label)])
+    label += ")"
+    return label, ranges
+
+
+def _read_type(toks: List[Tok], j: int) -> Tuple[str, int]:
+    """Read a type (`id` or `id<...>`) at token index j → (text, next_index)."""
+    if j >= len(toks) or toks[j].kind != "id":
+        return "", j
+    out = toks[j].val
+    j += 1
+    if j < len(toks) and toks[j].kind == "op" and toks[j].val == "<":
+        depth = 0
+        while j < len(toks):
+            t = toks[j]
+            out += t.val
+            if t.kind == "op" and t.val == "<":
+                depth += 1
+            elif t.kind == "op" and t.val == ">":
+                depth -= 1
+            j += 1
+            if depth == 0:
+                break
+    return out, j
+
+
+def collect_signatures(src: str) -> Dict[str, Dict[str, Any]]:
+    """Map F declaration names → {params: [(name, type)...], ret: str}.
+
+    Lexer-based (works on partially-typed documents; only an unterminated
+    string aborts). First declaration of a name wins — mirrors
+    `collect_definitions`. Return type is the bare type between `)` and
+    `=`/`{`/`->`, exactly what `parse_fn` accepts.
+    """
+    try:
+        toks = lex(src)
+    except FTError:
+        return {}
+    sigs: Dict[str, Dict[str, Any]] = {}
+    i = 0
+    while i < len(toks) - 1:
+        t = toks[i]
+        if not (t.kind == "kw" and t.val == "F" and toks[i + 1].kind == "id"):
+            i += 1
+            continue
+        name = toks[i + 1].val
+        j = i + 2
+        params: List[Tuple[str, str]] = []
+        ret = ""
+        if j < len(toks) and toks[j].kind == "op" and toks[j].val == "(":
+            j += 1
+            while (j < len(toks)
+                   and not (toks[j].kind == "op" and toks[j].val == ")")):
+                if toks[j].kind != "id":
+                    j += 1
+                    continue
+                pname = toks[j].val
+                j += 1
+                ptype = ""
+                if (j < len(toks) and toks[j].kind == "op"
+                        and toks[j].val == ":"):
+                    j += 1
+                    ptype, j = _read_type(toks, j)
+                params.append((pname, ptype))
+                if (j < len(toks) and toks[j].kind == "op"
+                        and toks[j].val == ","):
+                    j += 1
+            if j < len(toks):  # at ')'
+                j += 1
+                ret, j = _read_type(toks, j)
+        if name not in sigs:
+            sigs[name] = {"params": params, "ret": ret, "line": t.line}
+        i = max(j, i + 2)
+    return sigs
+
+
+def _code_chars(src: str, start: int, end: int):
+    """Yield (offset, char) for code positions in [start, end).
+
+    Skips string literals (with escapes) and `//`/`#` comments; a `#`
+    glued to an identifier (`name#a1` anchor) stays code, matching the
+    lexer's anchor rule.
+    """
+    i = start
+    n = len(src)
+    in_str = False
+    while i < end:
+        c = src[i]
+        if in_str:
+            if c == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            i += 1
+            continue
+        if c == '"':
+            in_str = True
+            i += 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            while i < end and src[i] != "\n":
+                i += 1
+            continue
+        if c == "#":
+            prev = src[i - 1] if i > 0 else ""
+            nxt = src[i + 1] if i + 1 < n else ""
+            if (prev.isalnum() or prev == "_") and nxt.isalnum():
+                i += 1  # anchor char inside ident
+                continue
+            while i < end and src[i] != "\n":
+                i += 1
+            continue
+        yield i, c
+        i += 1
+
+
+def _ident_before(src: str, p: int) -> str:
+    """Identifier glued immediately before offset p (call callee), or "".
+
+    Accepts the stable-anchor form `name#a1` (stripped to `name`, matching
+    the lexer's token value). Requires no whitespace before `(` — FT's
+    call-glue rule (`parse_postfix` breaks on ws before `(`).
+    """
+    j = p - 1
+    if j < 0 or not (src[j].isalnum() or src[j] == "_"):
+        return ""
+    while j >= 0 and (src[j].isalnum() or src[j] == "_"):
+        j -= 1
+    if j >= 0 and src[j] == "#":  # name#a1 anchor
+        k = j - 1
+        if k >= 0 and (src[k].isalnum() or src[k] == "_"):
+            j = k
+            while j >= 0 and (src[j].isalnum() or src[j] == "_"):
+                j -= 1
+    name = src[j + 1:p]
+    if not name or not (name[0].isalpha() or name[0] == "_"):
+        return ""
+    return name.split("#", 1)[0]
+
+
+def _count_args(src: str, p: int, end: int) -> int:
+    """Top-level commas between `(` at p and offset end (strings/comments
+    skipped; commas nested in ()/[]/{} do not count)."""
+    depth = 0
+    commas = 0
+    for _i, c in _code_chars(src, p + 1, end):
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            if depth > 0:
+                depth -= 1
+        elif c == "," and depth == 0:
+            commas += 1
+    return commas
+
+
+def _call_context(src: str, line: int, character: int
+                  ) -> Optional[Tuple[str, int]]:
+    """(callee, active_param) for the innermost call enclosing the cursor.
+
+    Walks the unclosed-`(` stack innermost-first so nested calls win;
+    returns None when the cursor is not inside any glued call.
+    """
+    lines = src.split("\n")
+    if line >= len(lines) or line < 0:
+        return None
+    character = max(character, 0)
+    offset = (sum(len(x) + 1 for x in lines[:line])
+              + min(character, len(lines[line])))
+    stack: List[int] = []
+    for i, c in _code_chars(src, 0, offset):
+        if c == "(":
+            stack.append(i)
+        elif c == ")":
+            if stack:
+                stack.pop()
+    for p in reversed(stack):
+        callee = _ident_before(src, p)
+        if callee:
+            return callee, _count_args(src, p, offset)
+    return None
 
 
 def scope_names(src: str) -> List[str]:
@@ -328,6 +522,8 @@ class LSPHandler:
                 return [self._response(msg_id, self._on_rename(params))]
             if method == "textDocument/hover":
                 return [self._response(msg_id, self._on_hover(params))]
+            if method == "textDocument/signatureHelp":
+                return [self._response(msg_id, self._on_signature_help(params))]
             if method == "textDocument/formatting":
                 return [self._response(msg_id, self._on_formatting(params))]
             if msg_id is not None:
@@ -365,6 +561,7 @@ class LSPHandler:
                 "referencesProvider": True,
                 "renameProvider": {"prepareProvider": True},
                 "hoverProvider": True,
+                "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
                 "documentFormattingProvider": True,
             },
             "serverInfo": {"name": "ft-lsp", "version": __version__},
@@ -654,6 +851,68 @@ class LSPHandler:
                 "range": _range(line, sc, line, ec),
             }
         return None
+
+    def _on_signature_help(self, params: Dict[str, Any]
+                           ) -> Optional[Dict[str, Any]]:
+        """textDocument/signatureHelp → SignatureHelp for the call at cursor.
+
+        Best-effort (current document): user `F` declarations from
+        `collect_signatures`, otherwise builtins from `BUILTIN_ARITY`
+        (generic `p1..pn` / `...` / `pN?` slots). `activeParameter` counts
+        top-level commas inside the innermost glued call — commas in
+        strings, comments, and nested ()/[]/{} do not count. No enclosing
+        call or unknown callee → null.
+        """
+        td = params.get("textDocument") or {}
+        uri = td.get("uri", "")
+        src = self.docs.get(uri, "")
+        pos = params.get("position") or {}
+        line = int(pos.get("line", 0))
+        character = int(pos.get("character", 0))
+        ctx = _call_context(src, line, character)
+        if ctx is None:
+            return None
+        callee, active = ctx
+
+        parts: List[str] = []
+        doc: Optional[str] = None
+        sigs = collect_signatures(src)
+        if callee in sigs:
+            s = sigs[callee]
+            parts = [f"{n}: {t}" if t else n for n, t in s["params"]]
+            lines = src.split("\n")
+            if 1 <= s["line"] <= len(lines):
+                doc = lines[s["line"] - 1].strip()
+        elif callee in BUILTIN_ARITY:
+            lo, hi = BUILTIN_ARITY[callee]
+            parts = [f"p{i}" for i in range(1, lo + 1)]
+            if hi is None:
+                parts.append("...")
+            elif hi > lo:
+                parts += [f"p{i}?" for i in range(lo + 1, hi + 1)]
+            if hi is None:
+                arity = f"{lo}+ args"
+            elif lo == hi:
+                arity = f"{lo} arg" + ("" if lo == 1 else "s")
+            else:
+                arity = f"{lo}–{hi} args"
+            doc = f"builtin · {arity}"
+        else:
+            return None
+
+        label, ranges = _sig_label(callee, parts)
+        if ranges:
+            active = min(active, len(ranges) - 1)
+        else:
+            active = 0
+        sig: Dict[str, Any] = {
+            "label": label,
+            "parameters": [{"label": r} for r in ranges],
+        }
+        if doc:
+            sig["documentation"] = doc
+        return {"signatures": [sig], "activeSignature": 0,
+                "activeParameter": active}
 
     def _on_formatting(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         """textDocument/formatting → full-document replace via `fmt_source`.

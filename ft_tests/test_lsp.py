@@ -6,8 +6,8 @@ import tempfile
 from pathlib import Path
 
 from ft.lsp import (
-    LSPHandler, collect_definitions, collect_references, path_to_uri,
-    scope_names, uri_to_path,
+    LSPHandler, collect_definitions, collect_references, collect_signatures,
+    path_to_uri, scope_names, uri_to_path,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -514,6 +514,137 @@ def test_hover_keyword():
     hov = out[0]["result"]
     assert hov is not None
     assert "return" in hov["contents"]["value"]
+
+
+# ---- signatureHelp -------------------------------------------------------------
+
+def _sig(h: LSPHandler, uri: str, line: int, char: int):
+    return h.handle({
+        "jsonrpc": "2.0", "id": 50, "method": "textDocument/signatureHelp",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": line, "character": char}},
+    })[0]["result"]
+
+
+def test_signature_help_capabilities():
+    h = LSPHandler()
+    out = h.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": {"capabilities": {}}})
+    cap = out[0]["result"]["capabilities"]
+    sh = cap["signatureHelpProvider"]
+    assert sh["triggerCharacters"] == ["(", ","]
+
+
+def test_signature_user_function_params_and_active():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sg1.ft"
+    src = "F add(a, b: n) n = a+b\nF main(){O(add(1, 2))}\n"
+    _open(h, src, uri=uri)
+    # line1: F main(){O(add(1, 2))} — cursor just after the top-level comma
+    line1 = src.split("\n")[1]
+    res = _sig(h, uri, 1, line1.index(",") + 1)
+    assert res is not None
+    sig = res["signatures"][0]
+    assert sig["label"] == "add(a, b: n)"
+    assert sig["parameters"][0]["label"] == [4, 5]      # `a`
+    assert sig["parameters"][1]["label"] == [7, 11]     # `b: n`
+    assert "F add(a, b: n) n = a+b" in sig["documentation"]
+    assert res["activeParameter"] == 1
+    assert res["activeSignature"] == 0
+    # cursor right after `add(` → first parameter
+    res0 = _sig(h, uri, 1, line1.index("add(") + 4)
+    assert res0["activeParameter"] == 0
+
+
+def test_signature_builtin_arity():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sg2.ft"
+    src = "F main(){O(len([1,2]))}\n"
+    _open(h, src, uri=uri)
+    line0 = src.split("\n")[0]
+    res = _sig(h, uri, 0, line0.index("len(") + 4)
+    sig = res["signatures"][0]
+    assert sig["label"] == "len(p1)"
+    assert sig["parameters"] == [{"label": [4, 6]}]
+    assert "builtin" in sig["documentation"]
+    assert res["activeParameter"] == 0
+    # variadic builtin: min(1, ...) — activeParameter clamps into range
+    src2 = "F main(){O(min(1, 2, 3))}\n"
+    uri2 = "file:///sg2b.ft"
+    _open(h, src2, uri=uri2)
+    l2 = src2.split("\n")[0]
+    res2 = _sig(h, uri2, 0, l2.index(", 3") + 1)
+    assert res2["signatures"][0]["label"] == "min(p1, ...)"
+    assert res2["activeParameter"] == 1  # clamped to last slot
+
+
+def test_signature_nested_call_innermost_wins():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sg3.ft"
+    src = "F add(a, b)=a+b\nF main(){O(add(1, add(2, 3)))}\n"
+    _open(h, src, uri=uri)
+    line1 = src.split("\n")[1]
+    # cursor after the comma inside the INNER add(2, 3)
+    inner = line1.index("add(2") + 5  # after `add(2,`
+    res = _sig(h, uri, 1, inner + line1[inner:].index(",") + 1)
+    assert res["signatures"][0]["label"] == "add(a, b)"
+    # count commas from inner `(` only → 1
+    assert res["activeParameter"] == 1
+
+
+def test_signature_commas_in_strings_and_nested_do_not_count():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sg4.ft"
+    # t("a,b", [1, 2], 3) — string comma + bracket comma are not separators
+    src = 'F t(a, b, c)=a\nF main(){t("a,b", [1, 2], 3)}\n'
+    _open(h, src, uri=uri)
+    line1 = src.split("\n")[1]
+    res = _sig(h, uri, 1, line1.index("3)") )  # cursor before final `3`
+    assert res["signatures"][0]["label"] == "t(a, b, c)"
+    assert res["activeParameter"] == 2  # two real separators before `3`
+    # builtin with exactly 2 slots: over-typed commas clamp to the last slot
+    src2 = 'F main(){P("a,b", 1, 2)}\n'
+    uri2 = "file:///sg4b.ft"
+    _open(h, src2, uri=uri2)
+    l2 = src2.split("\n")[0]
+    res2 = _sig(h, uri2, 0, l2.index("2)") )
+    assert res2["activeParameter"] == 1  # clamped, never out of range
+
+
+def test_signature_null_outside_call_or_unknown_callee():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sg5.ft"
+    src = "F main(){O(1)}\n"
+    _open(h, src, uri=uri)
+    assert _sig(h, uri, 0, 0) is None          # start of file
+    assert _sig(h, uri, 0, 8) is None          # on `{`, no enclosing call
+    src2 = "F main(){zzz(1)}\n"
+    uri2 = "file:///sg5b.ft"
+    _open(h, src2, uri=uri2)
+    l2 = src2.split("\n")[0]
+    assert _sig(h, uri2, 0, l2.index("zzz(") + 4) is None  # unknown callee
+
+
+def test_collect_signatures_helper():
+    sigs = collect_signatures(
+        "F f(a: n, xs: list<n>) list<n> = xs\n"
+        "F g() = 1\n"
+        "F f(a) n = a\n"          # second `f` does not win (first decl wins)
+        "F h(a\n"                  # unterminated params → empty params, no crash
+    )
+    assert sigs["f"]["params"] == [("a", "n"), ("xs", "list<n>")]
+    assert sigs["f"]["ret"] == "list<n>"
+    assert sigs["f"]["line"] == 1
+    assert sigs["g"]["params"] == [] and sigs["g"]["ret"] == ""
+    assert len(sigs["f"]["params"]) == 2  # first decl wins
+    assert sigs["h"]["params"] == [("a", "")]  # partial decl keeps what parsed
+    # unterminated string → lexer error → empty map, no raise
+    assert collect_signatures('F bad(s = "unterminated') == {}
 
 
 # ---- helpers -----------------------------------------------------------------

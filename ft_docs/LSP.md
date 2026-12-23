@@ -7,7 +7,7 @@
 
 | Method | 类型 | 行为 |
 |---|---|---|
-| `initialize` | request | 返回 capabilities（sync/completion/definition/references/rename/hover/formatting） |
+| `initialize` | request | 返回 capabilities（sync/completion/definition/references/rename/hover/signatureHelp/formatting） |
 | `initialized` | notification | 记录就绪状态 |
 | `shutdown` | request | 结果 `null`，进入可退出状态 |
 | `exit` | notification | 结束进程（`shutdown` 后 → 0，否则 → 1） |
@@ -21,6 +21,7 @@
 | `textDocument/prepareRename` | request | 光标处可改名标识符的 `{range, placeholder}`；无标识符 / 关键字 / 内建返回 `null` |
 | `textDocument/rename` | request | 全文档词法替换（同 references 扫描）→ `WorkspaceEdit {changes}`；新名非法 / 是关键字或内建 / 光标无可改名标识符时报 JSON-RPC error |
 | `textDocument/hover` | request | 内置函数元数（`BUILTIN_ARITY`）/ 关键字 / 声明种类 |
+| `textDocument/signatureHelp` | request | 光标处最内层调用的签名：当前文档 `F` 声明（参数名+类型+声明行）优先，否则内建元数标签（`p1..pn`/`...`/`pN?`）；`activeParameter` 按顶层逗号计数（字符串/注释/嵌套括号内逗号不计），超出范围钳到最后一个参数；无包裹调用或未知 callee 返回 `null`；触发字符 `(` `,` |
 | `textDocument/formatting` | request | 全文档替换编辑，复用 `ft fmt`（`fmt_source`）；style由 formatter 决定，忽略客户端 `tabSize`/`insertSpaces`；文档未打开或解析失败返回空编辑（format-on-save 不报错） |
 
 诊断复用 `ft.checker.check_source`（含词法/语法错误 E004/E005），
@@ -108,9 +109,8 @@ vim.api.nvim_create_autocmd("FileType", {
 - 文档同步为全量（不做增量 diff）
 - 补全不过滤前缀（客户端侧过滤）；作用域名字为文件级 best-effort
 - 定义跳转仅 `F`/`R` 名字（不做跨文件 definition）
-- references / rename 为当前文档词法扫描（不做跨文件 / 作用域消歧；`includeDeclaration` 可关声明点；rename 拒绝关键字与内建名）
-- hover 覆盖内置元数与关键字；用户函数仅显示种类
-- 未实现：`signatureHelp`
+- references / rename / signatureHelp 为当前文档词法扫描（不做跨文件 / 作用域消歧；`includeDeclaration` 可关声明点；rename 拒绝关键字与内建名；signatureHelp 的 callee 解析不跨文件）
+- hover 覆盖内置元数与关键字；用户函数仅显示种类（签名看 signatureHelp）
 
 ## 进程内自测 / In-process tests
 
