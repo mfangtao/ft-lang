@@ -65,7 +65,7 @@ jobs:
       actions: write  # clear stale github-pages artifacts on re-run
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Prepare site
@@ -90,16 +90,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # deploy-pages fails on API propagation lag ("Found 0 artifact(s)");
-          # wait until exactly one github-pages artifact is visible.
-          for i in $(seq 1 36); do
+          # deploy-pages fails on API propagation lag ("Found 0 artifact(s)"):
+          # its internal read can disagree with `gh api` for seconds (observed
+          # 1 → 0 within 130ms), so require 3 consecutive reads of exactly 1
+          # (~10s stable across replicas) before deploying.
+          stable=0
+          for i in $(seq 1 40); do
             n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
               --jq '[.artifacts[] | select(.name=="github-pages")] | length')
-            echo "attempt ${i}: ${n} github-pages artifact(s)"
-            if [ "$n" = "1" ]; then exit 0; fi
+            echo "attempt ${i}: ${n} github-pages artifact(s) (stable=${stable})"
+            if [ "$n" = "1" ]; then
+              stable=$((stable + 1))
+              if [ "$stable" -ge 3 ]; then exit 0; fi
+            else
+              stable=0
+            fi
             sleep 5
           done
-          echo "github-pages artifact not visible (exactly 1) in time"
+          echo "github-pages artifact not stably visible (exactly 1 ×3) in time"
           exit 1
-      - id: deployment
+      - name: Deploy to GitHub Pages
+        id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Retry deploy to GitHub Pages
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
