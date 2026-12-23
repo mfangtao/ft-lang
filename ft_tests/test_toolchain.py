@@ -357,6 +357,24 @@ def test_release_o2_flags():
         assert "/O2" in cmd and "/std:c11" in cmd, cmd
 
 
+# ---- breaking-change policy (#410) ------------------------------------------
+
+def test_breaking_policy_doc():
+    """ft_docs/BREAKING.md (#410): policy must state version semantics,
+    what counts as breaking, the deprecation flow, and the 1.x stability
+    promise; CONTRIBUTING must point at it."""
+    text = (ROOT / "ft_docs" / "BREAKING.md").read_text(encoding="utf-8")
+    for needle in (
+        "MAJOR", "MINOR", "PATCH",
+        "什么算破坏性变更", "什么不算破坏性",
+        "弃用流程", "1.x 稳定性承诺",
+        "acceptance2", "AGENT_CARD",
+    ):
+        assert needle in text, f"BREAKING.md missing {needle!r}"
+    contrib = (ROOT / "ft_docs" / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "BREAKING.md" in contrib, "CONTRIBUTING must link BREAKING.md"
+
+
 if __name__ == "__main__":
     import sys as _sys
     _sys.path.insert(0, str(ROOT))

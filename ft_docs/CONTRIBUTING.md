@@ -49,6 +49,7 @@ Also check:
 - [ ] `python ft_bench/acceptance2.py` green
 - [ ] SPEC.md / AGENT_CARD.md updated if the surface changed
 - [ ] CHANGELOG entry under Unreleased
+- [ ] breaking change? follow [BREAKING.md](BREAKING.md) (deprecation → next MAJOR)
 ```
 
 ## Local commands
@@ -73,3 +74,10 @@ formatter (`ft fmt`) is the canonical shape — do not hand-fight it.
 Runtime and checker diagnostics carry `line:col` and a stable code
 (`E001`–`E005`, `W101`–`W104`; see `ft_docs/DIAG_CODES.md`). New checks get a
 new code — never invent a free-form string without a code.
+
+## Breaking changes
+
+Removals or meaning changes to published surface (syntax, builtins, CLI
+flags, diagnostic codes, output formats) must follow
+[BREAKING.md](BREAKING.md): deprecate in a MINOR with a migration line,
+remove only in the next MAJOR with a CHANGELOG before/after.
