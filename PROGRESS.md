@@ -60,13 +60,14 @@
 - **发布流程 runbook #437（批次表 X5 收口）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append 零新热点按第 1 项顺延 → 扫 Next/ACCEPTANCE 命中 X5 最后残留 ⚠️ #437 → **`ft_docs/RELEASE_RUNBOOK.md`**（前置 TAP_TOKEN/版本真源 → Pre-flight 清单（CHANGELOG·version.py·acceptance2·README 徽章·CI 绿再 tag）→ `git tag vX.Y.Z` 触发 `release.yml` 三 job 表 + `workflow_call` bump-taps → Post-flight 资产/tap 验证与 `bump_taps.py` 本地补救 → 失败模式速查（CI 红禁打 tag/无资产/缺 TAP_TOKEN/uncommitted/tag 打错））+ **`test_toolchain::test_release_runbook`**（13 个必含片段 + workflow/bump_taps 文件存在 + CONTRIBUTING 链）挂 acceptance2；CONTRIBUTING checklist/「Cutting a release」专节、BREAKING 关联、README×2 文档链同步；ACCEPTANCE X5 全 ✅（#436+#437）；acceptance2 **61/61**
 - **多文件诊断归属（ft check + LSP）**：cProfile 复测 fib22 `_exec_tern` tottime ~88%、子热点仅 pop/append 零新热点按第 1 项顺延 → 扫 ROADMAP Next（空）/issues（0 open）→ 探查发现真实用户可见缺口：① `ft check main.ft` 把 `lib.ft` 的错误报成**展开坐标且无 file 字段**（main 只有 3 行却报 `10:13`）② **LSP 打开入口不展开 `I`**，对导入符号误报 `E001 undefined` → ① `Diag` 增可选 `file` + `cmd_check` 用 `LineMap` 归因回 `(file, 原始行)`，JSON 增 `file`（相对入口目录）、人类输出非入口文件前缀 `lib.ft:10:13:` ② `_expand_text` 对 import 记**绝对路径**进 LineMap（cover 显示改 entry-dir 相对名，测试仍 `lib.ft:`）③ LSP `_publish` 展开 import + 按文件分组推送（当前文档先发，闭包内有诊断的文件各自 publish）④ visibility E202 带 `file` ⑤ **修 `test_lsp` 无 `__main__` 空跑假 PASS**（acceptance2 此前行 import 即过）→ 新增 `test_check_multi_file_attribution` / `test_check_single_file_json_has_file` / `test_diagnostics_import_no_false_e001` / `test_diagnostics_import_error_lands_on_lib`，test_lsp 补真实 runner；DIAG_CODES（file 字段 + 多文件行号）/ LSP.md（多文件诊断）/ TOOLCHAIN check 注同步；acceptance2 **61/61**
 - **ACCEPTANCE 公开状态刷新（残留 2 文案 + 头部口径 + X4 #421）**：第 1 项 cProfile 零新子热点顺延 → 按清单第 2 项扫 ROADMAP Next（空）/issues（0 open）命中 ACCEPTANCE 三处失真 → ① 头部 `1.3.1`/`60/60` → **1.4.7/61/61**（E1/E9/Gates 表同步）② **残留 2**「可见性 pending + 循环依赖亦未做」划掉（实测已落：`ft/visibility.py` E202 `test_vis` 18 绿 + `ft/api.py` `import cycle` `test_import_cycle_error`）③ **X4**「#421 渐进类型未排期」→ checker v3–v7 已落（`test_checker_v2` 68 项、全仓 0 误报），仅 #429 宏策略仍 ⚠️；E9 测试口径 1496→**1514 collected（1473 passed + 41 skip，全量实跑）**，`docs/ROADMAP.md` Quality 行 60/60→61/61；acceptance2 **61/61**
+- **LSP `textDocument/formatting`（编辑器 format-on-save）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 扫 Next（空）/issues（0 open）/ACCEPTANCE（仅 #429 宏 non-goal + E4 环境 blocker）后主动探查 → 命中 `LSP.md` 限制节明列「未实现 formatting」（编辑器格式化不可用，真实可开发缺口）→ `_on_formatting` 全文档替换编辑（复用 `fmt_source`，style 归 formatter、忽略客户端 tabSize/insertSpaces；未打开/解析失败返回空编辑不报错）+ initialize 增 `documentFormattingProvider` + handle 接线；`test_lsp` 增 **4 项**（capabilities 断言 / 全替换编辑与 fmt_source 逐字节一致 / 已格式化 no-op / 坏语法与未打开空编辑）→ **26/26**，LSP.md 方法表+initialize+限制节同步；acceptance2 **61/61**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
-1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-23 复测 `_exec_tern` tottime ~88% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本））
-2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 公开状态已刷新（残留 2 / 头部 61/61·1.4.7 / X4 #421 本轮清）；剩 X4 #429 宏策略（未排期，需先定设计）+ E4 wasm 工具链为环境性 blocker 不可本地解；无 open issue
+1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-23 复测 `_exec_tern` tottime ~89% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本））
+2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 仅剩 X4 #429 宏策略（ROADMAP 明列 non-goal，需先定设计）+ E4 wasm 工具链为环境性 blocker 不可本地解；无 open issue；LSP 剩余限制（references/rename/signatureHelp、跨文件 definition）为候选打磨面
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -115,6 +116,7 @@
 > 已完成：`发布流程 runbook #437`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 扫 Next/ACCEPTANCE 命中 X5 最后残留 ⚠️ #437；RELEASE_RUNBOOK.md 全流程 + test_release_runbook 固化 + CONTRIBUTING/BREAKING/README×2 链入，ACCEPTANCE X5 全 ✅，acceptance2 **61/61**）；清单两项均完成，剩余均为可选打磨项。
 > 已完成：`多文件诊断归属（ft check + LSP）`（2026-12-23 第 1 项 cProfile 无新热点顺延 → 扫 Next/issues 后探查发现 check 展开坐标无 file、LSP 不展开 I 误报 E001；LineMap 归因 + JSON file 字段 + LSP 按文件推送 + 修 test_lsp 空跑；acceptance2 **61/61**）；清单第 2 项剩 ACCEPTANCE 公开状态过时刷新。
 > 已完成：`ACCEPTANCE 公开状态刷新`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 按清单第 2 项；头部 1.3.1/60/60→1.4.7/61/61、残留 2 可见性+循环依赖已落划掉、X4 #421 type checker v3–v7 已落、E9 1514 collected 实跑、docs/ROADMAP Quality 行同步；acceptance2 **61/61**）；清单第 2 项完成，剩余均为可选打磨项（#429 宏策略需先定设计）。
+> 已完成：`LSP textDocument/formatting`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 扫 Next/issues/ACCEPTANCE 后主动探查，命中 LSP.md 限制节明列未实现 formatting；`_on_formatting` 全文档替换复用 fmt_source + documentFormattingProvider，test_lsp 增 4 项 → 26/26，LSP.md 三处同步；acceptance2 **61/61**）；清单第 1 项 cProfile 无热点继续顺延。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -175,6 +177,7 @@
 | 2026-12-23 发布流程 runbook #437 | OK | 第 1 项 cProfile 复测 `_exec_tern` 主导、子热点仅 pop/append 零新热点按自带条件顺延 → 按优先级做清单第 2 项：扫 ACCEPTANCE 命中 X5 **最后**残留 ⚠️ #437；`RELEASE_RUNBOOK.md` 把「version.py→门禁→tag→release.yml→bump-taps→资产/tap 验证→失败模式」写成可照抄流程，`test_release_runbook` 锁定必含片段与链入，CONTRIBUTING/BREAKING/README×2 同步，X5 全 ✅、acceptance2 **61/61**，直接对齐「生态级 + 可开发」（发版不再口口相传，维护者/打包方可按 runbook 独立完成一次 release） | — |
 | 2026-12-23 多文件诊断归属 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 扫 Next/issues 后主动探查多文件工作流，发现 `ft check` 展开坐标无 file、LSP 打开入口对导入符号误报 E001（真实可开发缺口）；LineMap 归因 + JSON `file` + LSP 按文件分组推送 + 修 test_lsp 空跑，acceptance2 **61/61**，直接对齐「可开发 + AI 好用」（多文件项目的静态诊断/编辑器信号不再骗人） | — |
 | 2026-12-23 ACCEPTANCE 公开状态刷新 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按优先级做清单第 2 项：扫 ROADMAP Next（空）/issues（0 open）后核对 ACCEPTANCE 发现三处公开失真（头部 1.3.1/60/60、残留 2 称可见性+循环依赖未做但实测已落、X4 称 #421 未排期但 checker v3–v7 已完成）；全部刷新为实测口径（1.4.7/61/61、1514 collected、#421 已落仅剩 #429），acceptance2 **61/61**，对齐「生态级 + 可开发」（公开状态失真会误导贡献者与生成器，刷新即文档可信度） | — |
+| 2026-12-23 LSP formatting | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 扫 Next/issues（0 open）/ACCEPTANCE（仅 non-goal #429 + 环境 blocker E4）后主动探查，命中 LSP.md 限制节明列「未实现 formatting」（编辑器 format-on-save 不可用的真实可开发缺口）；`_on_formatting` 全文档替换复用 `fmt_source`（坏语法/未打开返回空编辑不报错），test_lsp 增 4 项 → 26/26，acceptance2 **61/61**，直接对齐「可开发 + 生态级」（编辑器接入面从诊断/补全/跳转补齐到格式化） | — |
 
 
 ## 执行约定（定时任务）

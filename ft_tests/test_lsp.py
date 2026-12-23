@@ -44,6 +44,7 @@ def test_initialize_capabilities():
     assert cap["completionProvider"] is not None
     assert cap["definitionProvider"] is True
     assert cap["hoverProvider"] is True
+    assert cap["documentFormattingProvider"] is True
     assert out[0]["result"]["serverInfo"]["name"] == "ft-lsp"
 
 
@@ -342,6 +343,54 @@ def test_did_close_clears_diagnostics():
     })
     diags = _pubs(out)[0]["params"]["diagnostics"]
     assert diags == []
+
+
+def _fmt(h: LSPHandler, uri: str, **options):
+    return h.handle({
+        "jsonrpc": "2.0", "id": 9, "method": "textDocument/formatting",
+        "params": {"textDocument": {"uri": uri},
+                   "options": {"tabSize": 4, "insertSpaces": True, **options}},
+    })[0]["result"]
+
+
+def test_formatting_returns_full_replace_edit():
+    from ft.fmt import fmt_source
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///fmt1.ft"
+    src = "F  main(  ){\nO(1)\n}"
+    _open(h, src, uri=uri)
+    edits = _fmt(h, uri)
+    assert len(edits) == 1
+    assert edits[0]["newText"] == fmt_source(src)
+    assert edits[0]["newText"] != src
+    rng = edits[0]["range"]
+    assert rng["start"] == {"line": 0, "character": 0}
+    assert rng["end"] == {"line": 2, "character": 1}
+
+
+def test_formatting_noop_when_already_formatted():
+    from ft.fmt import fmt_source
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///fmt2.ft"
+    src = fmt_source("F main(){O(1)}")
+    _open(h, src, uri=uri)
+    assert _fmt(h, uri) == []
+
+
+def test_formatting_unparseable_returns_empty():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///fmt3.ft"
+    _open(h, "F main( {", uri=uri)
+    assert _fmt(h, uri) == []
+
+
+def test_formatting_unknown_doc_returns_empty():
+    h = LSPHandler()
+    _init(h)
+    assert _fmt(h, "file:///never-opened.ft") == []
 
 
 if __name__ == "__main__":

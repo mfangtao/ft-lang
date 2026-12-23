@@ -2,7 +2,7 @@
 
 Supports initialize/initialized/shutdown/exit, diagnostics on open/change,
 completion (keywords + builtins + best-effort scope names), definition
-(F/R decls), and hover (builtin arity).
+(F/R decls), hover (builtin arity), and formatting (`fmt_source`).
 
 In-process use: construct `LSPHandler` and call `handle(msg)` — no editor
 or stdio required (see ft_tests/test_lsp.py).
@@ -279,6 +279,8 @@ class LSPHandler:
                 return [self._response(msg_id, self._on_definition(params))]
             if method == "textDocument/hover":
                 return [self._response(msg_id, self._on_hover(params))]
+            if method == "textDocument/formatting":
+                return [self._response(msg_id, self._on_formatting(params))]
             if msg_id is not None:
                 return [self._error(msg_id, -32601, f"method not found: {method}")]
             return []
@@ -312,6 +314,7 @@ class LSPHandler:
                 },
                 "definitionProvider": True,
                 "hoverProvider": True,
+                "documentFormattingProvider": True,
             },
             "serverInfo": {"name": "ft-lsp", "version": __version__},
         }
@@ -524,6 +527,31 @@ class LSPHandler:
                 "range": _range(line, sc, line, ec),
             }
         return None
+
+    def _on_formatting(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """textDocument/formatting → full-document replace via `fmt_source`.
+
+        The formatter owns FT style; client options (tabSize/insertSpaces)
+        are ignored. Unknown or unparseable documents yield no edits so
+        format-on-save never errors the client.
+        """
+        td = params.get("textDocument") or {}
+        uri = td.get("uri", "")
+        src = self.docs.get(uri)
+        if src is None:
+            return []
+        try:
+            from .fmt import fmt_source
+            out = fmt_source(src)
+        except Exception:
+            return []
+        if out == src:
+            return []
+        lines = src.split("\n")
+        return [{
+            "range": _range(0, 0, len(lines) - 1, len(lines[-1])),
+            "newText": out,
+        }]
 
 
 # ---- stdio transport ----
