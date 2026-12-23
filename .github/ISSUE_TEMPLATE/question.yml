@@ -1,0 +1,33 @@
+name: Question / help
+description: Ask about FT syntax, the generation pipeline, toolchain usage, or debugging a failure.
+title: "[q] "
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What you tried, relevant FT snippet, error output, links (docs page / recipe).
+      render: ft
+    validations:
+      required: false
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic
+      options:
+        - Language syntax / semantics
+        - Generation pipeline (generate → lint → grade → repair)
+        - Toolchain commands
+        - Packages (`ft pkg`)
+        - Backends / performance
+        - Docs / tutorial
+        - Other
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://mfangtao.github.io/ft-lang/
+    about: Tutorials, API reference, and the migration guide before opening an issue.
+  - name: Generation pipeline guide
+    url: https://github.com/mfangtao/ft-lang/blob/main/docs/GEN_PIPELINE.md
+    about: Five-step guide for generate → lint → grade → repair flows.

@@ -49,7 +49,7 @@
 | X2 包与生态 | `ft.pkg` 规范/命令/解析/示例包（#401–407）· API 权威表（#409）· `ft doc`（#408） | ✅（API 表 = `site/api.html`；`ft doc` = `ft/doc.py` + `test_doc` 10 项；#410 = `ft_docs/BREAKING.md` + `test_breaking_policy_doc`） |
 | X3 运行时与性能 | WASM 路径（#411）· 并发（#416）· ccall（#418）· 嵌入 API（#419） | ✅ 主体；#420 性能回归门**已自动化**（`perf_gate.py` + `test_perf_gate` + CI step）；⚠️ wasm 需本机工具链 |
 | X4 语言完备 | Result（#424）· E201/W201 字面量检查 · 模块可见性 E202（#423） | ✅ Result + checker v2 + `_` 前缀私有边界（`ft/visibility.py`，`ft check` 接线，`test_vis`）；⚠️ #421 渐进类型、#429 宏策略等未排期 |
-| X5 社区与文档 | 文档站（#431）· 迁移指南（#433）· 示例 50+（#434）· 贡献指南（#435） | ✅ 站点/migrate/52 例/CONTRIBUTING/CoC（`CODE_OF_CONDUCT.md`）；⚠️ #436 问题模板、#437 发布 runbook 未落 |
+| X5 社区与文档 | 文档站（#431）· 迁移指南（#433）· 示例 50+（#434）· 贡献指南（#435） | ✅ 站点/migrate/55 例/CONTRIBUTING/CoC（`CODE_OF_CONDUCT.md`）· **#436 问题模板**（`.github/ISSUE_TEMPLATE/` bug/feature/question 表单 + config 关 blank issues，`test_issue_templates` 固化）；⚠️ #437 发布 runbook 未落 |
 
 ## 1.4.0-dev 变更面（本次生态批次）
 

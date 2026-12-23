@@ -375,6 +375,37 @@ def test_breaking_policy_doc():
     assert "BREAKING.md" in contrib, "CONTRIBUTING must link BREAKING.md"
 
 
+# ---- GitHub issue templates (#436) ------------------------------------------
+
+def test_issue_templates():
+    """`.github/ISSUE_TEMPLATE/` (#436): bug/feature/question issue forms +
+    config with blank issues disabled and a docs contact link."""
+    import yaml
+    tpl_dir = ROOT / ".github" / "ISSUE_TEMPLATE"
+    forms = {}
+    for name in ("bug_report.yml", "feature_request.yml", "question.yml"):
+        path = tpl_dir / name
+        assert path.is_file(), f"missing issue template {name}"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert data.get("name") and data.get("description"), name
+        assert isinstance(data.get("body"), list) and data["body"], f"{name} empty body"
+        forms[name] = data
+    # bug form must force a repro + expected/actual
+    bug_ids = {f.get("id") for f in forms["bug_report.yml"]["body"]}
+    for req in ("repro", "expected", "actual"):
+        assert req in bug_ids, f"bug_report missing field {req}"
+    # feature form must force problem + proposal
+    feat_ids = {f.get("id") for f in forms["feature_request.yml"]["body"]}
+    for req in ("problem", "proposal"):
+        assert req in feat_ids, f"feature_request missing field {req}"
+    cfg = yaml.safe_load((tpl_dir / "config.yml").read_text(encoding="utf-8"))
+    assert cfg.get("blank_issues_enabled") is False, "blank issues must be off"
+    links = cfg.get("contact_links") or []
+    assert links and any("ft-lang" in (l.get("url") or "") for l in links), (
+        "config.yml needs a docs contact link"
+    )
+
+
 if __name__ == "__main__":
     import sys as _sys
     _sys.path.insert(0, str(ROOT))
