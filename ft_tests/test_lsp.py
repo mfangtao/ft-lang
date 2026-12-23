@@ -754,6 +754,214 @@ def test_rename_closed_sibling_importer_not_scanned(tmp_path):
     assert lib_uri in changes
 
 
+# ---- rename/references scope disambiguation -----------------------------------
+
+def test_rename_scoped_local_two_functions():
+    """Same-named locals in sibling functions never cross-rename."""
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc1.ft"
+    src = ("F a(){ x=1 O(x) }\n"
+           "F b(){ x=2 O(x) }\n"
+           "F main(){ a() b() }\n")
+    _open(h, src, uri=uri)
+    # `x` assignment in a(): `F a(){ x=1` → char 7
+    out = _rename(h, uri, 0, 7, "n")
+    assert "error" not in out, out
+    edits = out["result"]["changes"][uri]
+    assert len(edits) == 2
+    got = _apply_edits(src, edits)
+    assert got == ("F a(){ n=1 O(n) }\n"
+                   "F b(){ x=2 O(x) }\n"
+                   "F main(){ a() b() }\n")
+
+
+def test_references_scoped_local_two_functions():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc2.ft"
+    src = ("F a(){ x=1 O(x) }\n"
+           "F b(){ x=2 O(x) }\n"
+           "F main(){ a() b() }\n")
+    _open(h, src, uri=uri)
+    out = _refs(h, uri, 0, 7)
+    assert out and len(out) == 2
+    assert all(r["range"]["start"]["line"] == 0 for r in out)
+
+
+def test_rename_param_siblings_isolated():
+    """Renaming f's parameter never touches g's same-named parameter."""
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc3.ft"
+    src = "F f(n)=n+1\nF g(n)=n*2\nF main(){O(f(1) g(2))}\n"
+    _open(h, src, uri=uri)
+    # `n` param of f: `F f(n)` → char 4
+    out = _rename(h, uri, 0, 4, "m")
+    assert "error" not in out, out
+    edits = out["result"]["changes"][uri]
+    got = _apply_edits(src, edits)
+    assert got == ("F f(m)=m+1\n"
+                   "F g(n)=n*2\n"
+                   "F main(){O(f(1) g(2))}\n")
+
+
+def test_rename_global_shadowed_by_local():
+    """Renaming a top-level binding skips function-local shadows."""
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc4.ft"
+    src = "x=1\nF f(){ x=2 O(x) }\nO(x)\n"
+    _open(h, src, uri=uri)
+    out = _rename(h, uri, 0, 0, "z")
+    assert "error" not in out, out
+    edits = out["result"]["changes"][uri]
+    got = _apply_edits(src, edits)
+    assert got == "z=1\nF f(){ x=2 O(x) }\nO(z)\n"
+
+
+def test_references_global_excludes_shadowed_local():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc5.ft"
+    src = "x=1\nF f(){ x=2 O(x) }\nO(x)\n"
+    _open(h, src, uri=uri)
+    out = _refs(h, uri, 0, 0)
+    assert out and len(out) == 2
+    lines = {r["range"]["start"]["line"] for r in out}
+    assert lines == {0, 2}
+
+
+def test_rename_lambda_param_isolated():
+    """Lambda params are their own scope: outer same-name uses stay put."""
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc6.ft"
+    src = "F main(){ g=(a)=>a+1 y=a O(a) }\n"
+    _open(h, src, uri=uri)
+    # lambda param `a` in `g=(a)` → char 13
+    assert src[13] == "a", src[11:18]
+    out = _rename(h, uri, 0, 13, "m")
+    assert "error" not in out, out
+    edits = out["result"]["changes"][uri]
+    got = _apply_edits(src, edits)
+    assert got == "F main(){ g=(m)=>m+1 y=a O(a) }\n"
+
+
+def test_rename_from_outer_skips_lambda_param():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc7.ft"
+    # outer `a` bound at top level; lambda shadows it with its own param
+    src = "a=0\nF main(){ g=(a)=>a+1 O(a) }\n"
+    _open(h, src, uri=uri)
+    out = _rename(h, uri, 0, 0, "z")
+    assert "error" not in out, out
+    edits = out["result"]["changes"][uri]
+    got = _apply_edits(src, edits)
+    assert got == "z=0\nF main(){ g=(a)=>a+1 O(z) }\n"
+
+
+def test_prepare_rename_rejects_field_label_and_type():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc8.ft"
+    src = "R Pt{x:n}\nF main(){ p=Pt{x:1} O(p.x) }\n"
+    _open(h, src, uri=uri)
+    # record-field label in `Pt{x:1}` (line 1, `x` at char 15)
+    assert src.split("\n")[1][15] == "x"
+    assert _prepare(h, uri, 1, 15)["result"] is None
+    # field access `p.x` (line 1, `x` at char 24)
+    assert src.split("\n")[1][24] == "x"
+    assert _prepare(h, uri, 1, 24)["result"] is None
+    # type annotation `n` in `R Pt{x:n}` (line 0, `n` at char 7)
+    assert src.split("\n")[0][7] == "n"
+    assert _prepare(h, uri, 0, 7)["result"] is None
+    # the record name itself stays renameable
+    res = _prepare(h, uri, 0, 2)["result"]
+    assert res is not None and res["placeholder"] == "Pt"
+
+
+def test_rename_record_type_updates_annotation_and_reclit():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc9.ft"
+    src = ("R Pt{x:n}\n"
+           "F mk() Pt = Pt{x:1}\n"
+           "F main(){ p=mk() O(p.x) }\n")
+    _open(h, src, uri=uri)
+    out = _rename(h, uri, 0, 2, "Box")
+    assert "error" not in out, out
+    edits = out["result"]["changes"][uri]
+    got = _apply_edits(src, edits)
+    assert got == ("R Box{x:n}\n"
+                   "F mk() Box = Box{x:1}\n"
+                   "F main(){ p=mk() O(p.x) }\n")
+
+
+def test_rename_map_key_id_still_renamed():
+    """Bare map keys are expression positions, not field labels."""
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///sc10.ft"
+    src = "F main(){ m={k:1} O(m[k]) }\n"
+    _open(h, src, uri=uri)
+    # `k` key in `{k:1}` → char 13
+    assert src[13] == "k", src[11:18]
+    out = _rename(h, uri, 0, 13, "kk")
+    assert "error" not in out, out
+    edits = out["result"]["changes"][uri]
+    got = _apply_edits(src, edits)
+    assert got == "F main(){ m={kk:1} O(m[kk]) }\n"
+
+
+def test_rename_cross_file_local_shadow(tmp_path):
+    """Importer-side function-local shadows never receive the global rename."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F count() n = 1\n", encoding="utf-8")
+    main = tmp_path / "main.ft"
+    main.write_text('I "lib.ft"\nF main(){ O(count()) }\n'
+                    "F other(){ count=9 O(count) }\n", encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    lib_uri = path_to_uri(str(lib))
+    main_uri = path_to_uri(str(main))
+    _open(h, lib.read_text(encoding="utf-8"), uri=lib_uri)
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    out = _rename(h, lib_uri, 0, 2, "tally")
+    assert "error" not in out, out
+    changes = out["result"]["changes"]
+    assert lib_uri in changes and main_uri in changes
+    got_lib = _apply_edits(lib.read_text(encoding="utf-8"), changes[lib_uri])
+    got_main = _apply_edits(main.read_text(encoding="utf-8"), changes[main_uri])
+    assert got_lib == "F tally() n = 1\n"
+    # the call in main() renames; other()'s local `count` is untouched
+    assert got_main == ('I "lib.ft"\nF main(){ O(tally()) }\n'
+                        "F other(){ count=9 O(count) }\n")
+
+
+def test_references_cross_file_module_excludes_local(tmp_path):
+    lib = tmp_path / "lib2.ft"
+    lib.write_text("F assist() n = 42\n", encoding="utf-8")
+    main = tmp_path / "main2.ft"
+    main.write_text('I "lib2.ft"\nF main(){ assist() }\n'
+                    "F go(){ assist=1 }\n", encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    lib_uri = path_to_uri(str(lib))
+    main_uri = path_to_uri(str(main))
+    _open(h, lib.read_text(encoding="utf-8"), uri=lib_uri)
+    _open(h, main.read_text(encoding="utf-8"), uri=main_uri)
+    out = _refs(h, lib_uri, 0, 2)
+    assert out
+    # lib decl + main's call; go()'s local `assist` excluded
+    hits = [(r["uri"], r["range"]["start"]["line"],
+             r["range"]["start"]["character"]) for r in out]
+    assert (lib_uri, 0, 2) in hits
+    assert (main_uri, 1, 10) in hits
+    assert all(not (u == main_uri and ln == 2) for u, ln, _c in hits)
+
+
 # ---- hover -------------------------------------------------------------------
 
 def test_hover_builtin_arity():

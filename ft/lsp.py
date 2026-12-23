@@ -172,6 +172,442 @@ def collect_references(src: str, name: str) -> List[Dict[str, Any]]:
     return refs
 
 
+# ---- scope model: rename / references binding disambiguation -----------------
+#
+# Lexical scope tree over tokens: module (top level) + one scope per `F`
+# declaration (brace or one-liner body) + one per `(params)=>expr` lambda.
+# Blocks (`T`/`V`/`~` braces) are NOT scopes — they run in the enclosing
+# frame. Binding resolution mirrors the VM: walk from the innermost
+# containing scope outward; a name assigned/param'd anywhere in a function
+# is that function's local (static approximation of the slot fall-through).
+
+_ASSIGN_OPS = frozenset({"=", "+=", "-=", "*=", "/="})
+_BIN_OPS = frozenset({
+    "+", "-", "*", "/", "%", "==", "!=", "<=", ">=", "<", ">", "&&", "||",
+    "?", ":", "..",
+})
+
+
+def _match_close(toks: List[Tok], i: int) -> int:
+    """Index of the `)`/`]`/`}` matching the opener at i, or -1."""
+    depth = 0
+    j = i
+    n = len(toks)
+    while j < n:
+        t = toks[j]
+        if t.kind == "op":
+            if t.val in ("(", "[", "{"):
+                depth += 1
+            elif t.val in (")", "]", "}"):
+                depth -= 1
+                if depth == 0:
+                    return j
+        j += 1
+    return -1
+
+
+def _expr_end(toks: List[Tok], s: int) -> int:
+    """Exclusive end of the expression starting at token index s (best-effort).
+
+    Stops before a top-level statement boundary: closers/commas at depth 0,
+    statement keywords, or any non-continuation token once the expression is
+    complete. Used for braceless one-liner `F` bodies and `=>` lambda bodies.
+    """
+    i = s
+    n = len(toks)
+    depth = 0
+    need = True  # an operand is expected (start / after a binary operator)
+    while i < n:
+        t = toks[i]
+        if t.kind == "eof":
+            return i
+        v = t.val if t.kind == "op" else None
+        if v in (")", "]", "}"):
+            if depth == 0:
+                return i
+            depth -= 1
+            need = False
+            i += 1
+            continue
+        if v in ("(", "[", "{"):
+            if need or not t.ws:
+                depth += 1
+                i += 1
+                continue
+            return i
+        if depth > 0:
+            i += 1
+            continue
+        if need:
+            if t.kind in ("id", "num", "str") or t.kind == "kw":
+                need = False
+                i += 1
+                continue
+            if v in ("-", "!", "+", "~"):
+                i += 1
+                continue
+            return i
+        if v in _BIN_OPS:
+            need = True
+            i += 1
+            continue
+        return i
+    return i
+
+
+def _collect_params(toks: List[Tok], lp: int, rp: int) -> Tuple[set, set]:
+    """Param names and their token indices between `(` at lp and `)` at rp.
+
+    Type annotations (`n`, `list<int>`) are skipped: only the name position
+    of each comma-separated parameter counts.
+    """
+    names: set = set()
+    idxs: set = set()
+    i = lp + 1
+    expect = True
+    gen = 0
+    while i < rp:
+        t = toks[i]
+        if t.kind == "op":
+            if t.val == "<":
+                gen += 1
+            elif t.val == ">":
+                gen = max(0, gen - 1)
+            elif t.val == ":":
+                expect = False
+            elif t.val == "," and gen == 0:
+                expect = True
+        elif t.kind == "id" and expect and gen == 0:
+            names.add(t.val)
+            idxs.add(i)
+            expect = False
+        i += 1
+    return names, idxs
+
+
+def _build_scopes(toks: List[Tok]) -> Tuple[List[Dict[str, Any]], List[Tuple[int, int, str]]]:
+    """Scope tree + type regions over tokens.
+
+    Scopes: index 0 is the module; each `F` decl and each `(..)=>` lambda
+    adds one. Type regions are token spans where ids are type names:
+    `(params)` and `R .. {fields}` use mode "ann" (only after `:`/`<`),
+    return-type spans use mode "any".
+    """
+    n = len(toks)
+    metas: List[Dict[str, Any]] = []
+    regions: List[Tuple[int, int, str]] = []
+    i = 0
+    while i < n:
+        t = toks[i]
+        if (t.kind == "kw" and t.val == "F" and i + 2 < n
+                and toks[i + 1].kind == "id" and toks[i + 2].val == "("):
+            lp = i + 2
+            rp = _match_close(toks, lp)
+            if rp < 0:
+                i += 1
+                continue
+            names, idxs = _collect_params(toks, lp, rp)
+            regions.append((lp + 1, rp, "ann"))
+            k = rp + 1
+            ret_s = k
+            if k < n and toks[k].kind == "id":
+                k += 1
+                if k < n and toks[k].val == "<":
+                    depth = 0
+                    while k < n:
+                        if toks[k].kind == "op" and toks[k].val == "<":
+                            depth += 1
+                        elif toks[k].kind == "op" and toks[k].val == ">":
+                            depth -= 1
+                            if depth <= 0:
+                                k += 1
+                                break
+                        k += 1
+            ret_e = k
+            if ret_e > ret_s:
+                regions.append((ret_s, ret_e, "any"))
+            if k < n and toks[k].val in ("=", "->"):
+                body_s = k + 1
+                body_e = _expr_end(toks, body_s)
+                metas.append({"s": i, "body_s": body_s, "body_e": max(body_e, body_s),
+                              "params": names, "param_toks": idxs, "lambda": False})
+            elif k < n and toks[k].val == "{":
+                close = _match_close(toks, k)
+                body_e = close + 1 if close >= 0 else n
+                metas.append({"s": i, "body_s": k, "body_e": body_e,
+                              "params": names, "param_toks": idxs, "lambda": False})
+        elif t.kind == "op" and t.val == "(":
+            rp = _match_close(toks, i)
+            if rp >= 0 and rp + 1 < n and toks[rp + 1].kind == "op" \
+                    and toks[rp + 1].val == "=>":
+                names, idxs = _collect_params(toks, i, rp)
+                regions.append((i + 1, rp, "ann"))
+                body_s = rp + 2
+                body_e = _expr_end(toks, body_s)
+                metas.append({"s": i, "body_s": body_s, "body_e": max(body_e, body_s),
+                              "params": names, "param_toks": idxs, "lambda": True})
+        elif (t.kind == "kw" and t.val == "R" and i + 2 < n
+                and toks[i + 1].kind == "id" and toks[i + 2].val == "{"):
+            close = _match_close(toks, i + 2)
+            if close >= 0:
+                regions.append((i, close + 1, "ann"))
+        i += 1
+
+    scopes: List[Dict[str, Any]] = [{
+        "s": 0, "e": n, "body_s": 0, "body_e": n, "params": set(),
+        "param_toks": set(), "locals": set(), "parent": None, "kind": "module",
+    }]
+    metas.sort(key=lambda m: m["s"])
+    stack = [0]
+    for m in metas:
+        while len(stack) > 1 and scopes[stack[-1]]["e"] <= m["s"]:
+            stack.pop()
+        sc = {
+            "s": m["s"], "e": m["body_e"], "body_s": m["body_s"],
+            "body_e": m["body_e"], "params": m["params"],
+            "param_toks": m["param_toks"], "locals": set(m["params"]),
+            "parent": stack[-1],
+            "kind": "lambda" if m["lambda"] else "fn",
+        }
+        scopes.append(sc)
+        stack.append(len(scopes) - 1)
+
+    start_map = {m["s"]: m for m in metas if not m["lambda"]}
+    for sc in scopes:
+        if sc["kind"] == "lambda":
+            continue  # params only — lambda bodies are expressions
+        _scan_bindings(toks, sc["body_s"], sc["body_e"], sc["locals"], start_map)
+    return scopes, regions
+
+
+def _scan_bindings(toks: List[Tok], s: int, e: int, out: set,
+                   start_map: Dict[int, Dict[str, Any]]) -> None:
+    """Collect names bound in [s, e): params come from the caller; here
+    nested `F` names, `V`/`for` loop vars, `R` names and assignment targets.
+    Nested function bodies are jumped over (they own their own bindings)."""
+    i = s
+    n = len(toks)
+    while i < e and i < n:
+        t = toks[i]
+        if t.kind == "kw" and t.val == "F" and i in start_map:
+            m = start_map[i]
+            if i + 1 < n and toks[i + 1].kind == "id":
+                out.add(toks[i + 1].val)
+            i = max(m["body_e"], i + 1)
+            continue
+        if t.kind == "kw" and t.val in ("V", "R") and i + 1 < n \
+                and toks[i + 1].kind == "id":
+            out.add(toks[i + 1].val)
+            i += 1
+            continue
+        if (t.kind == "id" and t.val == "for" and i + 2 < n
+                and toks[i + 1].kind == "id" and toks[i + 2].kind == "id"
+                and toks[i + 2].val == "in"):
+            out.add(toks[i + 1].val)
+            i += 1
+            continue
+        if t.kind == "id":
+            nxt = toks[i + 1] if i + 1 < n else None
+            if nxt is not None and nxt.kind == "op":
+                if nxt.val in _ASSIGN_OPS:
+                    out.add(t.val)
+                    i += 1
+                    continue
+                if nxt.val == ",":
+                    names = [t.val]
+                    k = i + 1
+                    while (k < n and toks[k].kind == "op" and toks[k].val == ","
+                           and k + 1 < n and toks[k + 1].kind == "id"):
+                        names.append(toks[k + 1].val)
+                        k += 2
+                    if k < n and toks[k].kind == "op" and toks[k].val in _ASSIGN_OPS:
+                        out.update(names)
+                    i += 1
+                    continue
+        i += 1
+
+
+def _scope_model(src: str) -> Optional[Dict[str, Any]]:
+    """Lex + scope tree for src, or None when the source does not lex."""
+    try:
+        toks = lex(src)
+        scopes, regions = _build_scopes(toks)
+    except Exception:
+        return None
+    return {"src": src, "toks": toks, "scopes": scopes, "regions": regions}
+
+
+def _record_names(src: str) -> set:
+    return {n for n, d in collect_definitions(src).items()
+            if d.get("kind") == "record"}
+
+
+def _occ_flags(model: Dict[str, Any], records: set) -> List[bool]:
+    """Per-token occurrence exclusion: field access (`p.x`), record-field
+    labels (`Pt{x:1}` / `R Pt{x:n}`), and type-annotation positions whose
+    name is not a declared record type (`x:n`, `() list<int>`)."""
+    toks = model["toks"]
+    n = len(toks)
+    flags = [False] * n
+    for s, e, mode in model["regions"]:
+        if mode == "any":
+            for i in range(max(0, s), min(e, n)):
+                t = toks[i]
+                if t.kind == "id" and t.val not in records:
+                    flags[i] = True
+            continue
+        # "ann": after `:` / inside `<..>` until the next top-level `,`
+        gen = 0
+        in_type = False
+        for i in range(max(0, s), min(e, n)):
+            t = toks[i]
+            if t.kind == "op":
+                if t.val == "<":
+                    gen += 1
+                    in_type = True
+                elif t.val == ">":
+                    gen = max(0, gen - 1)
+                elif t.val == ":" and gen == 0:
+                    in_type = True
+                elif t.val == "," and gen == 0:
+                    in_type = False
+            elif t.kind == "id" and in_type and t.val not in records:
+                flags[i] = True
+    for i in range(1, n):
+        if toks[i].kind in ("id", "kw") and toks[i - 1].kind == "op" \
+                and toks[i - 1].val == ".":
+            flags[i] = True
+    # record-field labels: id at pair-key position inside a `Name{..}` group
+    stack: List[Tuple[bool, int]] = []  # (is_rec, content_depth)
+    depth = 0
+    for i, t in enumerate(toks):
+        if t.kind == "op":
+            if t.val in ("(", "[", "{"):
+                depth += 1
+                if t.val == "{":
+                    stack.append((i > 0 and toks[i - 1].kind == "id", depth))
+            elif t.val in (")", "]", "}"):
+                if t.val == "}" and stack:
+                    stack.pop()
+                depth = max(0, depth - 1)
+        elif t.kind == "id" and stack and stack[-1][0] \
+                and depth == stack[-1][1]:
+            prev = toks[i - 1] if i > 0 else None
+            nxt = toks[i + 1] if i + 1 < n else None
+            if (prev is not None and prev.kind == "op"
+                    and prev.val in ("{", ",")
+                    and nxt is not None and nxt.kind == "op"
+                    and nxt.val == ":"):
+                flags[i] = True
+    return flags
+
+
+def _resolve(scopes: List[Dict[str, Any]], idx: int, name: str) -> int:
+    """Scope id the identifier at token idx binds to (0 = module)."""
+    best = 0
+    for si in range(1, len(scopes)):
+        sc = scopes[si]
+        if sc["s"] <= idx < sc["e"] and (best == 0 or sc["s"] > scopes[best]["s"]):
+            best = si
+    cur = best
+    if (cur != 0 and idx < scopes[cur]["body_s"]
+            and idx not in scopes[cur]["param_toks"]):
+        # F/lambda header outside param names (the `F` name itself, return
+        # types): the declaration binds in the parent scope.
+        p = scopes[cur]["parent"]
+        cur = p if p is not None else 0
+    while cur != 0:
+        if name in scopes[cur]["locals"]:
+            return cur
+        p = scopes[cur]["parent"]
+        cur = p if p is not None else 0
+    return 0
+
+
+def _token_idx(model: Dict[str, Any], line: int, sc: int, name: str
+               ) -> Optional[int]:
+    for i, t in enumerate(model["toks"]):
+        if t.kind in ("id", "kw") and t.line - 1 == line and t.col - 1 == sc \
+                and _surface_form(model["src"], t) == name:
+            return i
+    return None
+
+
+def binding_at(src: str, line: int, character: int,
+               record_names: Optional[set] = None) -> Optional[Dict[str, Any]]:
+    """Binding of the identifier at 0-based (line, character).
+
+    Returns {"name", "kind", "scope"} with kind:
+      - "module":   top-level / imported-symbol binding (rename may span files)
+      - "local":    bound inside one function/lambda (rename stays in-doc)
+      - "excluded": field access, record-field label, type annotation, or a
+                    keyword — not a variable binding; rename must refuse and
+                    references fall back to the lexical scan.
+    None when the position has no identifier.
+    """
+    hit = _ident_at(src, line, character)
+    if not hit:
+        return None
+    name, sc, _ec = hit
+    model = _scope_model(src)
+    if model is None:
+        return {"name": name, "kind": "module", "scope": 0}
+    records = set(record_names) if record_names is not None else _record_names(src)
+    idx = _token_idx(model, line, sc, name)
+    if idx is None:
+        return {"name": name, "kind": "module", "scope": 0}
+    if model["toks"][idx].kind == "kw":
+        return {"name": name, "kind": "excluded", "scope": -1}
+    if _occ_flags(model, records)[idx]:
+        return {"name": name, "kind": "excluded", "scope": -1}
+    scope = _resolve(model["scopes"], idx, name)
+    return {"name": name,
+            "kind": "module" if scope == 0 else "local", "scope": scope}
+
+
+def _refs_filtered(model: Dict[str, Any], name: str, records: set,
+                   keep_scope) -> List[Dict[str, Any]]:
+    toks = model["toks"]
+    flags = _occ_flags(model, records)
+    scopes = model["scopes"]
+    out: List[Dict[str, Any]] = []
+    for i, t in enumerate(toks):
+        if t.kind not in ("id", "kw") or not t.val:
+            continue
+        if _surface_form(model["src"], t) != name or flags[i]:
+            continue
+        if not keep_scope(_resolve(scopes, i, name)):
+            continue
+        sl, sc = t.line - 1, t.col - 1
+        out.append({"line": sl, "col": sc, "end": sc + len(name)})
+    return out
+
+
+def scoped_references(src: str, name: str, line: int, character: int,
+                      record_names: Optional[set] = None
+                      ) -> Optional[List[Dict[str, Any]]]:
+    """Occurrences of `name` resolving to the same binding as the position.
+
+    Falls back to the lexical scan when the identifier at the position is
+    not a variable binding (keyword / field access / record label / type
+    annotation) or scope analysis fails. None when there is no identifier.
+    """
+    hit = _ident_at(src, line, character)
+    if not hit:
+        return None
+    b = binding_at(src, line, character, record_names)
+    model = _scope_model(src)
+    if b is None or model is None or b["kind"] == "excluded":
+        return collect_references(src, name)
+    records = set(record_names) if record_names is not None else _record_names(src)
+    if b["kind"] == "local":
+        want = b["scope"]
+        keep = lambda s, _w=want: s == _w  # noqa: E731
+    else:
+        keep = lambda s: s == 0  # noqa: E731
+    return _refs_filtered(model, name, records, keep)
+
+
 def _sig_label(name: str, parts: List[str]) -> Tuple[str, List[List[int]]]:
     """Signature label `name(p1, p2)` + per-parameter [start, end] offsets."""
     label = name + "("
@@ -835,15 +1271,18 @@ class LSPHandler:
         return docs
 
     def _on_references(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """textDocument/references → Location[] of every occurrence of the
-        identifier under the cursor.
+        """textDocument/references → Location[] of every occurrence that
+        resolves to the same binding as the identifier under the cursor.
 
-        Global symbols (F/R declared in the current document or its import
-        closure) scan the same document set as rename: current doc ∪ import
-        closure ∪ open importers of the declaration file. Local identifiers
-        stay current-document only. `context.includeDeclaration` (default
-        true) drops the F/R declaration site when false. Returns [] when the
-        position has no identifier.
+        Scope-aware: same-named locals in other functions, shadowing
+        bindings, field accesses, record-field labels and type annotations
+        are not mixed in (non-binding cursors fall back to the lexical
+        scan). Global module bindings scan the same document set as rename:
+        current doc ∪ import closure ∪ open importers of the declaration
+        file. Local identifiers stay current-document only.
+        `context.includeDeclaration` (default true) drops the F/R
+        declaration site when false. Returns [] when the position has no
+        identifier.
         """
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
@@ -858,14 +1297,38 @@ class LSPHandler:
         ctx = params.get("context") or {}
         include_decl = bool(ctx.get("includeDeclaration", True))
         gdocs = self._global_docs(uri, src, name)
-        if gdocs is None:
+        records: set = set()
+        if gdocs:
+            for _p, (_ou, text) in gdocs.items():
+                records |= _record_names(text)
+        else:
+            records = _record_names(src)
+        b = binding_at(src, line, character, records)
+        if b is None:
+            return []
+        if b["kind"] == "local":
             docs: Dict[str, Tuple[str, str]] = {uri: (uri, src)}
         else:
-            docs = gdocs
+            docs = gdocs or {uri: (uri, src)}
+        want_local = b["kind"] == "local"
+        want_scope = b["scope"]
+
+        def _refs_for(text: str) -> List[Dict[str, Any]]:
+            if b["kind"] == "excluded":
+                return collect_references(text, name)
+            model = _scope_model(text)
+            if model is None:
+                return collect_references(text, name)
+            if want_local:
+                keep = lambda s, _w=want_scope: s == _w  # noqa: E731
+            else:
+                keep = lambda s: s == 0  # noqa: E731
+            return _refs_filtered(model, name, records, keep)
+
         out: List[Dict[str, Any]] = []
         for _p, (out_uri, text) in docs.items():
             decl = collect_definitions(text).get(name)
-            for r in collect_references(text, name):
+            for r in _refs_for(text):
                 if (not include_decl and decl is not None
                         and r["line"] == decl["line"]
                         and r["col"] == decl["col"]):
@@ -878,29 +1341,42 @@ class LSPHandler:
 
     def _on_prepare_rename(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """textDocument/prepareRename → {range, placeholder} of the renameable
-        identifier under the cursor, or null (no ident / keyword / builtin)."""
+        identifier under the cursor, or null (no ident / keyword / builtin /
+        field access / record label / type annotation)."""
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
         src = self.docs.get(uri, "")
         pos = params.get("position") or {}
-        hit = renameable_at(src, int(pos.get("line", 0)),
-                            int(pos.get("character", 0)))
+        line = int(pos.get("line", 0))
+        character = int(pos.get("character", 0))
+        hit = renameable_at(src, line, character)
         if not hit:
             return None
         name, sc, ec = hit
-        line = int(pos.get("line", 0))
+        gdocs = self._global_docs(uri, src, name)
+        records: set = set()
+        if gdocs:
+            for _p, (_ou, text) in gdocs.items():
+                records |= _record_names(text)
+        else:
+            records = _record_names(src)
+        b = binding_at(src, line, character, records)
+        if b is None or b["kind"] == "excluded":
+            return None
         return {"range": _range(line, sc, line, ec), "placeholder": name}
 
     def _on_rename(self, params: Dict[str, Any]) -> Dict[str, Any]:
         """textDocument/rename → WorkspaceEdit {changes: {uri: TextEdit[]}}.
 
-        Lexical rename (same scan as references). When the identifier is a
-        global — an F/R declaration exists in the current document or its
-        import closure — the edit set expands across the closure plus any
-        other open document that imports the declaration file (buffers win
-        over disk). Purely local identifiers stay document-wide only.
-        Rejects invalid new names, keywords, and builtins with a JSON-RPC
-        error so the editor surfaces the refusal.
+        Scope-aware rename: every edit resolves to the same binding as the
+        cursor — same-named locals in other functions, shadowing bindings,
+        field accesses, record-field labels and type annotations are never
+        touched. Module-level bindings (F/R declared in the current document
+        or its import closure) expand across the closure plus any other open
+        document that imports the declaration file (buffers win over disk);
+        local bindings stay document-wide only. Rejects invalid new names,
+        keywords, builtins and non-binding positions with a JSON-RPC error
+        so the editor surfaces the refusal.
         """
         td = params.get("textDocument") or {}
         uri = td.get("uri", "")
@@ -917,18 +1393,40 @@ class LSPHandler:
             raise ValueError(f"rename: invalid new name {new!r}")
         if new in KEYWORDS or new in BUILTINS:
             raise ValueError(f"rename: new name {new!r} is a keyword or builtin")
+        gdocs = self._global_docs(uri, src, name)
+        records: set = set()
+        if gdocs:
+            for _p, (_ou, text) in gdocs.items():
+                records |= _record_names(text)
+        else:
+            records = _record_names(src)
+        b = binding_at(src, line, character, records)
+        if b is None or b["kind"] == "excluded":
+            raise ValueError("rename: no renameable identifier at position")
+        if b["kind"] == "local":
+            docs: Dict[str, Tuple[str, str]] = {uri: (uri, src)}
+        else:
+            docs = gdocs or {uri: (uri, src)}
+        want_local = b["kind"] == "local"
+        want_scope = b["scope"]
 
         def _edits(text: str) -> List[Dict[str, Any]]:
+            model = _scope_model(text)
+            if model is None:
+                refs = collect_references(text, name)
+            elif want_local:
+                refs = _refs_filtered(
+                    model, name, records,
+                    lambda s, _w=want_scope: s == _w)
+            else:
+                refs = _refs_filtered(model, name, records, lambda s: s == 0)
             return [{
                 "range": _range(r["line"], r["col"], r["line"], r["end"]),
                 "newText": new,
-            } for r in collect_references(text, name)]
+            } for r in refs]
 
         changes: Dict[str, List[Dict[str, Any]]] = {uri: _edits(src)}
-        gdocs = self._global_docs(uri, src, name)
-        if gdocs is None:
-            return {"changes": changes}  # local identifier: current doc only
-        for _p, (ou, text) in gdocs.items():
+        for _p, (ou, text) in docs.items():
             if ou == uri:
                 continue  # current document already edited above
             edits = _edits(text)
