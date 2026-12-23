@@ -413,6 +413,37 @@ def test_issue_templates():
     assert "ft-lang" in cfg, "config.yml needs a docs contact link"
 
 
+# ---- release runbook (#437) ------------------------------------------------
+
+def test_release_runbook():
+    """ft_docs/RELEASE_RUNBOOK.md (#437): release process must document
+    pre-flight gates, tag → release.yml → bump-taps, asset verification,
+    TAP_TOKEN fallback, and failure modes; CONTRIBUTING must link it."""
+    text = (ROOT / "ft_docs" / "RELEASE_RUNBOOK.md").read_text(encoding="utf-8")
+    for needle in (
+        "ft/version.py",
+        "acceptance2",
+        "release.yml",
+        "bump-taps",
+        "TAP_TOKEN",
+        "ft.pyz",
+        "ft-portable.zip",
+        "ftvm-fib-demo.exe",
+        "BREAKING.md",
+        "CHANGELOG",
+        "Pre-flight",
+        "Post-flight",
+        "失败模式",
+    ):
+        assert needle in text, f"RELEASE_RUNBOOK.md missing {needle!r}"
+    # workflows referenced by the runbook must exist
+    assert (ROOT / ".github" / "workflows" / "release.yml").is_file()
+    assert (ROOT / ".github" / "workflows" / "bump-taps.yml").is_file()
+    assert (ROOT / "scripts" / "bump_taps.py").is_file()
+    contrib = (ROOT / "ft_docs" / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "RELEASE_RUNBOOK" in contrib, "CONTRIBUTING must link RELEASE_RUNBOOK"
+
+
 if __name__ == "__main__":
     import sys as _sys
     _sys.path.insert(0, str(ROOT))

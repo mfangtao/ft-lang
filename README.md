@@ -131,7 +131,7 @@ prompt.md ──generate──▶ 首稿 .ft ──lint --fix──▶ 评分 �
 - 把 [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) 交给 LLM 即可生成正确的 FT
 - **官方生成协议**（generate→grade→repair）：[docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · 入口 [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
 - 第三方模型生成评测（GPT/Claude/… 一键打分）：[ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
-- 工具链 [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · 规范 [ft_docs/SPEC.md](ft_docs/SPEC.md) · 破坏性变更政策 [ft_docs/BREAKING.md](ft_docs/BREAKING.md)
+- 工具链 [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · 规范 [ft_docs/SPEC.md](ft_docs/SPEC.md) · 破坏性变更政策 [ft_docs/BREAKING.md](ft_docs/BREAKING.md) · 发布流程 [ft_docs/RELEASE_RUNBOOK.md](ft_docs/RELEASE_RUNBOOK.md)
 - 性能基准 [ft_docs/PERF.md](ft_docs/PERF.md)（fib/sum/string：VM vs Node vs 原生 C）
 
 ## License

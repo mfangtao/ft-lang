@@ -61,6 +61,7 @@
 ## 关联
 
 - 贡献 checklist：[`ft_docs/CONTRIBUTING.md`](CONTRIBUTING.md)
+- **发布流程 runbook**：[`ft_docs/RELEASE_RUNBOOK.md`](RELEASE_RUNBOOK.md)
 - 发布说明样例：[`ft_docs/RELEASE_1_4.md`](RELEASE_1_4.md) · workflow
   [`.github/workflows/release.yml`](../.github/workflows/release.yml)
 - 生态验收 X2：[`ft_docs/ACCEPTANCE_ECOSYSTEM.md`](ACCEPTANCE_ECOSYSTEM.md)

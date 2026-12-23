@@ -57,13 +57,14 @@
 - **`ft cover` 行覆盖率（ROADMAP/批次表 #395）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、pop/append 外零新子热点按第 1 项自带条件顺延 → 扫 ROADMAP Next（空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues（0 open）→ 命中批次表残留 ⚠️ #395（X1 工具链）→ ① `ft/cover.py`：跑一次收集行覆盖（复用 `vm._dbg.on_line` 行变化钩子；coverable=编译器出过码的行；程序 stdout 丢弃保报告干净；`--min PCT` 不达标退出 1 可作 CI 门；运行错误仍出报告且退出 1）② `ft/vm.py` 增 **`_COV`**：独立 `_fast_cov` 缓存（unfused 同 debug）+ **全 op 行同步**——裸表达式行（如单独 `x` → LOAD_NAME+POP，常规均不同步行）否则永不被观察到 ③ `ft/api.py` 增 **`LineMap`** + `_expand_text` 改 finditer 逐段归因（与 `pat.sub` **逐字节同输出**，8 用例对照验证）：`I` 导入按文本内联后行号在 expanded 坐标，`LineMap` 把每行映射回 (文件, 原行号)，lib 行号不漂移 ④ CLI `ft cover FILE [--min PCT]`；`test_cover` **11 项**（全覆盖/未走分支/裸表达式行/死函数/--min 双向/导入行映射/运行错误/缺文件/输出丢弃/CLI×2）挂 acceptance2 → **61/61**；文档：TOOLCHAIN 命令表、README×2 上手块、ROADMAP Toolchain 加 `cover`、ACCEPTANCE X1 #395 ✅（#394 debug 一并标 ✅）
 - **破坏性变更政策 #410（ROADMAP/批次表 X2 残留）**：cProfile 复测 fib22 `_exec_tern` tottime ~88%、pop/append 外零新子热点按第 1 项自带条件顺延 → 扫 ROADMAP Next（空）/ issues（0 open）→ 命中 ACCEPTANCE X2 残留 ⚠️ #410 → `ft_docs/BREAKING.md`（SemVer 子集 MAJOR/MINOR/PATCH 语义、七类破坏面表（语法/语义/后端一致/CLI/诊断/包/门禁输出格式）、不算破坏四条、弃用流程「MINOR 警示+迁移行 → 下一 MAJOR 才移除」、1.x 稳定性承诺（承诺 SPEC/AGENT_CARD/已发布 CLI/生成协议分数行；不承诺字节码布局/私有 API/性能绝对值））+ CONTRIBUTING checklist 增 breaking 行与专节 + README×2 文档链 + ACCEPTANCE X2 ⚠️→✅；**固化** `test_toolchain::test_breaking_policy_doc`（断言文档必备节 + CONTRIBUTING 有链）挂进 acceptance2 → **61/61**
 - **GitHub 问题模板 #436（批次表 X5 残留）**：cProfile 复测 fib22 零新子热点按第 1 项顺延 → 扫 Next/ACCEPTANCE 命中 X5 残留 ⚠️ #436 → `.github/ISSUE_TEMPLATE/` 新增 **bug_report / feature_request / question 三份 issue form**（bug 强制 version·stage·repro·expected·actual，feature 强制 area·problem·proposal + ROADMAP/BREAKING checklist，question 强制 topic）+ **config.yml**（`blank_issues_enabled: false` + 文档站/生成流水线 contact links）；**固化** `test_toolchain::test_issue_templates`（表单必填字段 + config 关 blank issues + 文档链接）挂进 acceptance2 → **61/61**；ACCEPTANCE X5 刷新（剩 #437 发布 runbook）
+- **发布流程 runbook #437（批次表 X5 收口）**：cProfile 复测 fib22 `_exec_tern` tottime ~89%、子热点仅 pop/append 零新热点按第 1 项顺延 → 扫 Next/ACCEPTANCE 命中 X5 最后残留 ⚠️ #437 → **`ft_docs/RELEASE_RUNBOOK.md`**（前置 TAP_TOKEN/版本真源 → Pre-flight 清单（CHANGELOG·version.py·acceptance2·README 徽章·CI 绿再 tag）→ `git tag vX.Y.Z` 触发 `release.yml` 三 job 表 + `workflow_call` bump-taps → Post-flight 资产/tap 验证与 `bump_taps.py` 本地补救 → 失败模式速查（CI 红禁打 tag/无资产/缺 TAP_TOKEN/uncommitted/tag 打错））+ **`test_toolchain::test_release_runbook`**（13 个必含片段 + workflow/bump_taps 文件存在 + CONTRIBUTING 链）挂 acceptance2；CONTRIBUTING checklist/「Cutting a release」专节、BREAKING 关联、README×2 文档链同步；ACCEPTANCE X5 全 ✅（#436+#437）；acceptance2 **61/61**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
 1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-22 复测 `_exec_tern` tottime ~88% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本））
-2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：批次表残留 ⚠️（#437 发布 runbook）、包生态/迁移文档等；E4 wasm 工具链为环境性 blocker 不可本地解
+2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：包生态/迁移文档打磨等；E4 wasm 工具链为环境性 blocker 不可本地解；批次表 ⚠️ #437 已清（本轮回）
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -109,6 +110,7 @@
 > 已完成：`ft cover 行覆盖率`（2026-12-22 第 1 项 cProfile 零新子热点顺延 → 扫 Next/ACCEPTANCE/issues 命中批次表 ⚠️ #395 X1；ft/cover.py + vm `_COV` 全同步 + api `LineMap` 导入行号归因 + CLI `--min`，test_cover 11 项挂 acceptance2 → **61/61**，TOOLCHAIN/README×2/ROADMAP/X1 同步）；清单第 2 项剩 #410/#436/#437 文档类残留。
 > 已完成：`破坏性变更政策 #410`（2026-12-22 第 1 项 cProfile 零新子热点顺延 → 扫 Next/ACCEPTANCE/issues 命中 X2 ⚠️ #410；ft_docs/BREAKING.md 七类破坏面 + 弃用流程 + 1.x 承诺，CONTRIBUTING/README×2 链入，test_breaking_policy_doc 固化，acceptance2 **61/61**）；清单第 2 项剩 #436/#437 文档类残留。
 > 已完成：`GitHub 问题模板 #436`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 扫 Next/ACCEPTANCE 命中 X5 ⚠️ #436；bug/feature/question 三份 issue form + config 关 blank issues + 文档 contact links，test_issue_templates 固化，acceptance2 **61/61**）；清单第 2 项剩 #437 发布 runbook。
+> 已完成：`发布流程 runbook #437`（2026-12-23 第 1 项 cProfile 零新子热点顺延 → 扫 Next/ACCEPTANCE 命中 X5 最后残留 ⚠️ #437；RELEASE_RUNBOOK.md 全流程 + test_release_runbook 固化 + CONTRIBUTING/BREAKING/README×2 链入，ACCEPTANCE X5 全 ✅，acceptance2 **61/61**）；清单两项均完成，剩余均为可选打磨项。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -166,6 +168,7 @@
 | 2026-12-22 `ft cover` 行覆盖率 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按优先级做清单第 2 项「确认更高价值用户可见缺口」：扫 ROADMAP Next（空）/ACCEPTANCE/issues（0 open）命中批次表残留 ⚠️ #395（X1 工具链）；`ft cover` 跑一次出行覆盖（`_COV` 全 op 同步补裸表达式行 + `LineMap` 让 `I` 导入行号不漂移 + `--min` 可作 CI 门），test_cover 11 项挂 acceptance2 → **61/61**，直接对齐「可开发 + 生态级」（贡献者/CI 可量化测试覆盖，X1 缺口收口） | — |
 | 2026-12-22 破坏性变更政策 #410 | OK | 第 1 项 cProfile 复测 `_exec_tern` tottime ~88% 零新子热点按自带条件顺延 → 按优先级做清单第 2 项「确认更高价值用户可见缺口」：扫 ROADMAP Next（空）/issues（0 open）命中 ACCEPTANCE X2 残留 ⚠️ #410；`ft_docs/BREAKING.md`（SemVer 语义 + 七类破坏面 + 弃用流程 + 1.x 承诺）+ CONTRIBUTING/README 链入 + `test_breaking_policy_doc` 固化挂 acceptance2 → **61/61**，直接对齐「生态级 + 可开发」（贡献者与包作者有明确的兼容性边界与迁移流程，发布不再靠口口相传） | — |
 | 2026-12-23 GitHub 问题模板 #436 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按优先级做清单第 2 项「确认更高价值用户可见缺口」：扫 ROADMAP Next（空）/ACCEPTANCE 命中 X5 残留 ⚠️ #436；bug/feature/question 三份 issue form（必填字段强制最小复现/问题+方案/主题）+ config 关 blank issues + 文档 contact links，`test_issue_templates` 固化挂 acceptance2 → **61/61**，直接对齐「生态级 + 可开发」（社区反馈入口结构化，triage 成本下降） | — |
+| 2026-12-23 发布流程 runbook #437 | OK | 第 1 项 cProfile 复测 `_exec_tern` 主导、子热点仅 pop/append 零新热点按自带条件顺延 → 按优先级做清单第 2 项：扫 ACCEPTANCE 命中 X5 **最后**残留 ⚠️ #437；`RELEASE_RUNBOOK.md` 把「version.py→门禁→tag→release.yml→bump-taps→资产/tap 验证→失败模式」写成可照抄流程，`test_release_runbook` 锁定必含片段与链入，CONTRIBUTING/BREAKING/README×2 同步，X5 全 ✅、acceptance2 **61/61**，直接对齐「生态级 + 可开发」（发版不再口口相传，维护者/打包方可按 runbook 独立完成一次 release） | — |
 
 
 ## 执行约定（定时任务）

@@ -50,6 +50,7 @@ Also check:
 - [ ] SPEC.md / AGENT_CARD.md updated if the surface changed
 - [ ] CHANGELOG entry under Unreleased
 - [ ] breaking change? follow [BREAKING.md](BREAKING.md) (deprecation → next MAJOR)
+- [ ] cutting a release? follow [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md)
 ```
 
 ## Local commands
@@ -81,3 +82,9 @@ Removals or meaning changes to published surface (syntax, builtins, CLI
 flags, diagnostic codes, output formats) must follow
 [BREAKING.md](BREAKING.md): deprecate in a MINOR with a migration line,
 remove only in the next MAJOR with a CHANGELOG before/after.
+
+## Cutting a release
+
+Maintainers: the end-to-end ship checklist (version bump, gates, tag,
+`release.yml` → bump-taps, asset/tap verification, failure modes) lives in
+[RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md).
