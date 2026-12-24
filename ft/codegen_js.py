@@ -349,6 +349,24 @@ function Read(p){ const fs=FT_fs(); if(!fs) return null; try{ return fs.readFile
 function Write(p,s){ const fs=FT_fs(); if(!fs) return false; try{ fs.writeFileSync(String(p), FT_str(s)); return true; }catch(e){ return false; } }
 function Exist(p){ const fs=FT_fs(); if(!fs) return false; try{ return fs.existsSync(String(p)); }catch(e){ return false; } }
 function App(p,s){ const fs=FT_fs(); if(!fs) return false; try{ fs.appendFileSync(String(p), FT_str(s)); return true; }catch(e){ return false; } }
+function Conf(p){
+  const fs=FT_fs(); if(!fs) return null;
+  let t; try{ t=fs.readFileSync(String(p),'utf8'); }catch(e){ return null; }
+  if(t.charCodeAt(0)===0xFEFF) t=t.slice(1);
+  const out=new Map();
+  const lines=t.split("\n");
+  const TR=/^[ \t\r]+|[ \t\r]+$/g;
+  for(let i=0;i<lines.length;i++){
+    const s=lines[i].replace(TR,"");
+    if(s===""||s[0]==="#") continue;
+    const eq=s.indexOf("=");
+    if(eq<0) throw new Error("Conf: line "+(i+1)+": expected key=value");
+    const k=s.slice(0,eq).replace(TR,"");
+    if(k==="") throw new Error("Conf: line "+(i+1)+": empty key");
+    out.set(k, s.slice(eq+1).replace(TR,""));
+  }
+  return out;
+}
 function FT_jpre(s){
   // Preserve VM/C JSON semantics: JS JSON.parse collapses 2.0→2 and rejects
   // NaN/Infinity. Pre-mark float-form numbers and NaN/Infinity (value

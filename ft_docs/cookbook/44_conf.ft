@@ -1,0 +1,29 @@
+// 44_conf.ft — simple key=value config reading (Conf).
+// Pattern: write a config, Conf() it back; missing file → null; # comments.
+// Config file: _tmp_cb44.conf (scratch; matches gitignore `_tmp_*`).
+// main() is idempotent — it always rewrites the config first.
+
+F main(){
+  p="_tmp_cb44.conf"
+  // missing file → null (Or gives a default)
+  O(Fmt("missing={}", Or(Conf("_tmp_cb44_absent.conf"),"none")))
+  // write a config with comments / spacing / a duplicate key
+  Write(p,"# app config\nhost = localhost\nport=8080\ndebug=true\n\n# trailing note\nport=9090\n")
+  c=Conf(p)
+  O(Fmt("host={}", G(c,"host","?")))
+  O(Fmt("port={}", G(c,"port","0")))   // duplicate: last wins
+  O(Fmt("debug={}", G(c,"debug","false")))
+  O(Fmt("keys={}", Z(K(c))))
+  // values are strings — convert when you need numbers
+  O(Fmt("port+1={}", Iv(G(c,"port","0"))+1))
+  // malformed line → Guard fallback
+  Write(p,"no equals here\n")
+  O(Fmt("bad={}", Guard(Conf(p),"?")))
+}
+// expect: missing=none
+// expect: host=localhost
+// expect: port=9090
+// expect: debug=true
+// expect: keys=3
+// expect: port+1=9091
+// expect: bad=?

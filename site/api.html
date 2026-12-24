@@ -176,6 +176,7 @@ F main(){
 <table>
   <tr><th>名称</th><th>别名</th><th>元数</th><th>说明</th></tr>
   <tr><td><code>Read</code>/<code>Write</code>/<code>App</code>/<code>Exist</code></td><td>—</td><td>1 / 2 / 2 / 1</td><td>读 / 写 / 追加 / 存在。换行原样保留（CRLF 不折叠）。路径可含空格。</td></tr>
+  <tr><td><code>Conf</code></td><td>—</td><td>1</td><td><code>Conf(path)</code> 简式 kv 配置 → map（串键串值）；缺文件 null；<code>#</code> 整行注释、首 <code>=</code> 分割、重复键后者覆盖；坏行报错带行号（<code>Guard</code> 可捕）</td></tr>
   <tr><td><code>JsonP</code>/<code>JsonS</code></td><td>—</td><td>1</td><td>JSON 解析 / 序列化。注意 <code>JsonP("2.0")</code> 文本形态丢 <code>.0</code>（值仍 ==2）。</td></tr>
   <tr><td><code>Now</code>/<code>FmtTime</code>/<code>Since</code></td><td>—</td><td>0 / 1 / 1</td><td>时间戳 / 格式化 / 经过秒数</td></tr>
   <tr><td><code>FtVer</code></td><td>—</td><td>0</td><td>运行时 FT 版本串（与 <code>ft/version.py</code> 同源）</td></tr>
@@ -185,8 +186,8 @@ F main(){
   <tr><td><code>Env</code></td><td><code>env</code></td><td>1</td><td>读环境变量</td></tr>
   <tr><td><code>ccall</code></td><td>—</td><td>1+</td><td>调用宿主注册的 C/宿主函数（<code>register_ccall</code>）；见 <a href="../ft_docs/FFI.md">FFI.md</a></td></tr>
 </table>
-<div class="note"><b>C 后端子集</b>：<code>Read Write App Exist JsonP JsonS Now FmtTime Since Match Lines Pad</code> 等为 VM-only，
-<code>ft buildc</code> 会在<strong>编译期</strong>报 <code>C backend does not implement builtin(s): …</code>。见
+<div class="note"><b>C 后端</b>：已覆盖全部 VM 内置（140/140，含 <code>Read Write App Exist Conf JsonP JsonS Now FmtTime Since Match Lines Pad</code> 等），
+编译期闸门保留给未来新增内置（<code>ft buildc</code> 会在缺实现时报 <code>C backend does not implement builtin(s): …</code>）。见
 <a href="../ft_docs/C_LIMITS.md">C_LIMITS.md</a>。</div>
 
 <h2 id="pkg">7. pkg 命令 / Package commands</h2>

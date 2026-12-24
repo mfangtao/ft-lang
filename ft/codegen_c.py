@@ -2765,6 +2765,77 @@ static Value bi_App(Value* a, int64_t n, Env* e) {
     if (fclose(f) != 0) ok = 0;
     return v_boo(ok);
 }
+/* Conf(path): simple key=value config -> map<str,str> (VM parity).
+   Missing file -> null; BOM stripped; split on \n; trim space/tab/CR;
+   skip blank + full-line `#`; first `=` splits; dup keys last wins;
+   bad line/empty key -> ft_die with 1-based line number (Guard-catchable). */
+static int conf_ws(char c) { return c == ' ' || c == '\t' || c == '\r'; }
+static Value bi_Conf(Value* a, int64_t n, Env* e) {
+    Value pv;
+    FILE* f;
+    Buf bf;
+    char* s;
+    int64_t len, off, line, i;
+    Map* m;
+    (void)e;
+    if (n < 1) arg_err("Conf");
+    pv = v_to_str(need(a, n, 0, "Conf"));
+    f = fopen(((Str*)pv.p)->b, "rb");
+    if (!f) return v_nul();
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    for (;;) {
+        char chunk[4096];
+        size_t got = fread(chunk, 1, sizeof chunk, f);
+        if (got == 0) break;
+        buf_add(&bf, chunk, (int64_t)got);
+    }
+    fclose(f);
+    s = bf.b ? bf.b : "";
+    len = bf.n;
+    off = 0;
+    if (len >= 3 && (unsigned char)s[0] == 0xEF &&
+        (unsigned char)s[1] == 0xBB && (unsigned char)s[2] == 0xBF) off = 3;
+    m = map_new();
+    line = 1;
+    i = off;
+    while (i < len) {
+        int64_t j = i, a0, b0, eq = -1, k;
+        while (j < len && s[j] != '\n') j++;
+        a0 = i; b0 = j;
+        while (a0 < b0 && conf_ws(s[a0])) a0++;
+        while (b0 > a0 && conf_ws(s[b0 - 1])) b0--;
+        if (a0 < b0 && s[a0] != '#') {
+            for (k = a0; k < b0; k++) if (s[k] == '=') { eq = k; break; }
+            if (eq < 0) {
+                char msg[80];
+                snprintf(msg, sizeof msg, "Conf: line %lld: expected key=value",
+                         (long long)line);
+                free(bf.b);
+                ft_die(msg);
+            }
+            {
+                int64_t ks = a0, ke = eq, vs, ve;
+                while (ks < ke && conf_ws(s[ks])) ks++;
+                while (ke > ks && conf_ws(s[ke - 1])) ke--;
+                if (ks == ke) {
+                    char msg[80];
+                    snprintf(msg, sizeof msg, "Conf: line %lld: empty key",
+                             (long long)line);
+                    free(bf.b);
+                    ft_die(msg);
+                }
+                vs = eq + 1; ve = b0;
+                while (vs < ve && conf_ws(s[vs])) vs++;
+                while (ve > vs && conf_ws(s[ve - 1])) ve--;
+                map_set(m, v_str_n(s + ks, ke - ks), v_str_n(s + vs, ve - vs));
+            }
+        }
+        i = j + 1;
+        line++;
+    }
+    free(bf.b);
+    return v_map(m);
+}
 /* split on \n; CRLF leaves a trailing \r stripped per line; drop last empty */
 static Value bi_Lines(Value* a, int64_t n, Env* e) {
     Value sv;
@@ -2892,6 +2963,7 @@ static const BDef BI_TABLE[] = {
     {"Write", bi_Write},
     {"Exist", bi_Exist},
     {"App", bi_App},
+    {"Conf", bi_Conf},
     {"Lines", bi_Lines},
     {"Pad", bi_Pad},
     {NULL, NULL}

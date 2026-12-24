@@ -6,7 +6,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `syntaxes/ft.tmLanguage.json` | TextMate 语法：关键字 `F R V T I break continue return true false null`、注释 `//` 与 `#`、字符串转义、数字（hex/科学计数）、`F name`/`R Name` 定义、139 个内建函数、运算符、`name#anchor` 锚点 |
+| `syntaxes/ft.tmLanguage.json` | TextMate 语法：关键字 `F R V T I break continue return true false null`、注释 `//` 与 `#`、字符串转义、数字（hex/科学计数）、`F name`/`R Name` 定义、140 个内建函数、运算符、`name#anchor` 锚点 |
 | `language-configuration.json` | 行注释 `//`、括号配对与自动闭合 |
 | `package.json` | 扩展清单（`languages` + `grammars` 贡献点） |
 | `syntax-tests/` | headless 分词 harness（`tokenize.js` + vscode-textmate 依赖，供 `test_syntax_hl` 按需 `npm install`，`node_modules` 已 gitignore） |

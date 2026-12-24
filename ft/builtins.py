@@ -541,6 +541,41 @@ def _app(p: Any, s: Any) -> bool:
         return False
 
 
+def _conf(p: Any) -> Any:
+    """Conf(path): simple key=value config file -> map<str,str>.
+
+    Missing/unreadable file -> null (like Read). Lines are split on \\n
+    (trailing \\r stripped); blank lines and full-line `#` comments are
+    skipped; key and value are trimmed of space/tab/CR; the FIRST `=`
+    separates them (value may contain `=`); duplicate keys: last wins;
+    a non-comment line without `=` (or with an empty key) raises FTError
+    with the 1-based line number (Guard-catchable). Values are strings —
+    convert with Iv/Fv/Bv. A leading UTF-8 BOM is stripped.
+    """
+    from .errors import FTError
+    try:
+        # newline="" keeps CRLF/LF as-is (same as Read)
+        with open(_to_str(p), encoding="utf-8", newline="") as f:
+            text = f.read()
+    except OSError:
+        return None
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    out: dict = {}
+    for i, raw in enumerate(text.split("\n"), 1):
+        t = raw.strip(" \t\r")
+        if not t or t[0] == "#":
+            continue
+        eq = t.find("=")
+        if eq < 0:
+            raise FTError(f"Conf: line {i}: expected key=value")
+        k = t[:eq].strip(" \t\r")
+        if not k:
+            raise FTError(f"Conf: line {i}: empty key")
+        out[k] = t[eq + 1:].strip(" \t\r")
+    return out
+
+
 def _jsonp(s: Any) -> Any:
     import json
     from .errors import FTError
@@ -923,6 +958,7 @@ BUILTINS: Dict[str, Callable[..., Any]] = {
     "Write": _write,
     "Exist": _exist,
     "App": _app,
+    "Conf": _conf,
     "JsonP": _jsonp,
     "JsonS": _jsons,
     "Now": _now,
@@ -1067,6 +1103,7 @@ BUILTIN_ARITY: Dict[str, Tuple[int, Optional[int]]] = {
     "Read": (1, 1),
     "Write": (2, 2),
     "Exist": (1, 1),
+    "Conf": (1, 1),
     "App": (2, 2),
     "JsonP": (1, 1),
     "JsonS": (1, 1),

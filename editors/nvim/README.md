@@ -8,7 +8,7 @@
 | 文件 | 作用 |
 |---|---|
 | `ftdetect/ft.vim` | `*.ft` → `filetype ft` |
-| `syntax/ft.vim` | 关键字 `F R V T I break continue return true false null`、注释 `//` 与 `#`、字符串转义、数字（hex/科学计数）、`F name`/`R Name` 定义、139 个内建函数、运算符、`name#anchor` 锚点保留为代码 |
+| `syntax/ft.vim` | 关键字 `F R V T I break continue return true false null`、注释 `//` 与 `#`、字符串转义、数字（hex/科学计数）、`F name`/`R Name` 定义、140 个内建函数、运算符、`name#anchor` 锚点保留为代码 |
 | `ftplugin/ft.vim` | 行注释 `//`（`gc` 注释用）、`commentstring`、`suffixesadd` |
 
 ## 安装

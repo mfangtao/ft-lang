@@ -43,6 +43,8 @@ Starts Ends Trim Upr Lwr Rep/s.replace(s,from,to) Fmt(tpl,...) Guard(expr,fallba
 Floor Ceil Round Pow Sqrt Clamp(x,lo,hi) Exit Assert Env
 Log(level,msg)  # stderr "[level] msg"; level=debug|info|warn|error;
                  # threshold FT_LOG_LEVEL (default info, off silences all)
+Conf(path)  # simple key=value config file → map<str,str>; null if missing
+            # `#` full-line comments; first `=` splits; dup key last wins
 Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 ```
 

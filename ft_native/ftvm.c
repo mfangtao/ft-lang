@@ -388,6 +388,7 @@ static Value bif_Read(Value *a, int32_t n);
 static Value bif_Write(Value *a, int32_t n);
 static Value bif_Exist(Value *a, int32_t n);
 static Value bif_App(Value *a, int32_t n);
+static Value bif_Conf(Value *a, int32_t n);
 static Value bif_JsonP(Value *a, int32_t n);
 static Value bif_JsonS(Value *a, int32_t n);
 static Value bif_Now(Value *a, int32_t n);
@@ -415,7 +416,8 @@ enum {
     BIF_Flt, BIF_Mp, BIF_Chunk, BIF_Clamp,
     BIF_SrtK, BIF_Read, BIF_Write, BIF_Exist, BIF_App,
     BIF_JsonP, BIF_JsonS, BIF_Now, BIF_FmtTime, BIF_Since, BIF_Match,
-    BIF_Go, BIF_Wait, BIF_Sleep, BIF_Chan, BIF_Put, BIF_Take, BIF_Par
+    BIF_Go, BIF_Wait, BIF_Sleep, BIF_Chan, BIF_Put, BIF_Take, BIF_Par,
+    BIF_Conf
 };
 
 typedef struct { const char *name; int32_t id; BifFn fn; } BifDef;
@@ -488,6 +490,7 @@ static const BifDef BIFS[] = {
     {"Write", BIF_Write, bif_Write},
     {"Exist", BIF_Exist, bif_Exist},
     {"App", BIF_App, bif_App},
+    {"Conf", BIF_Conf, bif_Conf},
     {"JsonP", BIF_JsonP, bif_JsonP},
     {"JsonS", BIF_JsonS, bif_JsonS},
     {"Now", BIF_Now, bif_Now},
@@ -2499,6 +2502,67 @@ static Value bif_Exist(Value *a, int32_t n) {
     int ok = (stat(p, &st) == 0);
     free(p);
     return make_bool(ok);
+}
+
+/* Conf(path): simple key=value config -> map<str,str> (VM parity).
+   Missing file -> null; BOM stripped; split on \n; trim space/tab/CR;
+   skip blank + full-line `#`; first `=` splits; dup keys last wins;
+   bad line/empty key -> ft_error with 1-based line number (Guard-catchable). */
+static int conf_ws(char c) { return c == ' ' || c == '\t' || c == '\r'; }
+static Value bif_Conf(Value *a, int32_t n) {
+    (void)n;
+    char *p = ft_to_str(a[0], NULL);
+    FILE *f = fopen(p, "rb");
+    free(p);
+    if (!f) return make_null();
+    char *buf = NULL;
+    int64_t ln = 0, cap = 0;
+    char chunk[4096];
+    size_t got;
+    while ((got = fread(chunk, 1, sizeof chunk, f)) > 0)
+        sb_append(&buf, &ln, &cap, chunk, (int64_t)got);
+    fclose(f);
+    int64_t off = 0;
+    if (ln >= 3 && (unsigned char)buf[0] == 0xEF &&
+        (unsigned char)buf[1] == 0xBB && (unsigned char)buf[2] == 0xBF)
+        off = 3;
+    Value m = make_map();
+    int64_t line = 1, i = off;
+    while (i < ln) {
+        int64_t j = i, a0, b0, eq = -1, k;
+        while (j < ln && buf[j] != '\n') j++;
+        a0 = i; b0 = j;
+        while (a0 < b0 && conf_ws(buf[a0])) a0++;
+        while (b0 > a0 && conf_ws(buf[b0 - 1])) b0--;
+        if (a0 < b0 && buf[a0] != '#') {
+            for (k = a0; k < b0; k++) if (buf[k] == '=') { eq = k; break; }
+            if (eq < 0) {
+                free(buf);
+                ft_error("Conf: line %lld: expected key=value", (long long)line);
+                return make_null();
+            }
+            {
+                int64_t ks = a0, ke = eq, vs, ve;
+                while (ks < ke && conf_ws(buf[ks])) ks++;
+                while (ke > ks && conf_ws(buf[ke - 1])) ke--;
+                if (ks == ke) {
+                    free(buf);
+                    ft_error("Conf: line %lld: empty key", (long long)line);
+                    return make_null();
+                }
+                vs = eq + 1; ve = b0;
+                while (vs < ve && conf_ws(buf[vs])) vs++;
+                while (ve > vs && conf_ws(buf[ve - 1])) ve--;
+                Value kk = make_str(buf + ks, ke - ks);
+                Value vv = make_str(buf + vs, ve - vs);
+                map_set(m.u.m, kk, vv);
+            }
+        }
+        i = j + 1;
+        line++;
+    }
+    free(buf);
+    return m;
 }
 
 /* ---- JSON serialize (subset; dict keys sorted by str form) ---- */

@@ -126,6 +126,7 @@ F sum(xs){t=0 V x xs{t=t+x} t}   # {语句}；末表达式为返回值
 | `Fmt` | | `Fmt(tpl,...args)` 格式化：`{}` 顺序取参，`{n}` 1 起下标，`{{`/`}}` 转义花括号 |
 | `Guard` | | `Guard(expr,fallback)`：expr 运行错误时返回 fallback（可捕获 除零/Assert/未定义名/越界；`Exit` 不捕获） |
 | `Read` `Write` `App` `Exist` | | 文件：读→串或 null（缺失/不可读）；写/追加→bool；存在→bool |
+| `Conf` | | `Conf(path)` 简式 kv 配置读取 → map（键/值均为串）；缺失文件→null；`#` 整行注释、空行跳过、首 `=` 分割（值可含 `=`）、两侧空白去除、重复键后者覆盖；坏行/空键报错带 1-based 行号（`Guard` 可捕）；剥 UTF-8 BOM |
 | `JsonP` `JsonS` | | JSON 子集解析（数组/对象/串/数/布尔/null）/ 序列化（键名排序，非法 JSON 报错） |
 | `Now` `FmtTime` `Since` | | Unix 秒(int) / ISO UTC 串 `YYYY-MM-DDTHH:MM:SSZ` / 距 t 的秒数 |
 | `FtVer` | | 运行时 FT 版本串（如 `1.4.7`，与 `ft/version.py` 同源） |
@@ -197,6 +198,7 @@ source → lex → parse (AST) → compile (bytecode) → stack VM
 | `Fmt` | `Fmt(tpl, ...args)` | `s` |
 | `Guard` | `Guard(expr, fallback)` | 值或 `fallback` |
 | `Read` `Write` `App` `Exist` | 文件 | `s?` / `b` / `b` / `b` |
+| `Conf` | `Conf(path)` 简式 kv 配置 | `m?`（键/值均串；缺失→null） |
 | `JsonP` `JsonS` | JSON 子集 | 值 / `s` |
 | `Now` `FmtTime` `Since` | 时间 | `n` / `s` / `n` |
 | `FtVer` | 运行时版本串 | `s` |

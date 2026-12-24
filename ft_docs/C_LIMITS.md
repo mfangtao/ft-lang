@@ -4,9 +4,9 @@
 
 对比 `ft/builtins.py` 的 `BUILTINS` 与 `ft/codegen_c.py` 的 dispatch 表：
 
-- VM（Python）内置名：**139** 个（含英文别名与并发 `Go/Wait/Sleep/Chan/Put/Take/Par`）
-- C 后端已登记：**139** 个
-- 共有：139；C 后端没有额外独占内置
+- VM（Python）内置名：**140** 个（含英文别名与并发 `Go/Wait/Sleep/Chan/Put/Take/Par`）
+- C 后端已登记：**140** 个
+- 共有：140；C 后端没有额外独占内置
 - **仍缺：0**（`find_unsupported_builtins` 对 VM 内置恒为空）
 
 **已补（与 VM/ftvm 对齐）：** `JsonP` `JsonS` `Now` `FmtTime` `Since` `FtVer` `Match`
@@ -20,6 +20,7 @@
 | `Write` | 写文本文件 | `"wb"` 覆盖写；成功 `true` / 失败 `false` |
 | `Exist` | 文件是否存在 | `stat` 成功为 `true`（文件与目录） |
 | `App` | 追加写 | `"ab"` 追加；成功 `true` / 失败 `false` |
+| `Conf` | 读 kv 配置 | 失败返回 `null`（不抛）；坏行报错带行号（Guard 可捕）；剥 BOM |
 | `Lines` | 按行切分 | 按 `\n` 切；行尾一个 `\r` 剥掉；末尾空段丢弃 |
 | `Pad` | 左补空格 | 宽度按 Unicode 码点（`u8_count`） |
 
@@ -32,11 +33,11 @@ $ python -m ft buildc uses_future_builtin.ft
 ft error: C backend does not implement builtin(s): Future (ft buildc refuses to emit silent env_get; see ft_docs/C_LIMITS.md)
 ```
 
-用户自行绑定同名（参数/赋值/嵌套 `F Read(){…}`）时不会误报。其余 139 个
+用户自行绑定同名（参数/赋值/嵌套 `F Read(){…}`）时不会误报。其余 140 个
 （`O Z P G S C Rg Sp J K Vls H D Y Iv Fv Sv Bv Sm Mn Mx Ab Rv Cn Fd
 Sl Od Ch Srt SrtK Flt Mp Enum Zip Chunk Uniq Flatten Starts Ends Trim Upr Lwr Rep
 Env Exit Log Assert Floor Ceil Round Pow Sqrt Clamp Fmt Guard FtVer
-Go Wait Sleep Chan Put Take Par`、文件/文本组 `Read Write Exist App Lines Pad`
+Go Wait Sleep Chan Put Take Par`、文件/文本组 `Read Write Exist App Lines Pad Conf`
 及英文别名）已支持。并发在 `buildc` 走真实
 OS 线程（Win32 / pthreads；wasm 下顺序回退），见 `ft_docs/CONCURRENCY.md`。
 
