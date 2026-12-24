@@ -118,6 +118,7 @@ F sum(xs){t=0 V x xs{t=t+x} t}   # {语句}；末表达式为返回值
 | `Env` | `env` | 读环境变量，缺失→null |
 | `Argv` | `argv` | CLI 参数列表 |
 | `Exit` | `exit` | 以退出码终止 |
+| `Log` | | `Log(level,msg)` 日志到 stderr：`[level] msg`；级别 `debug/info/warn/error`，阈值 `FT_LOG_LEVEL`（默认 `info`，`off` 全关，未知阈值回退默认）；未知级别报错 |
 | `Assert` | `assert` | 断言，失败报错 `assert failed: msg` |
 | `Floor` `Ceil` `Round` | `floor` `ceil` `round` | 取整（Round 半数远离零） |
 | `Pow` `Sqrt` | `pow` `sqrt` | 幂/根（负底非整指数、负数开方→错误） |
@@ -189,6 +190,7 @@ source → lex → parse (AST) → compile (bytecode) → stack VM
 | `Starts` `Ends` | 前后缀 | `b` |
 | `Trim` `Upr` `Lwr` `Rep` | 文本 | `s` |
 | `Env` `Argv` `Exit` | 环境 / 参数 / 退出 | `s?` / `xs` / `!` |
+| `Log` | `Log(level, msg)` | `!`（stderr） |
 | `Assert` | `Assert(x, msg=?)` | `null` 或错误 |
 | `Floor` `Ceil` `Round` | 取整 | `n` |
 | `Pow` `Sqrt` `Clamp` | 幂 / 根 / 夹取 | `n` |

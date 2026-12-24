@@ -3,6 +3,7 @@ from ft.api import run
 from ft.errors import FTError
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -89,6 +90,97 @@ def test_js_ftver():
     from ft.version import __version__
     out = _run_js('F main(){O(FtVer())}')
     assert out.strip() == __version__
+
+
+# ---- Log(level, msg) + FT_LOG_LEVEL threshold ----
+
+def _run_log(src: str, level: str | None) -> str:
+    """Run `src` on the VM with FT_LOG_LEVEL=level; return captured stderr."""
+    import os
+    saved = os.environ.get("FT_LOG_LEVEL")
+    if level is None:
+        os.environ.pop("FT_LOG_LEVEL", None)
+    else:
+        os.environ["FT_LOG_LEVEL"] = level
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(buf):
+            run(src)
+    finally:
+        if saved is None:
+            os.environ.pop("FT_LOG_LEVEL", None)
+        else:
+            os.environ["FT_LOG_LEVEL"] = saved
+    return buf.getvalue()
+
+
+def test_log_default_info_threshold():
+    # default threshold "info": debug hidden, info/warn/error on stderr
+    err = _run_log(
+        'F main(){Log("debug","d") Log("info","i") Log("warn","w") Log("error","e")}',
+        None)
+    assert "[info] i" in err
+    assert "[warn] w" in err
+    assert "[error] e" in err
+    assert "[debug] d" not in err
+    # stdout stays clean (Log goes to stderr only)
+    out = run_capture('F main(){Log("info","x") O("prog")}')
+    assert out.strip() == "prog"
+
+
+def test_log_env_levels():
+    assert "[debug] d" in _run_log('F main(){Log("debug","d")}', "debug")
+    err = _run_log('F main(){Log("info","i") Log("error","e")}', "error")
+    assert "[info] i" not in err and "[error] e" in err
+    assert _run_log('F main(){Log("error","e")}', "off") == ""
+    # unknown threshold falls back to default (info)
+    err = _run_log('F main(){Log("debug","d") Log("info","i")}', "bogus")
+    assert "[debug] d" not in err and "[info] i" in err
+
+
+def test_log_bad_level_and_arity():
+    try:
+        run('F main(){Log("trace","x")}')
+    except FTError as e:
+        assert "unknown level" in e.message and "Log" in e.message
+    else:
+        raise AssertionError("expected FTError for unknown level")
+    try:
+        run('F main(){Log("info")}')
+    except FTError as e:
+        assert "arg" in e.message.lower() or "Log" in e.message
+    else:
+        raise AssertionError("expected arity error for Log(1 arg)")
+
+
+def _run_js_log(src: str, level: str | None):
+    """Run `src` under node with FT_LOG_LEVEL=level; return (stdout, stderr)."""
+    from ft.codegen_js import emit_js
+    js = emit_js(src)
+    env = dict(os.environ)
+    if level is None:
+        env.pop("FT_LOG_LEVEL", None)
+    else:
+        env["FT_LOG_LEVEL"] = level
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "t.js"
+        p.write_text(js, encoding="utf-8")
+        r = subprocess.run(["node", str(p)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env)
+    return r.returncode, r.stdout, r.stderr
+
+
+def test_js_log_parity():
+    rc, out, err = _run_js_log(
+        'F main(){Log("debug","d") Log("info","i") O("prog")}', None)
+    assert rc == 0, err
+    assert "[info] i" in err and "[debug] d" not in err
+    assert out == "prog\n"
+    rc, out, err = _run_js_log('F main(){Log("debug","d")}', "debug")
+    assert rc == 0, err
+    assert "[debug] d" in err
+    rc, _, err = _run_js_log('F main(){Log("trace","x")}', None)
+    assert rc != 0 and "unknown level" in err
 
 
 # ---- glob / text ----

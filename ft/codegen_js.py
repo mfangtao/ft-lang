@@ -273,6 +273,16 @@ function FT_lwr(s){ return String(s).toLowerCase(); }
 function FT_rep(s,a,b){ const x=String(s),y=String(a),z=String(b); return y===""?x:x.split(y).join(z); }
 function FT_env(k){ if(typeof process==='undefined'||!process.env) return null; const v=process.env[String(k)]; return v===undefined?null:v; }
 function FT_exit(code){ code=Math.trunc(FT_un(code)); if(typeof process!=='undefined'&&process.exit) process.exit(code); throw new Error("exit "+code); }
+function FT_log(level,msg){
+  var lv=String(level).toLowerCase();
+  var ranks={debug:0,info:1,warn:2,error:3};
+  if(!(lv in ranks)) throw new Error("Log: unknown level "+String(level)+" (want debug|info|warn|error)");
+  var env=(typeof process!=='undefined'&&process.env&&process.env.FT_LOG_LEVEL)||"info";
+  env=String(env).trim().toLowerCase();
+  var thr=env==="off"?4:(env in ranks?ranks[env]:1);
+  if(ranks[lv]>=thr) console.error("["+lv+"] "+FT_str(msg));
+  return null;
+}
 function FT_assert(c,msg){ if(c) return null; throw new Error("assert failed: "+FT_str(msg===undefined?"assert failed":msg)); }
 function FT_floor(x){ return Math.floor(FT_num(x)); }
 function FT_ceil(x){ return Math.ceil(FT_num(x)); }
@@ -463,6 +473,7 @@ const Rv=FT_rev, Cn=FT_contains, Fd=FT_find, Sl=FT_slice, Od=FT_ord, Ch=FT_chr, 
 const Srt=FT_srt, SrtK=FT_srtk, Flt=FT_flt, Mp=FT_mapf, Enum=FT_enum, Zip=FT_zip;
 const Chunk=FT_chunk, Uniq=FT_uniq, Flatten=FT_flatten, Starts=FT_starts, Ends=FT_ends;
 const Trim=FT_trim, Upr=FT_upr, Lwr=FT_lwr, Rep=FT_rep, Env=FT_env, Exit=FT_exit, Assert=FT_assert;
+const Log=FT_log;
 const Floor=FT_floor, Ceil=FT_ceil, Round=FT_round, Pow=FT_pow, Sqrt=FT_sqrt, Clamp=FT_clamp;
 const print=O, len=Z, push=P, get=G, set=S, concat=C, range=Rg, split=Sp, join=J, keys=K;
 const has=H, type=Y, int=Iv, str=Sv, float=Fv, bool=Bv, sum=Sm, min=Mn, max=Mx, abs=Ab;

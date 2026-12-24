@@ -9,7 +9,7 @@
 | 核心语法 | 完整可用 | F/R/V/T/return/break/解构/Fmt/Guard/并发 |
 | 标准库 | 覆盖脚本/工具 | 137 内置名；文件/JSON/时间/通配 |
 | 后端 | 5 条 | Python VM · JS · buildc C99 · wasm freestanding · **native ftvm** |
-| C/VM 内置对齐 | **137/137** | `codegen_c` 与 `ftvm` 全量 |
+| C/VM 内置对齐 | **139/139** | `codegen_c` 与 `ftvm` 全量 |
 | 测试门禁 | **acceptance2 46/46** | 含 multimodel_10、native_vm |
 | 评测面 | 97 题 | gen 22 + med 28 + multimodel 10 + golden 30 |
 | 真实示例 | 4 CLI | wordtool / logtool / csvq / mdstats |

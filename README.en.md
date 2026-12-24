@@ -63,7 +63,7 @@ python -m ft cover ft_examples/fib.ft      # line coverage report (--min PCT gat
 
 | Capability | Detail |
 |---|---|
-| **C backend full builtins** | `buildc` matches the VM **137/137** (file/text/JSON/time/glob; `Read/Write/App/Lines/Pad/…`) |
+| **C backend full builtins** | `buildc` matches the VM **139/139** (file/text/JSON/time/glob; `Read/Write/App/Lines/Pad/…`) |
 | **Native VM** | `buildx` / `nativevm` link bytecode into `ft_native/ftvm.c` — `fib(22)` **~7 ms** vs ~45 ms on the Python stack VM (~6×) |
 | **Concurrency** | `Go/Wait/Sleep`, `Chan/Put/Take`, `Par` — real OS threads on native ftvm and `ft buildc` |
 | **4 example apps** | [wordtool](examples/wordtool/) · [logtool](examples/logtool/) · [csvq](examples/csvq/) · [mdstats](examples/mdstats/) |

@@ -229,6 +229,75 @@ def test_shadowed_unsupported_builtin_ok():
     assert find_unsupported_builtins(parse(src)) == []
 
 
+def test_log_c_parity():
+    """Log(level,msg): emit contains bi_Log; stderr parity vs VM across FT_LOG_LEVEL."""
+    import contextlib
+    import io
+    import os
+    import tempfile as _tf
+    c = emit_c('F main(){Log("info","x")}')
+    assert "bi_Log" in c
+    from ft.codegen_c import find_unsupported_builtins
+    from ft.parser import parse
+    assert find_unsupported_builtins(parse('F main(){Log("info","x")}')) == []
+    comp = find_c_compiler()
+    if not comp:
+        print("skip: no C compiler")
+        return
+    src = 'F main(){Log("debug","d") Log("info","i") Log("warn","w") Log("error","e") O("prog")}'
+
+    def vm_run(level):
+        saved = os.environ.get("FT_LOG_LEVEL")
+        if level is None:
+            os.environ.pop("FT_LOG_LEVEL", None)
+        else:
+            os.environ["FT_LOG_LEVEL"] = level
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+                run(src)
+        finally:
+            if saved is None:
+                os.environ.pop("FT_LOG_LEVEL", None)
+            else:
+                os.environ["FT_LOG_LEVEL"] = saved
+        return out_buf.getvalue(), err_buf.getvalue()
+
+    with _tf.TemporaryDirectory() as d:
+        c_path = Path(d) / "t.c"
+        exe_path = Path(d) / "t.exe"
+        c_path.write_text(emit_c(src), encoding="utf-8")
+        ok, cmd, outp = compile_c_to_exe(str(c_path), str(exe_path), comp)
+        assert ok, f"compile failed: {cmd}\n{outp}"
+        for level in (None, "debug", "warn", "error", "off", "bogus"):
+            saved = os.environ.get("FT_LOG_LEVEL")
+            if level is None:
+                os.environ.pop("FT_LOG_LEVEL", None)
+            else:
+                os.environ["FT_LOG_LEVEL"] = level
+            try:
+                r = subprocess.run([str(exe_path)], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace")
+            finally:
+                if saved is None:
+                    os.environ.pop("FT_LOG_LEVEL", None)
+                else:
+                    os.environ["FT_LOG_LEVEL"] = saved
+            vm_out, vm_err = vm_run(level)
+            assert r.returncode == 0, (level, r.stderr)
+            assert r.stdout == vm_out, (level, r.stdout, vm_out)
+            assert r.stderr == vm_err, (level, r.stderr, vm_err)
+        # unknown level: both error
+        c_path.write_text(emit_c('F main(){Log("trace","x")}'), encoding="utf-8")
+        ok, cmd, outp = compile_c_to_exe(str(c_path), str(exe_path), comp)
+        assert ok, f"compile failed: {cmd}\n{outp}"
+        r = subprocess.run([str(exe_path)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        assert r.returncode != 0
+        assert "unknown level" in r.stderr, r.stderr
+    print("OK log c parity")
+
+
 def test_buildc_cli_file_builtins_ok(tmp_path=None):
     import subprocess
     import sys

@@ -41,6 +41,8 @@ Cn/contains Fd/find Sl/slice(xs,a[,b]) Od/ord Ch/chr  Argv/argv  Env
 Srt/sort SrtK/sortBy(f) Flt/filter(f) Mp/map(f) Enum/zip/Chunk/Uniq/Flatten
 Starts Ends Trim Upr Lwr Rep/s.replace(s,from,to) Fmt(tpl,...) Guard(expr,fallback)
 Floor Ceil Round Pow Sqrt Clamp(x,lo,hi) Exit Assert Env
+Log(level,msg)  # stderr "[level] msg"; level=debug|info|warn|error;
+                 # threshold FT_LOG_LEVEL (default info, off silences all)
 Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 ```
 

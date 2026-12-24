@@ -2,7 +2,7 @@
 
 与 `ROADMAP30.md`（语言核心+工具链）互补。统筹验收同前。
 
-> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。#33 于同日完成 → **19 ✅ / 11 待**；#34 于同日完成 → **20 ✅ / 10 待**；#39 于同日完成 → **21 ✅ / 9 待**；#40 于同日完成 → **22 ✅ / 8 待**。
+> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。#33 于同日完成 → **19 ✅ / 11 待**；#34 于同日完成 → **20 ✅ / 10 待**；#39 于同日完成 → **21 ✅ / 9 待**；#40 于同日完成 → **22 ✅ / 8 待**；#41 于同日完成 → **23 ✅ / 7 待**。
 
 ## 批次 C1 — 并发与性能（31–36）
 
@@ -23,7 +23,7 @@
 | 38 | `ft.toml`/`ft.json` 项目清单 | name/entry/deps | ✅ `ft.json` name/entry/version + `ft.lock`（`ft pkg install` 锁定 deps） |
 | 39 | `ft deps` 本地路径导入锁定 | 重复依赖检测 | ✅ `ft/deps.py`（传递 `I` 扫描 + 本地导入 sha256 写入 `ft.lock` `local_imports` + 重复拼写/包名冲突/版本规格冲突检测）+ CLI `ft deps [--lock / --list / --json]` + `test_deps` 19 项 |
 | 40 | `ft build --release` 三后端一键 | 出 js/c/exe | ✅ `ft build --release`（JS+C 同源写出 + `compile_c_to_exe` O2 出 exe；`-o` stem；test_toolchain 3 项） |
-| 41 | 日志 `Log(level,msg)` + 级别开关 | 环境变量控制 | 待 |
+| 41 | 日志 `Log(level,msg)` + 级别开关 | 环境变量控制 | ✅ `Log(level,msg)` 四后端（VM/JS/C/native ftvm）stderr `[level] msg`，`FT_LOG_LEVEL` 阈值（默认 info，off 全关，未知回退默认），未知级别报错；`test_io_time` 4 项 + `test_c_codegen`/`test_native_vm` 对拍 |
 | 42 | 配置读取 `Conf(path)` 简式 kv | 文档+示例 | 待 |
 
 ## 批次 C3 — 质量保障（43–48）

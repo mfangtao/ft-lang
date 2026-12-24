@@ -333,6 +333,75 @@ def test_uncaught_error_format() -> None:
             print("OK err", name, "->", got)
 
 
+def _vm_stderr(src: str, level: "str | None") -> str:
+    """Run `src` on the VM with FT_LOG_LEVEL=level; return captured stderr."""
+    saved = os.environ.get("FT_LOG_LEVEL")
+    if level is None:
+        os.environ.pop("FT_LOG_LEVEL", None)
+    else:
+        os.environ["FT_LOG_LEVEL"] = level
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(buf):
+            run(src)
+    finally:
+        if saved is None:
+            os.environ.pop("FT_LOG_LEVEL", None)
+        else:
+            os.environ["FT_LOG_LEVEL"] = saved
+    return buf.getvalue()
+
+
+def _native_stderr(src: str, workdir: Path, level: "str | None") -> tuple:
+    """Build+run natively with FT_LOG_LEVEL=level; return (rc, stdout, stderr)."""
+    saved = os.environ.get("FT_LOG_LEVEL")
+    if level is None:
+        os.environ.pop("FT_LOG_LEVEL", None)
+    else:
+        os.environ["FT_LOG_LEVEL"] = level
+    try:
+        return _native_run(src, workdir, tag="logprog")
+    finally:
+        if saved is None:
+            os.environ.pop("FT_LOG_LEVEL", None)
+        else:
+            os.environ["FT_LOG_LEVEL"] = saved
+
+
+def test_log_native_parity() -> None:
+    """Log(level,msg): VM vs native ftvm stderr parity across FT_LOG_LEVEL."""
+    if not find_c_compiler():
+        _skip("no C compiler")
+        return
+    src = 'F main(){Log("debug","d") Log("info","i") Log("warn","w") Log("error","e") O("prog")}'
+    with tempfile.TemporaryDirectory(prefix="ft_native_log_") as td:
+        workdir = Path(td)
+        for level in (None, "debug", "warn", "error", "off", "bogus"):
+            expect_err = _vm_stderr(src, level)
+            rc, out, err = _native_stderr(src, workdir, level)
+            assert rc == 0, f"level={level}: rc={rc} err={err!r}"
+            assert out == "prog\n", f"level={level}: stdout={out!r}"
+            assert err == expect_err, (
+                f"level={level}: stderr mismatch\n--- vm ---\n{expect_err!r}"
+                f"\n--- native ---\n{err!r}"
+            )
+            print(f"OK log level={level!r} -> {err!r}")
+        # unknown level errors on both backends
+        bad = 'F main(){Log("trace","x")}'
+        try:
+            _vm_stderr(bad, None)
+        except Exception as e:  # noqa: BLE001 - FTError expected
+            expect_msg = str(e)
+        else:
+            raise AssertionError("VM should raise on unknown level")
+        rc, _out, err = _native_stderr(bad, workdir, None)
+        assert rc != 0, "native should exit non-zero on unknown level"
+        assert "unknown level" in err and "unknown level" in expect_msg, (
+            f"vm={expect_msg!r} native={err!r}"
+        )
+        print("OK log bad level")
+
+
 def test_int64_overflow_wrap() -> None:
     """int64 overflow WRAPS (two's complement) in native ftvm.
 
@@ -452,6 +521,7 @@ def main() -> int:
         test_examples_parity,
         test_fib22_under_20ms,
         test_uncaught_error_format,
+        test_log_native_parity,
         test_int64_overflow_wrap,
         test_vm_large_int_print,
         test_native_large_int_wrap_print,

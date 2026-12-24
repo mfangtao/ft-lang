@@ -364,6 +364,7 @@ static Value bif_Fmt(Value *a, int32_t n);
 static Value bif_Guard(Value *a, int32_t n);
 static Value bif_Or(Value *a, int32_t n);
 static Value bif_Exit(Value *a, int32_t n);
+static Value bif_Log(Value *a, int32_t n);
 static Value bif_Assert(Value *a, int32_t n);
 static Value bif_Floor(Value *a, int32_t n);
 static Value bif_Ceil(Value *a, int32_t n);
@@ -407,7 +408,7 @@ enum {
     BIF_Sm, BIF_Mn, BIF_Mx, BIF_Ab, BIF_Rv, BIF_Cn, BIF_Fd, BIF_Sl,
     BIF_Od, BIF_Ch, BIF_Srt, BIF_Uniq, BIF_Flatten, BIF_Enum, BIF_Zip,
     BIF_Starts, BIF_Ends, BIF_Trim, BIF_Upr, BIF_Lwr, BIF_Rep,
-    BIF_Fmt, BIF_Guard, BIF_Or, BIF_Exit, BIF_Assert,
+    BIF_Fmt, BIF_Guard, BIF_Or, BIF_Exit, BIF_Log, BIF_Assert,
     BIF_Floor, BIF_Ceil, BIF_Round, BIF_Pow, BIF_Sqrt,
     BIF_Lines, BIF_Pad, BIF_Argv, BIF_Env,
     BIF_Ok, BIF_Err, BIF_IsErr, BIF_Unwrap,
@@ -463,6 +464,7 @@ static const BifDef BIFS[] = {
     {"Guard", BIF_Guard, bif_Guard},
     {"Or", BIF_Or, bif_Or},
     {"Exit", BIF_Exit, bif_Exit}, {"exit", BIF_Exit, bif_Exit},
+    {"Log", BIF_Log, bif_Log},
     {"Assert", BIF_Assert, bif_Assert}, {"assert", BIF_Assert, bif_Assert},
     {"Floor", BIF_Floor, bif_Floor}, {"floor", BIF_Floor, bif_Floor},
     {"Ceil", BIF_Ceil, bif_Ceil}, {"ceil", BIF_Ceil, bif_Ceil},
@@ -2056,6 +2058,53 @@ static Value bif_Or(Value *a, int32_t n) {
 static Value bif_Exit(Value *a, int32_t n) {
     int code = n >= 1 ? (int)as_int(a[0]) : 0;
     exit(code);
+}
+
+static int ft_log_rank(const char *s) {
+    if (strcmp(s, "debug") == 0) return 0;
+    if (strcmp(s, "info") == 0) return 1;
+    if (strcmp(s, "warn") == 0) return 2;
+    if (strcmp(s, "error") == 0) return 3;
+    if (strcmp(s, "off") == 0) return 4;
+    return -1;
+}
+
+static Value bif_Log(Value *a, int32_t n) {
+    int64_t len;
+    char *lv = ft_to_str(a[0], &len);
+    char lbuf[32];
+    int i, r, thr;
+    for (i = 0; lv[i] && i < 31; i++) {
+        char c = lv[i];
+        lbuf[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+    }
+    lbuf[i] = 0;
+    free(lv);
+    r = ft_log_rank(lbuf);
+    if (r < 0 || r > 3) {
+        char t[128];
+        snprintf(t, sizeof(t), "Log: unknown level %s (want debug|info|warn|error)", lbuf);
+        ft_error("%s", t);
+    }
+    const char *env = getenv("FT_LOG_LEVEL");
+    if (!env) thr = 1;
+    else {
+        char ebuf[32];
+        for (i = 0; env[i] && i < 31; i++) {
+            char c = env[i];
+            ebuf[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+        }
+        ebuf[i] = 0;
+        thr = ft_log_rank(ebuf);
+        if (thr < 0) thr = 1;
+    }
+    if (r >= thr) {
+        int64_t mlen;
+        char *ms = ft_to_str(n >= 2 ? a[1] : make_null(), &mlen);
+        fprintf(stderr, "[%s] %s\n", lbuf, ms);
+        free(ms);
+    }
+    return make_null();
 }
 
 static Value bif_Assert(Value *a, int32_t n) {

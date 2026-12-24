@@ -384,6 +384,27 @@ def _exit(code: Any = 0) -> Any:
     raise SystemExit(_int(code))
 
 
+# Log level ranks; FT_LOG_LEVEL sets the threshold ("off" silences all).
+_LOG_RANKS = {"debug": 0, "info": 1, "warn": 2, "error": 3}
+
+
+def _log(level: Any, msg: Any) -> None:
+    """Log(level, msg): emit `[level] msg` to stderr when level >= FT_LOG_LEVEL
+    threshold (default "info"; "off" silences everything)."""
+    import os
+    import sys
+    from .errors import FTError
+    lv = _to_str(level).lower()
+    if lv not in _LOG_RANKS:
+        raise FTError(
+            f"Log: unknown level {_to_str(level)!r} (want debug|info|warn|error)")
+    env = (os.environ.get("FT_LOG_LEVEL") or "info").strip().lower()
+    thr = 4 if env == "off" else _LOG_RANKS.get(env, 1)
+    if _LOG_RANKS[lv] >= thr:
+        print(f"[{lv}] {_to_str(msg)}", file=sys.stderr)
+    return None
+
+
 def _assert(cond: Any, msg: Any = "assert failed") -> Any:
     from .errors import FTError
     if cond:
@@ -880,6 +901,7 @@ BUILTINS: Dict[str, Callable[..., Any]] = {
     "Rep": _rep,
     "Env": _env,
     "Exit": _exit,
+    "Log": _log,
     "Assert": _assert,
     "Floor": _floor,
     "Ceil": _ceil,
@@ -1026,6 +1048,7 @@ BUILTIN_ARITY: Dict[str, Tuple[int, Optional[int]]] = {
     "Rep": (3, 3), "replace": (3, 3),
     "Env": (1, 1), "env": (1, 1),
     "Exit": (1, 1), "exit": (1, 1),
+    "Log": (2, 2),
     "Assert": (1, 2), "assert": (1, 2),
     "Floor": (1, 1), "floor": (1, 1),
     "Ceil": (1, 1), "ceil": (1, 1),
@@ -1111,6 +1134,7 @@ BUILTIN_RET: Dict[str, str] = {
     "Sqrt": "float", "sqrt": "float",
     "Pow": "num", "pow": "num",
     "Assert": "null", "assert": "null",
+    "Log": "null",
     "Sleep": "null", "sleep": "null",
     # sequence transforms always build a list on success
     "Rv": "list", "rev": "list", "Rev": "list",

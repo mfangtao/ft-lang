@@ -30,7 +30,7 @@ clean `FTError` / divergence between backends.
 
 | # | Limit | Detail | Where |
 |---|---|---|---|
-| L6 | ~~C builtin subset~~ **FIXED (1.4.6)** | C backend covers **137/137** VM builtins (file/text/JSON/time/glob/concurrency complete). The compile-time gate remains: a *future* VM builtin not yet in C makes `ft buildc`/`ft native` **refuse at compile time** (never silent `env_get`). Locked by `test_c_codegen` (`no_longer_unsupported` trio). | C_LIMITS §1 |
+| L6 | ~~C builtin subset~~ **FIXED (1.4.6)** | C backend covers **139/139** VM builtins (file/text/JSON/time/glob/concurrency/log complete). The compile-time gate remains: a *future* VM builtin not yet in C makes `ft buildc`/`ft native` **refuse at compile time** (never silent `env_get`). Locked by `test_c_codegen` (`no_longer_unsupported` trio). | C_LIMITS §1 |
 | L7 | `d[k]` missing key (**policy pinned**) | **Policy:** `d[k]` on a missing key is a hard runtime error (`index get: key not found`; list OOB → `out of range`) and is **not** the defaulting read. **VM and JS both throw** (JS since Policy A / item 214 — no divergence; probe-verified 2026-12-22). **Required style:** use `G(d,k,default)` for any lookup that may miss; use `d[k]` only when the key is guaranteed present. Presence test: `H(d,k)`. | C_LIMITS §3, AGENT_CARD, NUMPOLICY |
 
 ## Parser

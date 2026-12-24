@@ -41,11 +41,11 @@ syn keyword ftKeyword break continue return true false null
 syn match ftFuncDef "\%(\<F\s\+\)\@<=\w\+"
 syn match ftTypeDef "\%(\<R\s\+\)\@<=\w\+"
 
-" Builtins — generated from ft.builtins.BUILTINS (138 names)
+" Builtins — generated from ft.builtins.BUILTINS (139 names)
 syn keyword ftBuiltin Ab App Argv Assert Bv C Ceil Ch Chan Chunk
 syn keyword ftBuiltin Clamp Cn D Ends Enum Env Err Exist Exit Fd
 syn keyword ftBuiltin Flatten Floor Flt Fmt FmtTime FtVer Fv G Go Guard
-syn keyword ftBuiltin H IsErr Iv J JsonP JsonS K Lines Lwr Match
+syn keyword ftBuiltin H IsErr Iv J JsonP JsonS K Lines Log Lwr Match
 syn keyword ftBuiltin Mn Mp Mx Now O Od Ok Or P Pad
 syn keyword ftBuiltin Par Pow Put Read Rep Rev Rg Round Rv S
 syn keyword ftBuiltin Since Sl Sleep Sm Sp Sqrt Srt SrtK Starts Sv

@@ -12,7 +12,7 @@
 |---|---|---|---|
 | **E1 跨平台** | Win/Linux/macOS 可构建可跑（CI 矩阵三平台 live） | ✅ | **CI 矩阵三平台 live**（`.github/workflows/ci.yml`：`unit-windows`/`unit-macos`/ubuntu `acceptance` 均跑 `acceptance2`，push/PR 自动触发，历史 run 全绿）+ 本机 Win 全链路已验（acceptance2 **68/68**）。矩阵文档 `ft_docs/CI.md`；跨平台路径规范测试在 acceptance2（CRLF/路径项）。 |
 | **E2 包管理** | `ft pkg` 发布/安装依赖（本地注册表即可） | ✅ | `ft/pkg.py` + `ft_docs/PKG.md`：`pkg init/publish/install/list`、`build --pkg`、semver 子集、路径依赖、`ft.lock` sha256。Gate: `python -m pytest ft_tests/test_pkg.py -q`；示例包 `ft_packages_examples/{math,text,jsonx,stat,timefmt,path,rand,listx}`（8 个）。 |
-| **E3 IDE** | LSP：诊断+补全+跳转 | ✅ | `ft/lsp.py`（stdio JSON-RPC）：诊断（与 `ft check` 同源 E001+/W102+）、补全、跳转定义、悬停元数。Gate: `python -m pytest ft_tests/test_lsp.py -q`；接入说明 `site/docs.html` §5、`ft_docs/LSP.md`。语法高亮 ✅ `editors/vscode/`（TextMate 语法 + 语言配置 + 贡献点 manifest，`test_vscode_ext` 6 项，138 内建与 `BUILTINS` 逐名同步）+ `editors/nvim/`（Neovim/Vim 标准运行时布局 ftdetect/syntax/ftplugin，`test_nvim_ext` 6 项，138 内建同步）；**headless 真高亮验证** `test_syntax_hl` 8 项（无头 vim `synID` + vscode-textmate 分词，共享样例逐位断言分组/scope，缺工具链即 skip）。 |
+| **E3 IDE** | LSP：诊断+补全+跳转 | ✅ | `ft/lsp.py`（stdio JSON-RPC）：诊断（与 `ft check` 同源 E001+/W102+）、补全、跳转定义、悬停元数。Gate: `python -m pytest ft_tests/test_lsp.py -q`；接入说明 `site/docs.html` §5、`ft_docs/LSP.md`。语法高亮 ✅ `editors/vscode/`（TextMate 语法 + 语言配置 + 贡献点 manifest，`test_vscode_ext` 6 项，139 内建与 `BUILTINS` 逐名同步）+ `editors/nvim/`（Neovim/Vim 标准运行时布局 ftdetect/syntax/ftplugin，`test_nvim_ext` 6 项，139 内建同步）；**headless 真高亮验证** `test_syntax_hl` 8 项（无头 vim `synID` + vscode-textmate 分词，共享样例逐位断言分组/scope，缺工具链即 skip）。 |
 | **E4 运行时** | WASM 或等价可嵌入目标 | ✅ | `ft buildw`：C→wasm 路径 + **JS-as-portable 回退始终可用且已验证**（浏览器/node 跑 fib）。⚠️ **本机 C→wasm 工具链（emcc/clang-wasm32/wasi-sdk）探测不到时 `.wasm` 不产出**——`buildw` 不失败，打印精确 blocker。嵌入 API（C 宿主）见 `ft_docs/FFI.md` / `ft_embed/`。见 `ft_docs/WASM.md`。 |
 | **E5 互操作** | C FFI 或 ccall | ✅ | `ccall(name,…)` + `register_ccall`（宿主注册函数）；C 后端 `ft buildc`/`ft native` 产出独立 C99。文档 `ft_docs/FFI.md`、`ft_docs/C_LIMITS.md`（12 个 VM-only builtin 编译期拒绝，策略明确）。 |
 | **E6 性能** | 同类脚本不显著慢于 Python（或有 JIT/编译选项） | ✅ | `ft_docs/PERF.md`（fib(20)）：VM 131 ms（含编译、in-process）· Node JS 70 ms · 原生 C 4 ms。VM 即 Python 宿主故与 Python 同量级；`ft buildc`/`ft native` 提供编译选项。基准数据 `ft_bench/*results*.json`，`ft stats` 汇总。性能回归 CI 门（X3 #420）**已自动化**：`ft_bench/perf_gate.py`（fib22 in-process，本地 200 / CI 400 ms 灾难级阈值，`FT_PERF_GATE_MS` 可覆盖）+ `ft_tests/test_perf_gate.py` 挂 acceptance2（三平台）+ ubuntu `perf gate` step。 |
@@ -67,7 +67,7 @@
 3. ~~CI 矩阵文档缺失~~ → 已落 `ft_docs/CI.md` + `ci/ci.yml`（E1 ✅）。
 4. ~~测试数 637 &lt; 1000~~ → 1705 collected（E9 ✅）。
 5. ~~CoC 缺失~~ → `CODE_OF_CONDUCT.md`（E10 ✅）。
-6. 沿袭 1.3.x 残留：VM map-key 坍缩（L1，不修）、`JsonP("2.0")` 文本形态（L5）。~~JS 浮点装箱/键折叠（L2/L3）、L7 缺键策略（JS 侧分歧）、C builtin 子集（L6）~~ **已修**（L2/L3/L7：31 例 VM↔JS + C 探针 0 分歧，`test_semdec_j1`/`test_floatbox` 固化；L6：1.4.6 起 137/137）。见 `ft_docs/LIMITS.md`。
+6. 沿袭 1.3.x 残留：VM map-key 坍缩（L1，不修）、`JsonP("2.0")` 文本形态（L5）。~~JS 浮点装箱/键折叠（L2/L3）、L7 缺键策略（JS 侧分歧）、C builtin 子集（L6）~~ **已修**（L2/L3/L7：31 例 VM↔JS + C 探针 0 分歧，`test_semdec_j1`/`test_floatbox` 固化；L6：1.4.6 起 139/139）。见 `ft_docs/LIMITS.md`。
 
 ## Links
 

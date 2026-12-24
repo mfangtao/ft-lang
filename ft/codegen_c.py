@@ -1660,6 +1660,52 @@ static Value bi_Exit(Value* a, int64_t n, Env* e) {
     exit((int)c);
     return v_nul();
 }
+static int ft_log_rank(const char* s) {
+    if (strcmp(s, "debug") == 0) return 0;
+    if (strcmp(s, "info") == 0) return 1;
+    if (strcmp(s, "warn") == 0) return 2;
+    if (strcmp(s, "error") == 0) return 3;
+    if (strcmp(s, "off") == 0) return 4;
+    return -1;
+}
+static Value bi_Log(Value* a, int64_t n, Env* e) {
+    Value lv, ms;
+    char lbuf[32];
+    const char* env;
+    int r, thr, i;
+    (void)e;
+    lv = need(a, n, 0, "Log");
+    ms = need(a, n, 1, "Log");
+    if (lv.tag != T_STR) lv = v_to_str(lv);
+    for (i = 0; i < (int)((Str*)lv.p)->n && i < 31; i++) {
+        char c = ((Str*)lv.p)->b[i];
+        lbuf[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+    }
+    lbuf[i] = 0;
+    r = ft_log_rank(lbuf);
+    if (r < 0 || r > 3) {
+        char t[128];
+        snprintf(t, sizeof t, "Log: unknown level %s (want debug|info|warn|error)", lbuf);
+        ft_die(t);
+    }
+    env = getenv("FT_LOG_LEVEL");
+    if (!env) thr = 1;
+    else {
+        char ebuf[32];
+        for (i = 0; env[i] && i < 31; i++) {
+            char c = env[i];
+            ebuf[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+        }
+        ebuf[i] = 0;
+        thr = ft_log_rank(ebuf);
+        if (thr < 0) thr = 1;
+    }
+    if (r >= thr) {
+        ms = v_to_str(ms);
+        fprintf(stderr, "[%s] %.*s\n", lbuf, (int)((Str*)ms.p)->n, ((Str*)ms.p)->b);
+    }
+    return v_nul();
+}
 static Value bi_Assert(Value* a, int64_t n, Env* e) {
     Value c, m, ms;
     Buf bf;
@@ -2813,6 +2859,7 @@ static const BDef BI_TABLE[] = {
     {"Env", bi_Env}, {"env", bi_Env},
     {"Argv", bi_Argv}, {"argv", bi_Argv},
     {"Exit", bi_Exit}, {"exit", bi_Exit},
+    {"Log", bi_Log},
     {"Assert", bi_Assert}, {"assert", bi_Assert},
     {"Floor", bi_Floor}, {"floor", bi_Floor},
     {"Ceil", bi_Ceil}, {"ceil", bi_Ceil},

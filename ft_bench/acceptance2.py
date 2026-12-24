@@ -189,7 +189,7 @@ def _buildc_unknown_builtin() -> None:
     from ft.parser import parse
     src = (
         'F main(){p="_acc_io.txt" Write(p,"x") O(Read(p)) O(Exist(p)) '
-        'App(p,"y") O(Lines("a")) O(Pad("b",2))}\n'
+        'App(p,"y") O(Lines("a")) O(Pad("b",2)) Log("info","acc")}\n'
     )
     uns = find_unsupported_builtins(parse(src))
     if uns:
