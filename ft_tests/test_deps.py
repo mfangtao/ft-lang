@@ -9,13 +9,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
-ENV = {**os.environ, "PYTHONPATH": str(ROOT)}
+ENV = {
+    **os.environ,
+    "PYTHONPATH": str(ROOT),
+    "PYTHONIOENCODING": "utf-8",
+    "PYTHONUTF8": "1",
+}
 
 
 def ft_cli(*args, cwd=None):
     return subprocess.run(
         [PY, "-m", "ft", *args],
-        capture_output=True, text=True, cwd=str(cwd or ROOT), encoding="utf-8",
+        capture_output=True, text=True, cwd=str(cwd or ROOT),
+        encoding="utf-8", errors="replace",
         env=ENV,
     )
 
