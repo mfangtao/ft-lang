@@ -195,8 +195,9 @@ def test_completion_keywords_builtins_scope():
     _open(h, src, uri="file:///k.ft")
     out = h.handle({
         "jsonrpc": "2.0", "id": 3, "method": "textDocument/completion",
+        # cursor right after `O(` — empty prefix, full offer expected
         "params": {"textDocument": {"uri": "file:///k.ft"},
-                   "position": {"line": 1, "character": 5}},
+                   "position": {"line": 1, "character": 15}},
     })
     items = out[0]["result"]["items"]
     labels = {i["label"] for i in items}
@@ -241,8 +242,9 @@ def test_completion_import_closure(tmp_path):
     _open(h, main.read_text(encoding="utf-8"), uri=uri)
     out = h.handle({
         "jsonrpc": "2.0", "id": 9, "method": "textDocument/completion",
+        # cursor right after `O(` — empty prefix, full offer expected
         "params": {"textDocument": {"uri": uri},
-                   "position": {"line": 2, "character": 5}},
+                   "position": {"line": 2, "character": 11}},
     })
     items = out[0]["result"]["items"]
     labels = [i["label"] for i in items]
@@ -289,8 +291,9 @@ def test_completion_import_module_vars(tmp_path):
     _open(h, main.read_text(encoding="utf-8"), uri=uri)
     out = h.handle({
         "jsonrpc": "2.0", "id": 10, "method": "textDocument/completion",
+        # cursor right after `O(` — empty prefix, full offer expected
         "params": {"textDocument": {"uri": uri},
-                   "position": {"line": 2, "character": 5}},
+                   "position": {"line": 2, "character": 2}},
     })
     items = out[0]["result"]["items"]
     labels = [i["label"] for i in items]
@@ -303,6 +306,80 @@ def test_completion_import_module_vars(tmp_path):
     assert greet.get("detail") == "local"  # current doc wins the label slot
     total = next(i for i in items if i["label"] == "total")
     assert total["kind"] == 6 and "libv.ft" in total.get("detail", "")
+
+
+def test_completion_prefix_filter_and_rank():
+    """Server-side prefix filter: case-insensitive subsequence match,
+    relevance-ranked with sortText (exact prefix > ci prefix > substring
+    > fuzzy subsequence); non-matches are dropped."""
+    h = LSPHandler()
+    _init(h)
+    src = ("F fib() n = 1\n"
+           "F final() n = 2\n"
+           "F Fix() n = 3\n"
+           "F main(){\n"
+           "fi\n"
+           "}\n")
+    uri = "file:///p.ft"
+    _open(h, src, uri=uri)
+    # cursor right after typing `fi` on line 4 (0-based)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 11, "method": "textDocument/completion",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 4, "character": 2}},
+    })
+    items = out[0]["result"]["items"]
+    labels = [i["label"] for i in items]
+    # subsequence matches kept: user fns + builtins with f…i
+    for want in ("fib", "final", "Fix", "find", "filter", "FmtTime"):
+        assert want in labels, f"{want} should match prefix fi"
+    # non-matches dropped
+    assert "O" not in labels, "O has no f…i subsequence"
+    assert "return" not in labels, "return has no f…i subsequence"
+    assert "main" not in labels, "main has no f…i subsequence"
+    # every kept item carries a relevance sortText, list is rank-sorted
+    ranks = [int(i["sortText"].split("_", 1)[0]) for i in items]
+    assert all(0 <= r <= 3 for r in ranks)
+    assert ranks == sorted(ranks), "items must be sorted by rank"
+    # prefix matches (rank ≤1) come before bare subsequence matches
+    find = next(i for i in items if i["label"] == "find")
+    assert int(find["sortText"].split("_", 1)[0]) <= 1
+    fmt = next(i for i in items if i["label"] == "FmtTime")
+    assert int(fmt["sortText"].split("_", 1)[0]) == 3
+
+
+def test_completion_prefix_case_rank_and_no_match():
+    """Exact-case prefix ranks first; a prefix with no match returns []."""
+    h = LSPHandler()
+    _init(h)
+    src = ("F fib() n = 1\n"
+           "F Fix() n = 2\n"
+           "F main(){\n"
+           "Fi\n"
+           "zzq\n"
+           "}\n")
+    uri = "file:///c.ft"
+    _open(h, src, uri=uri)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 12, "method": "textDocument/completion",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 3, "character": 2}},
+    })
+    items = out[0]["result"]["items"]
+    # `Fix` exact-case prefix beats ci-prefix `fib`/`find`
+    assert items, "Fi must match something"
+    assert items[0]["label"] == "Fix"
+    assert items[0]["sortText"].startswith("0_")
+    labels = {i["label"] for i in items}
+    assert "fib" in labels and "find" in labels
+    assert "O" not in labels
+    # no plausible match → empty shortlist (client shows nothing)
+    out2 = h.handle({
+        "jsonrpc": "2.0", "id": 13, "method": "textDocument/completion",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 4, "character": 3}},
+    })
+    assert out2[0]["result"]["items"] == []
 
 
 # ---- definition --------------------------------------------------------------

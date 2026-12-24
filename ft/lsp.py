@@ -1303,6 +1303,42 @@ def _to_lsp_diagnostic(d: Diag, src: str) -> Dict[str, Any]:
     }
 
 
+def _completion_prefix(src: str, line: int, character: int) -> str:
+    """Trailing identifier run before the cursor (best-effort, ASCII+`_`).
+
+    Positions outside the document yield ``""`` (no filtering). A cursor
+    inside a string literal still walks the literal's characters — the
+    client's own word pattern is the final arbiter there.
+    """
+    lines = src.splitlines()
+    if line < 0 or line >= len(lines):
+        return ""
+    text = lines[line][:max(0, character)]
+    i = len(text)
+    while i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_"):
+        i -= 1
+    return text[i:]
+
+
+def _match_rank(label: str, prefix: str) -> int:
+    """Relevance rank of ``label`` for ``prefix``; -1 = no match.
+
+    0 exact-case prefix · 1 case-insensitive prefix · 2 substring ·
+    3 case-insensitive subsequence (fuzzy, mirrors client scorers).
+    """
+    if label.startswith(prefix):
+        return 0
+    ll, lp = label.lower(), prefix.lower()
+    if ll.startswith(lp):
+        return 1
+    if lp in ll:
+        return 2
+    it = iter(ll)
+    if all(ch in it for ch in lp):
+        return 3
+    return -1
+
+
 class LSPHandler:
     """In-process LSP message handler. `handle(msg)` returns messages to send."""
 
@@ -1559,8 +1595,20 @@ class LSPHandler:
                 if name.startswith("_"):
                     continue
                 add(name, _KIND_VARIABLE, f"imported variable · {fname}")
-        # unused args kept for API stability / future prefix filtering
-        _ = (line, character)
+        # Server-side prefix filter + relevance ranking: clients without
+        # their own scorer get a shortlist, VS Code keeps its fuzzy pass
+        # on top (subsequence filter is a superset of its word match).
+        prefix = _completion_prefix(src, line, character)
+        if prefix:
+            ranked: List[Tuple[int, str, Dict[str, Any]]] = []
+            for it in items:
+                r = _match_rank(it["label"], prefix)
+                if r < 0:
+                    continue
+                it["sortText"] = f"{r}_{it['label'].lower()}"
+                ranked.append((r, it["label"].lower(), it))
+            ranked.sort(key=lambda t: (t[0], t[1]))
+            items = [it for _r, _k, it in ranked]
         return {"isIncomplete": False, "items": items}
 
     def _on_definition(self, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
