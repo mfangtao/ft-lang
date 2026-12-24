@@ -259,6 +259,52 @@ def test_completion_import_closure(tmp_path):
     assert r_item["kind"] == 22 and "imported record" in r_item.get("detail", "")
 
 
+def test_completion_import_module_vars(tmp_path):
+    """Completion offers module-level variable names from the import closure.
+
+    Multi-file script form (no `F main`): imported top-level statements are
+    inlined into the caller's implicit main, so module-level bindings from
+    the closure are visible to the script.
+    """
+    lib = tmp_path / "libv.ft"
+    lib.write_text(
+        "greet = \"hi\"\n"
+        "total, keep = 1, 2\n"
+        "_secret = 9\n"
+        "F helper(){\n"
+        "  localv = 3\n"
+        "  localv\n"
+        "}\n"
+        "F lib_fn() n = 1\n",
+        encoding="utf-8")
+    main = tmp_path / "mainv.ft"
+    main.write_text(
+        'I "libv.ft"\n'
+        "greet = 5\n"            # current-doc binding wins the label slot
+        "O(lib_fn())\n",
+        encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    uri = path_to_uri(str(main))
+    _open(h, main.read_text(encoding="utf-8"), uri=uri)
+    out = h.handle({
+        "jsonrpc": "2.0", "id": 10, "method": "textDocument/completion",
+        "params": {"textDocument": {"uri": uri},
+                   "position": {"line": 2, "character": 5}},
+    })
+    items = out[0]["result"]["items"]
+    labels = [i["label"] for i in items]
+    assert "total" in labels, "imported multi-assign target missing"
+    assert "keep" in labels, "imported multi-assign target missing"
+    assert "localv" not in labels, "function-local must not be offered"
+    assert "_secret" not in labels, "private import var must stay hidden"
+    assert labels.count("greet") == 1, "current-doc name must not duplicate"
+    greet = next(i for i in items if i["label"] == "greet")
+    assert greet.get("detail") == "local"  # current doc wins the label slot
+    total = next(i for i in items if i["label"] == "total")
+    assert total["kind"] == 6 and "libv.ft" in total.get("detail", "")
+
+
 # ---- definition --------------------------------------------------------------
 
 def test_definition_goto_fn():

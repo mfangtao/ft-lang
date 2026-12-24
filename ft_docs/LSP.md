@@ -15,7 +15,7 @@
 | `textDocument/didChange` | notification | 全量同步（`textDocumentSync: 1`），刷新诊断 |
 | `textDocument/didClose` | notification | 清空该文档诊断 |
 | `textDocument/didSave` | notification | 重新发布诊断 |
-| `textDocument/completion` | request | 关键字 + `BUILTINS` + 当前文档名字 + 导入闭包公开 `F`/`R`（私有 `_` 名不列） |
+| `textDocument/completion` | request | 关键字 + `BUILTINS` + 当前文档名字 + 导入闭包公开 `F`/`R` 与**模块级变量**（赋值/`V`/`for`/多赋值目标，`collect_module_vars`；函数局部不列、私有 `_` 名不列，当前文档同名优先不重复） |
 | `textDocument/definition` | request | 跳到光标标识符的绑定点：**局部/参数优先**（参数名、`V`/`for` 循环变量、赋值目标、模块级赋值 → 当前文档首个绑定位），否则 `F`/`R` 声明（按 token 位置）；当前文档未声明时按 `I "..."` 导入闭包查找（含传递导入），未保存的打开缓冲优先于磁盘 |
 | `textDocument/references` | request | 该标识符**同一绑定**的全部出现位置（`Location[]`）——作用域消歧：其它函数的同名局部、遮蔽绑定、字段访问 `p.x`、记录字段标签、类型标注不混入（光标落在这些非绑定位置时回退词法扫描）；模块级符号（当前文档或导入闭包有 `F`/`R` 声明）跨文件扫描——范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档，纯局部标识符仅当前文档；`context.includeDeclaration:false` 可去掉 `F`/`R` 声明点（含跨文件声明点）；无标识符返回 `[]` |
 | `textDocument/prepareRename` | request | 光标处可改名标识符的 `{range, placeholder}`；无标识符 / 关键字 / 内建 / 字段访问 / 记录字段标签 / 类型标注返回 `null` |

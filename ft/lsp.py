@@ -32,6 +32,7 @@ __all__ = [
     "LSPHandler", "serve_stdio", "path_to_uri", "uri_to_path",
     "collect_definitions", "collect_references", "collect_signatures",
     "collect_record_fields", "collect_document_symbols",
+    "collect_module_vars",
     "scope_names", "renameable_at", "local_definition",
 ]
 
@@ -881,6 +882,38 @@ def _tok_end_pos(src: str, offs: List[int], toks: List[Tok],
     return {"line": lo, "character": end - offs[lo]}
 
 
+def collect_module_vars(src: str) -> List[str]:
+    """Module-scope variable binding names in document order (deduped).
+
+    Assignments, `V`/`for` loop vars and multi-assign targets that live at
+    module scope — nested `F` bodies are skipped (they own their locals),
+    and `F`/`R` declaration names are excluded (they belong to
+    `collect_definitions`). Best-effort; unlexable source yields [].
+    """
+    try:
+        toks = lex(src)
+        scopes, _ = _build_scopes(toks)
+    except Exception:
+        return []
+    n = len(toks)
+    fn_idx = [k for k, sc in enumerate(scopes) if sc["kind"] == "fn"]
+    start_map = {scopes[k]["s"]: scopes[k] for k in fn_idx}
+    sites: List[Tuple[str, int]] = []
+    _scan_bindings(toks, 0, n, set(), start_map, None, sites)
+    out: List[str] = []
+    seen: set = set()
+    for name, bi in sites:
+        if bi < 0 or bi >= n or name in seen:
+            continue
+        if bi > 0:  # bi==0: no preceding token (eof is not a kw)
+            prev = toks[bi - 1]
+            if prev.kind == "kw" and prev.val in ("F", "R"):
+                continue
+        seen.add(name)
+        out.append(name)
+    return out
+
+
 def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
     """Hierarchical `DocumentSymbol[]` for the editor outline (best-effort).
 
@@ -995,12 +1028,13 @@ def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
     _scan_bindings(toks, 0, n, set(), start_map, None, sites)
     seen_idx: set = set()
     for name, bi in sites:
-        if bi in seen_idx or bi <= 0 or bi >= n:
+        if bi in seen_idx or bi < 0 or bi >= n:
             continue
         seen_idx.add(bi)
-        prev = toks[bi - 1]
-        if prev.kind == "kw" and prev.val in ("F", "R"):
-            continue
+        if bi > 0:  # bi==0: leading binding has no preceding kw token
+            prev = toks[bi - 1]
+            if prev.kind == "kw" and prev.val in ("F", "R"):
+                continue
         sym = {"name": name, "kind": _SYM_VARIABLE,
                "range": span(bi), "selectionRange": span(bi)}
         buckets[0].append((bi, sym))
@@ -1502,8 +1536,9 @@ class LSPHandler:
             add(name, _KIND_FUNCTION, detail)
         for name in scope_names(src):
             add(name, _KIND_VARIABLE, "local")
-        # import-closure public F/R names (multi-file completion; open
-        # buffers win over disk; private `_` names stay hidden per E202)
+        # import-closure public F/R names + module-level variables
+        # (multi-file completion; open buffers win over disk; private `_`
+        # names stay hidden per E202)
         for p, (_ou, text) in self._import_texts(uri, src).items():
             fname = os.path.basename(p)
             for name, d in collect_definitions(text).items():
@@ -1513,6 +1548,10 @@ class LSPHandler:
                     add(name, _KIND_STRUCT, f"imported record · {fname}")
                 else:
                     add(name, _KIND_FUNCTION, f"imported · {fname}")
+            for name in collect_module_vars(text):
+                if name.startswith("_"):
+                    continue
+                add(name, _KIND_VARIABLE, f"imported variable · {fname}")
         # unused args kept for API stability / future prefix filtering
         _ = (line, character)
         return {"isIncomplete": False, "items": items}
