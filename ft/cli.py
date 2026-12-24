@@ -1141,6 +1141,108 @@ def cmd_cover(args: argparse.Namespace) -> int:
     return cover_file(args.file, min_pct=args.min)
 
 
+def _deps_resolve_entry(args: argparse.Namespace) -> Path:
+    """Entry for ft deps: explicit arg, ft.json entry, or main.ft."""
+    if getattr(args, "entry", None):
+        return Path(args.entry)
+    for name in ("ft.json", "ft.pkg"):
+        mf = Path(name)
+        if mf.is_file():
+            try:
+                import json
+                data = json.loads(mf.read_text(encoding="utf-8"))
+                ent = data.get("entry")
+                if ent and Path(ent).is_file():
+                    return Path(ent)
+            except Exception:
+                pass
+    if Path("main.ft").is_file():
+        return Path("main.ft")
+    raise FTError("deps needs an entry .ft (pass a file, or have ft.json/main.ft)")
+
+
+def cmd_deps(args: argparse.Namespace) -> int:
+    """Lock local path imports + detect duplicate dependencies."""
+    from .deps import check_deps, collect_imports, find_duplicates, \
+        lock_local_imports
+
+    project = Path(args.dir or ".").resolve()
+    entry = _deps_resolve_entry(args)
+    if not entry.is_file():
+        cand = project / entry
+        if cand.is_file():
+            entry = cand
+    if not entry.is_file():
+        print(f"ft error: entry not found: {entry}", file=sys.stderr)
+        return 1
+
+    try:
+        if args.lock:
+            lm = lock_local_imports(project, entry)
+            dups = find_duplicates(collect_imports(entry, project), project)
+            print(f"locked {len(lm)} local import(s) in "
+                  f"{project / 'ft.lock'}")
+            for k, ent in sorted(lm.items()):
+                print(f"  {k}  hash={ent['hash'][:12]}")
+            for msg in dups:
+                print(f"warning: {msg}", file=sys.stderr)
+            return 1 if dups else 0
+
+        imports = collect_imports(entry, project)
+        local = [e for e in imports if e["kind"] == "local"]
+        pkgs = [e for e in imports if e["kind"] == "package"]
+        missing = [e for e in imports if e.get("missing")]
+        dups = find_duplicates(imports, project)
+
+        # --list: only inventory + duplicates (no lock gate)
+        # default/--check: full lock verification (mismatch/stale/unlocked)
+        if args.list:
+            issues = list(dups) + [
+                f"missing import {e['raw']!r}" for e in missing]
+        else:
+            issues = check_deps(project, entry)
+
+        if args.json:
+            import json as _json
+            print(_json.dumps({
+                "entry": str(entry),
+                "local": local,
+                "packages": pkgs,
+                "missing": missing,
+                "duplicates": dups,
+                "issues": issues,
+            }, indent=2, ensure_ascii=False))
+            return 1 if issues else 0
+
+        print(f"entry: {entry}")
+        print(f"local imports: {len(local)}")
+        for e in local:
+            mark = " MISSING" if e.get("missing") else ""
+            print(f"  {e['key']}  <- {e['raw']}  ({e['from']}:{e['line']}){mark}")
+        if pkgs:
+            print(f"package imports: {len(pkgs)}")
+            for e in pkgs:
+                print(f"  {e['key']}")
+        if dups:
+            print(f"duplicates: {len(dups)}")
+            for msg in dups:
+                print(f"  ! {msg}")
+        else:
+            print("duplicates: none")
+        if issues and not args.list:
+            # avoid re-printing pure missing/dup lines already shown
+            extra = [m for m in issues
+                     if m not in dups and not m.startswith("missing import")]
+            if extra:
+                print(f"lock issues: {len(extra)}")
+                for msg in extra:
+                    print(f"  ! {msg}")
+        return 1 if issues else 0
+    except FTError as e:
+        print("ft error: " + str(e), file=sys.stderr)
+        return 1
+
+
 def main(argv=None) -> int:
     from .version import __version__
     ap = argparse.ArgumentParser(prog="ft", description="FT language toolchain")
@@ -1343,6 +1445,20 @@ def main(argv=None) -> int:
     p.add_argument("--min", type=float, default=None, metavar="PCT",
                    help="exit 1 if total coverage is below PCT (e.g. 80)")
     p.set_defaults(func=cmd_cover)
+
+    p = sub.add_parser("deps",
+                       help="lock local path imports + detect duplicate deps")
+    p.add_argument("entry", nargs="?", default=None,
+                   help="entry .ft (default: ft.json entry or main.ft)")
+    p.add_argument("--dir", default=".", help="project dir (default .)")
+    p.add_argument("--lock", action="store_true",
+                   help="write local import hashes into ft.lock")
+    p.add_argument("--check", dest="check", action="store_true",
+                   help="exit 1 on lock mismatch / missing / duplicates (default)")
+    p.add_argument("--list", action="store_true",
+                   help="only list imports and duplicates (no lock check)")
+    p.add_argument("--json", action="store_true", help="JSON output")
+    p.set_defaults(func=cmd_deps)
 
     args = ap.parse_args(argv)
     try:
