@@ -928,8 +928,8 @@ def test_rename_local_stays_document_only(tmp_path):
     assert got == 'I "lib.ft"\nF main(){n=1 O(n+helper())}\n'
 
 
-def test_rename_closed_sibling_importer_not_scanned(tmp_path):
-    """Closed files outside the current import closure stay untouched."""
+def test_rename_closed_sibling_importer_scanned(tmp_path):
+    """Closed files on disk that import the declaration are renamed too."""
     lib = tmp_path / "lib.ft"
     lib.write_text("F helper() n = 42\n", encoding="utf-8")
     sibling = tmp_path / "other.ft"
@@ -941,8 +941,83 @@ def test_rename_closed_sibling_importer_not_scanned(tmp_path):
     out = _rename(h, lib_uri, 0, 3, "assist")
     assert "error" not in out, out
     changes = out["result"]["changes"]
-    assert path_to_uri(str(sibling)) not in changes
+    sibling_uri = path_to_uri(str(sibling))
+    assert sibling_uri in changes
     assert lib_uri in changes
+    got_sib = _apply_edits(sibling.read_text(encoding="utf-8"),
+                           changes[sibling_uri])
+    assert got_sib == 'I "lib.ft"\nF go(){O(assist())}\n'
+    got_lib = _apply_edits(lib.read_text(encoding="utf-8"),
+                           changes[lib_uri])
+    assert got_lib == "F assist() n = 42\n"
+
+
+def test_rename_closed_non_importer_not_touched(tmp_path):
+    """A closed file that does not import the declaration stays untouched."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    bystander = tmp_path / "bystander.ft"
+    bystander.write_text("F helper() n = 1\nF other(){O(helper())}\n",
+                         encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    lib_uri = path_to_uri(str(lib))
+    _open(h, lib.read_text(encoding="utf-8"), uri=lib_uri)
+    out = _rename(h, lib_uri, 0, 3, "assist")
+    assert "error" not in out, out
+    changes = out["result"]["changes"]
+    assert path_to_uri(str(bystander)) not in changes
+    assert lib_uri in changes
+
+
+def test_rename_closed_transitive_importer_scanned(tmp_path):
+    """A closed file importing only the intermediate still gets renamed."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    mid = tmp_path / "mid.ft"
+    mid.write_text('I "lib.ft"\nF wrap() n = helper()\n', encoding="utf-8")
+    leaf = tmp_path / "leaf.ft"
+    # leaf never mentions lib.ft — only mid — yet calls helper (available
+    # via transitive flatten), so a text-prefilter on the decl filename
+    # would miss it; the reverse-edge BFS must still find it.
+    leaf.write_text('I "mid.ft"\nF run(){O(helper())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    lib_uri = path_to_uri(str(lib))
+    _open(h, lib.read_text(encoding="utf-8"), uri=lib_uri)
+    out = _rename(h, lib_uri, 0, 3, "assist")
+    assert "error" not in out, out
+    changes = out["result"]["changes"]
+    mid_uri = path_to_uri(str(mid))
+    leaf_uri = path_to_uri(str(leaf))
+    assert mid_uri in changes
+    assert leaf_uri in changes
+    got_mid = _apply_edits(mid.read_text(encoding="utf-8"), changes[mid_uri])
+    assert got_mid == 'I "lib.ft"\nF wrap() n = assist()\n'
+    got_leaf = _apply_edits(leaf.read_text(encoding="utf-8"),
+                            changes[leaf_uri])
+    assert got_leaf == 'I "mid.ft"\nF run(){O(assist())}\n'
+
+
+def test_references_closed_sibling_importer(tmp_path):
+    """Find-references on the declaration includes closed disk importers."""
+    lib = tmp_path / "lib.ft"
+    lib.write_text("F helper() n = 42\n", encoding="utf-8")
+    sibling = tmp_path / "other.ft"
+    sibling.write_text('I "lib.ft"\nF go(){O(helper())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init(h)
+    lib_uri = path_to_uri(str(lib))
+    sibling_uri = path_to_uri(str(sibling))
+    _open(h, lib.read_text(encoding="utf-8"), uri=lib_uri)
+    out = _refs(h, lib_uri, 0, 3)  # `helper` in the declaration
+    uris = {r["uri"] for r in out}
+    assert lib_uri in uris
+    assert sibling_uri in uris
+    # the call site in other.ft line 1 (`F go(){O(helper())}` → col 9)
+    sib_hits = [r for r in out if r["uri"] == sibling_uri]
+    assert len(sib_hits) == 1
+    assert sib_hits[0]["range"]["start"] == {"line": 1, "character": 9}
 
 
 # ---- rename/references scope disambiguation -----------------------------------

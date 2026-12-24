@@ -18,7 +18,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TextIO, Tuple
+from typing import Any, Dict, List, Optional, Set, TextIO, Tuple
 from urllib.parse import unquote, urlparse
 
 from . import ast as A
@@ -112,6 +112,13 @@ def _ident_at(src: str, line: int, character: int) -> Optional[Tuple[str, int, i
 
 
 _NEW_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+# Disk-sibling importer scan (rename/references of module-level F/R):
+# best-effort walk of the project root for closed files that transitively
+# import the declaration file. Caps keep the walk bounded on huge trees.
+_DISK_SCAN_MAX_FILES = 5000
+_DISK_SCAN_MAX_BYTES = 1_000_000
+_DISK_SKIP_DIRS = ("node_modules", "__pycache__", ".venv")
 
 
 def renameable_at(src: str, line: int, character: int
@@ -1653,11 +1660,108 @@ class LSPHandler:
                             d["line"], d["col"] + len(name)),
         }
 
+    @staticmethod
+    def _workspace_root(start: str) -> str:
+        """Nearest ancestor of `start` holding a project marker (ft.json
+        or .git); `start` itself when no marker exists up to the fs root."""
+        start = os.path.abspath(start)
+        d = start
+        while True:
+            if (os.path.isfile(os.path.join(d, "ft.json"))
+                    or os.path.isdir(os.path.join(d, ".git"))):
+                return d
+            parent = os.path.dirname(d)
+            if parent == d:
+                return start
+            d = parent
+
+    def _disk_importers(self, decl_path: str, start_dir: str,
+                        skip: Set[str]) -> Dict[str, Tuple[str, str]]:
+        """Closed on-disk `.ft` files whose import closure contains
+        `decl_path`, excluding paths in `skip` (open buffers win over disk
+        and the caller already added them).
+
+        Reverse-BFS over direct `I "..."` edges so transitive importers
+        (`other.ft` → `mid.ft` → decl) are found; open buffers supply the
+        edges of open files so unsaved imports stay consistent. Best-effort:
+        only files under the project root of `start_dir`, capped at
+        `_DISK_SCAN_MAX_FILES` / `_DISK_SCAN_MAX_BYTES`.
+        """
+        from .visibility import _IMPORT_RE
+        if not start_dir or not os.path.isdir(start_dir):
+            return {}
+        root = self._workspace_root(start_dir)
+        if not os.path.isdir(root):
+            return {}
+        open_bufs: Dict[str, str] = {}
+        for u, t in self.docs.items():
+            if u.startswith("file:"):
+                p = uri_to_path(u)
+                if p:
+                    open_bufs[os.path.normpath(p)] = t
+        edges: Dict[str, List[str]] = {}
+        texts: Dict[str, str] = {}
+        n = 0
+        stopped = False
+        for dirpath, dirnames, filenames in os.walk(root):
+            if stopped:
+                break
+            dirnames[:] = [d for d in dirnames
+                           if not d.startswith(".")
+                           and d not in _DISK_SKIP_DIRS]
+            for fn in filenames:
+                if not fn.endswith(".ft"):
+                    continue
+                n += 1
+                if n > _DISK_SCAN_MAX_FILES:
+                    stopped = True
+                    break
+                p = os.path.normpath(os.path.join(dirpath, fn))
+                text = open_bufs.get(p)
+                if text is None:
+                    try:
+                        if os.path.getsize(p) > _DISK_SCAN_MAX_BYTES:
+                            continue
+                        with open(p, encoding="utf-8",
+                                  errors="replace") as f:
+                            text = f.read()
+                    except OSError:
+                        continue
+                texts[p] = text
+                bdir = os.path.dirname(p)
+                edges[p] = [
+                    os.path.normpath(
+                        raw if os.path.isabs(raw)
+                        else os.path.join(bdir, raw))
+                    for raw in _IMPORT_RE.findall(text)
+                ]
+        # Reverse edges: destination → importers, then BFS from decl.
+        rev: Dict[str, List[str]] = {}
+        for sp, dests in edges.items():
+            for d in dests:
+                rev.setdefault(d, []).append(sp)
+        seen: Set[str] = {decl_path}
+        stack = [decl_path]
+        out: Dict[str, Tuple[str, str]] = {}
+        while stack:
+            node = stack.pop()
+            for imp in rev.get(node, ()):
+                if imp in seen:
+                    continue
+                seen.add(imp)
+                stack.append(imp)
+                if imp in skip or imp not in texts:
+                    continue  # open/covered elsewhere; still traversed above
+                out[imp] = (path_to_uri(imp), texts[imp])
+        return out
+
     def _global_docs(self, uri: str, src: str, name: str
                      ) -> Optional[Dict[str, Tuple[str, str]]]:
         """Document set for a global F/R symbol: {normpath: (out_uri, text)}
         including the current document — current doc ∪ import closure ∪ open
-        documents that import the declaration file (buffers win over disk).
+        documents that import the declaration file ∪ closed on-disk files
+        under the project root whose import closure reaches the declaration
+        file (buffers win over disk).
 
         None when the identifier is purely local (no F/R declaration in the
         current doc or its closure) or the uri is not a file.
@@ -1677,10 +1781,12 @@ class LSPHandler:
         docs: Dict[str, Tuple[str, str]] = {cur: (uri, src)}
         for p, (ou, text) in closure.items():
             docs[p] = (ou, text)
+        open_paths: Set[str] = set()
         for ou2, text2 in list(self.docs.items()):
             if ou2 == uri or not ou2.startswith("file:"):
                 continue
             p2 = os.path.normpath(uri_to_path(ou2))
+            open_paths.add(p2)
             if p2 == cur or p2 in closure:
                 continue  # already covered above
             try:
@@ -1693,6 +1799,13 @@ class LSPHandler:
             if decl_path not in {os.path.normpath(f) for f in mods}:
                 continue  # does not import the declaration file
             docs[p2] = (ou2, text2)
+        # Closed sibling importers on disk (skip = everything already in
+        # docs ∪ open buffers, so buffer text always wins over disk).
+        cur_abs = os.path.abspath(cur)
+        if os.path.isfile(cur_abs):
+            skip = set(docs.keys()) | open_paths
+            docs.update(self._disk_importers(
+                decl_path, os.path.dirname(cur_abs), skip))
         return docs
 
     def _on_references(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -1704,7 +1817,8 @@ class LSPHandler:
         are not mixed in (non-binding cursors fall back to the lexical
         scan). Global module bindings scan the same document set as rename:
         current doc ∪ import closure ∪ open importers of the declaration
-        file. Local identifiers stay current-document only.
+        file ∪ closed on-disk importers under the project root. Local
+        identifiers stay current-document only.
         `context.includeDeclaration` (default true) drops the F/R
         declaration site when false. Returns [] when the position has no
         identifier.
@@ -1798,8 +1912,9 @@ class LSPHandler:
         field accesses, record-field labels and type annotations are never
         touched. Module-level bindings (F/R declared in the current document
         or its import closure) expand across the closure plus any other open
-        document that imports the declaration file (buffers win over disk);
-        local bindings stay document-wide only. Rejects invalid new names,
+        document that imports the declaration file (buffers win over disk)
+        plus closed on-disk importers under the project root; local
+        bindings stay document-wide only. Rejects invalid new names,
         keywords, builtins and non-binding positions with a JSON-RPC error
         so the editor surfaces the refusal.
         """
