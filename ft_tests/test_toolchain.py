@@ -507,6 +507,111 @@ def test_roadmap30_status_column_fully_checked():
     assert not unchecked, f"ROADMAP30 rows not marked done: {unchecked}"
 
 
+# ---- multi-file / directory fmt · check · lint ------------------------------
+
+def test_fmt_multi_check_names_dirty_only(tmp_path):
+    (tmp_path / "dirty.ft").write_text("F main(){O(1)}\n", encoding="utf-8")
+    (tmp_path / "clean.ft").write_text("F main() = O(1)\n", encoding="utf-8")
+    r = ft_cli("fmt", "--check", str(tmp_path / "dirty.ft"),
+               str(tmp_path / "clean.ft"))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "would reformat" in r.stderr
+    assert "dirty.ft" in r.stderr
+    assert "clean.ft" not in r.stderr
+
+
+def test_fmt_directory_write(tmp_path):
+    (tmp_path / "a.ft").write_text("F main(){O(1)}\n", encoding="utf-8")
+    (tmp_path / "b.ft").write_text("F main(){O(2)}\n", encoding="utf-8")
+    r = ft_cli("fmt", "-w", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "a.ft" in r.stdout and "b.ft" in r.stdout
+    assert (tmp_path / "a.ft").read_text(encoding="utf-8") == "F main() = O(1)\n"
+    assert (tmp_path / "b.ft").read_text(encoding="utf-8") == "F main() = O(2)\n"
+    # now clean → --check over the directory exits 0
+    r2 = ft_cli("fmt", "--check", str(tmp_path))
+    assert r2.returncode == 0, r2.stdout + r2.stderr
+
+
+def test_fmt_multi_requires_mode_flag(tmp_path):
+    (tmp_path / "a.ft").write_text("F main() = O(1)\n", encoding="utf-8")
+    (tmp_path / "b.ft").write_text("F main() = O(2)\n", encoding="utf-8")
+    r = ft_cli("fmt", str(tmp_path / "a.ft"), str(tmp_path / "b.ft"))
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "-w/--check/--diff" in r.stderr
+
+
+def test_fmt_missing_path_errors(tmp_path):
+    r = ft_cli("fmt", "--check", str(tmp_path / "ghost.ft"))
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "no such file" in r.stderr
+
+
+def test_check_multi_human_prefix(tmp_path):
+    (tmp_path / "bad.ft").write_text(
+        "F add(a,b)=a+b\nF main(){O(add(1))}\n", encoding="utf-8")
+    (tmp_path / "ok.ft").write_text("F main() = O(1)\n", encoding="utf-8")
+    r = ft_cli("check", str(tmp_path / "bad.ft"), str(tmp_path / "ok.ft"))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "bad.ft:" in r.stdout  # multi-entry diags carry a file prefix
+    assert "ok.ft" not in r.stdout
+
+
+def test_check_multi_json_relative_files(tmp_path):
+    (tmp_path / "bad.ft").write_text(
+        "F add(a,b)=a+b\nF main(){O(add(1))}\n", encoding="utf-8")
+    (tmp_path / "ok.ft").write_text("F main() = O(1)\n", encoding="utf-8")
+    r = ft_cli("check", "--json", str(tmp_path))
+    assert r.returncode == 1, r.stdout + r.stderr
+    data = json.loads(r.stdout)
+    assert data, "expected diagnostics"
+    assert all(d.get("file") == "bad.ft" for d in data), data
+
+
+def test_check_multi_shared_lib_deduped(tmp_path):
+    (tmp_path / "lib.ft").write_text("F f() = nope\n", encoding="utf-8")
+    (tmp_path / "main.ft").write_text('I "lib.ft"\nF main() = f()\n',
+                                      encoding="utf-8")
+    r = ft_cli("check", "--json", str(tmp_path / "main.ft"),
+               str(tmp_path / "lib.ft"))
+    assert r.returncode == 1, r.stdout + r.stderr
+    data = json.loads(r.stdout)
+    e001 = [d for d in data if d["code"] == "E001"]
+    assert len(e001) == 1, f"lib error reported {len(e001)} times: {data}"
+
+
+def test_lint_multi_report(tmp_path):
+    (tmp_path / "c.ft").write_text("F main() = O(1)\n", encoding="utf-8")
+    (tmp_path / "h.ft").write_text("F main() = O(1)\n# hi\n", encoding="utf-8")
+    r = ft_cli("lint", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "h.ft" in r.stdout and "L001" in r.stdout
+    assert "c.ft" not in r.stdout
+    # all-clean directory → single "ok"
+    r2 = ft_cli("lint", str(tmp_path / "c.ft"))
+    assert r2.returncode == 0
+    assert r2.stdout.strip() == "ok"
+
+
+def test_lint_multi_fix_write(tmp_path):
+    (tmp_path / "a.ft").write_text("F main() = O(1)\n# one\n", encoding="utf-8")
+    (tmp_path / "b.ft").write_text("F main() = O(2)\n# two\n", encoding="utf-8")
+    r = ft_cli("lint", "--fix", "-w", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+    a = (tmp_path / "a.ft").read_text(encoding="utf-8")
+    b = (tmp_path / "b.ft").read_text(encoding="utf-8")
+    assert "// one" in a and "# one" not in a, a
+    assert "// two" in b and "# two" not in b, b
+
+
+def test_lint_multi_fix_requires_write(tmp_path):
+    (tmp_path / "a.ft").write_text("F main() = O(1)\n", encoding="utf-8")
+    (tmp_path / "b.ft").write_text("F main() = O(2)\n", encoding="utf-8")
+    r = ft_cli("lint", "--fix", str(tmp_path / "a.ft"), str(tmp_path / "b.ft"))
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "single file" in r.stderr
+
+
 if __name__ == "__main__":
     import sys as _sys
     _sys.path.insert(0, str(ROOT))

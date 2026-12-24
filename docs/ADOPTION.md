@@ -121,20 +121,21 @@ jobs:
           python-version: "3.11"
 
       # Option A — FT already installed on the runner (scoop/brew/ft.pyz):
+      # check / fmt accept files and directories directly (multi-entry).
       - name: check
-        run: ft check tools/*.ft
+        run: ft check tools/
       - name: fmt --check
-        run: ft fmt --check tools/*.ft
-      - name: gen (check → fmt → run)
-        run: ft gen tools/*.ft
+        run: ft fmt --check tools/
+      - name: gen (check → fmt → run each entry)
+        run: for f in tools/*.ft; do ft gen "$f" || exit 1; done
       - name: test
         run: ft test tools/
 
       # Option B — no global install: use the zipapp from the release
       # - run: curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/latest/download/ft.pyz
-      # - run: python ft.pyz check tools/*.ft
-      # - run: python ft.pyz fmt --check tools/*.ft
-      # - run: python ft.pyz gen tools/*.ft
+      # - run: python ft.pyz check tools/
+      # - run: python ft.pyz fmt --check tools/
+      # - run: for f in tools/*.ft; do python ft.pyz gen "$f" || exit 1; done
       # - run: python ft.pyz test tools/
 ```
 
@@ -144,14 +145,15 @@ Pre-commit equivalent (fail the commit on any gate):
 # .git/hooks/pre-commit  (chmod +x)
 #!/usr/bin/env bash
 set -euo pipefail
-ft fmt --check tools/*.ft
-ft gen tools/*.ft
+ft fmt --check tools/
+for f in tools/*.ft; do ft gen "$f"; done
 ft test tools/
 ```
 
 `fmt --check` exits 1 and prints a diff when source is not canonical, so the
-style gate needs no human review. `ft gen` re-runs the whole chain in one
-command — that is the single check you want in CI.
+style gate needs no human review. `ft gen` gates **one entry per invocation**
+(it also forwards program arguments as `Argv`), hence the loop above;
+`ft check` / `ft fmt` / `ft lint` take any mix of files and directories.
 
 ---
 

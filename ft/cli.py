@@ -484,25 +484,63 @@ def cmd_gen(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_check(args: argparse.Namespace) -> int:
+def _multi_targets(args) -> Optional[list]:
+    """Resolve fmt/lint/check positionals to a concrete file list.
+
+    Accepts several files and/or directories (directories expand to their
+    ``*.ft`` files, hidden/junk dirs skipped). Falls back to ``args.file``
+    for internal Namespace callers (``ft gen``). Returns None after printing
+    a usage error to stderr.
+    """
+    raw = getattr(args, "paths", None)
+    if not raw:
+        raw = [args.file]  # internal/legacy: Namespace(file=...)
+    from .rename import RenameError, expand_paths
+    out: list = []
+    seen = set()
+    for r in raw:
+        p = Path(r)
+        if p.is_dir():
+            try:
+                found = expand_paths([r])
+            except RenameError as e:
+                print(f"ft error: {e}", file=sys.stderr)
+                return None
+        elif p.is_file():
+            found = [r]
+        else:
+            print(f"ft error: no such file or directory: {r}", file=sys.stderr)
+            return None
+        for f in found:
+            key = str(Path(f))
+            if key not in seen:
+                seen.add(key)
+                out.append(key)
+    if not out:
+        print("ft error: no .ft files found", file=sys.stderr)
+        return None
+    return out
+
+
+def _check_one(entry: str) -> list:
+    """Static-check one entry file; diags carry absolute ``file`` + source line."""
     from .checker import check_source, Diag
     from .api import _expand_text, LineMap
     from .errors import FTParseError
     import os
-    raw = Path(args.file).read_text(encoding="utf-8")
-    base = os.path.dirname(os.path.abspath(args.file)) or "."
-    entry = os.path.abspath(args.file)
+    raw = Path(entry).read_text(encoding="utf-8")
+    base = os.path.dirname(os.path.abspath(entry)) or "."
+    entry = os.path.abspath(entry)
     lmap = LineMap()
     try:
         src = _expand_text(raw, base, set(), root=entry, line_map=lmap,
                            src_path=entry)
     except OSError as e:
-        d = Diag("error", 0, 0, "E004", f"import failed: {e}", file=entry)
-        return _emit_diags([d], args, entry=entry)
+        return [Diag("error", 0, 0, "E004", f"import failed: {e}", file=entry)]
     except FTParseError as e:
         # import cycle / bad import path — line is in the *importing* file
-        d = Diag("error", e.line or 0, e.col or 0, "E004", e.message, file=entry)
-        return _emit_diags([d], args, entry=entry)
+        return [Diag("error", e.line or 0, e.col or 0, "E004", e.message,
+                     file=entry)]
     diags = check_source(src)
     # Map expanded coordinates back to (file, original line).
     for d in diags:
@@ -515,19 +553,48 @@ def cmd_check(args: argparse.Namespace) -> int:
     # E202 module visibility: needs raw per-file sources (flattening loses them)
     from .visibility import check_visibility, collect_modules
     diags += check_visibility(collect_modules(raw, base, root=entry))
-    return _emit_diags(diags, args, entry=entry)
+    return diags
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    import os
+    files = _multi_targets(args)
+    if files is None:
+        return 2
+    diags = []
+    seen = set()
+    for f in files:
+        for d in _check_one(f):
+            key = (d.file, d.line, d.col, d.code, d.message)
+            if key in seen:
+                continue  # shared import lib checked via several entries
+            seen.add(key)
+            diags.append(d)
+    if len(files) == 1:
+        entry_out = files[0]
+    else:
+        # Directory entry → every diag shows a path relative to it.
+        try:
+            common = os.path.commonpath([os.path.abspath(f) for f in files])
+        except ValueError:
+            common = os.path.dirname(os.path.abspath(files[0]))
+        entry_out = common if os.path.isdir(common) else os.path.dirname(common)
+    return _emit_diags(diags, args, entry=entry_out)
 
 
 def _rel_diag_file(path: Optional[str], entry: Optional[str]) -> Optional[str]:
-    """Path for JSON `file`: relative to entry's directory when possible."""
+    """Path for JSON `file`: relative to entry (dir entries keep their subtree)."""
     import os
     if not path:
         return None
     if not entry:
         return os.path.basename(path)
+    eabs = os.path.abspath(entry)
     try:
-        rel = os.path.relpath(path,
-                              os.path.dirname(os.path.abspath(entry)) or ".")
+        if os.path.isdir(eabs):
+            rel = os.path.relpath(path, eabs)
+        else:
+            rel = os.path.relpath(path, os.path.dirname(eabs) or ".")
     except ValueError:
         return os.path.basename(path)
     return rel
@@ -553,10 +620,17 @@ def _emit_diags(diags, args: argparse.Namespace,
         print(json.dumps(payload, ensure_ascii=False))
         return err
     entry_abs = os.path.abspath(entry) if entry else None
+    entry_is_dir = bool(entry_abs and os.path.isdir(entry_abs))
     for d in diags:
         loc = f"{d.line}:{d.col}"
         f = getattr(d, "file", None)
-        if f and entry_abs and os.path.normpath(f) != entry_abs:
+        if f and entry_is_dir:
+            try:
+                disp = os.path.relpath(f, entry_abs)
+            except ValueError:
+                disp = os.path.basename(f)
+            loc = f"{disp}:{d.line}:{d.col}"
+        elif f and entry_abs and os.path.normpath(f) != entry_abs:
             loc = f"{os.path.basename(f)}:{d.line}:{d.col}"
         print(f"{d.severity}:{loc}: {d.message}")
     if not diags:
@@ -581,44 +655,60 @@ def cmd_parse(args: argparse.Namespace) -> int:
 
 def cmd_fmt(args: argparse.Namespace) -> int:
     from .fmt import fmt_source
-    p = Path(args.file)
-    src = p.read_text(encoding="utf-8")
-    out = fmt_source(src)
-    if getattr(args, "diff", False):
-        import difflib
-        if out == src:
+    files = _multi_targets(args)
+    if files is None:
+        return 2
+    check = getattr(args, "check", False)
+    diff = getattr(args, "diff", False)
+    write = getattr(args, "write", False)
+    if len(files) > 1 and not (check or diff or write):
+        print("ft error: pass -w/--check/--diff when formatting multiple files",
+              file=sys.stderr)
+        return 2
+    dirty = 0
+    for fp in files:
+        p = Path(fp)
+        src = p.read_text(encoding="utf-8")
+        out = fmt_source(src)
+        if diff:
+            if out == src:
+                continue
+            dirty += 1
+            import difflib
+            dlines = difflib.unified_diff(
+                src.splitlines(keepends=True), out.splitlines(keepends=True),
+                fromfile=str(p), tofile=f"{p} (formatted)",
+            )
+            sys.stdout.writelines(dlines)
+        elif check:
+            if out == src:
+                continue
+            dirty += 1
+            print(f"would reformat {p}", file=sys.stderr)
+            a = src.splitlines()
+            b = out.splitlines()
+            shown = 0
+            for i in range(max(len(a), len(b))):
+                la = a[i] if i < len(a) else ""
+                lb = b[i] if i < len(b) else ""
+                if la != lb:
+                    print(f"  line {i + 1}:", file=sys.stderr)
+                    print(f"    - {la}", file=sys.stderr)
+                    print(f"    + {lb}", file=sys.stderr)
+                    shown += 1
+                    if shown >= 5:
+                        print("  ...", file=sys.stderr)
+                        break
+        elif write:
+            if out != src:
+                p.write_text(out, encoding="utf-8")
+                print(f"formatted {p}")
+        else:
+            # single file, no mode → formatted source on stdout
+            sys.stdout.write(out)
             return 0
-        diff = difflib.unified_diff(
-            src.splitlines(keepends=True), out.splitlines(keepends=True),
-            fromfile=str(p), tofile=f"{p} (formatted)",
-        )
-        sys.stdout.writelines(diff)
-        return 1
-    if getattr(args, "check", False):
-        if out == src:
-            return 0
-        print(f"would reformat {p}", file=sys.stderr)
-        a = src.splitlines()
-        b = out.splitlines()
-        shown = 0
-        for i in range(max(len(a), len(b))):
-            la = a[i] if i < len(a) else ""
-            lb = b[i] if i < len(b) else ""
-            if la != lb:
-                print(f"  line {i + 1}:", file=sys.stderr)
-                print(f"    - {la}", file=sys.stderr)
-                print(f"    + {lb}", file=sys.stderr)
-                shown += 1
-                if shown >= 5:
-                    print("  ...", file=sys.stderr)
-                    break
-        return 1
-    if args.write:
-        if out != src:
-            p.write_text(out, encoding="utf-8")
-            print(f"formatted {p}")
-        return 0
-    sys.stdout.write(out)
+    if check or diff:
+        return 1 if dirty else 0
     return 0
 
 
@@ -716,23 +806,39 @@ def _collect_test_files(root: Path):
 
 def cmd_lint(args: argparse.Namespace) -> int:
     from .lint import lint_source
-    p = Path(args.file)
-    src = p.read_text(encoding="utf-8")
-    out, fixes = lint_source(src)
-    if not getattr(args, "fix", False):
-        for f in fixes:
-            print(f"{p}:{f.line}:{f.col}: {f.rule}: {f.message}")
-        if not fixes:
+    files = _multi_targets(args)
+    if files is None:
+        return 2
+    fix = getattr(args, "fix", False)
+    write = getattr(args, "write", False)
+    if fix and not write and len(files) > 1:
+        print("ft error: --fix without --write supports a single file only",
+              file=sys.stderr)
+        return 2
+    if not fix:
+        total = 0
+        for fp in files:
+            p = Path(fp)
+            src = p.read_text(encoding="utf-8")
+            _out, fixes = lint_source(src)
+            for f in fixes:
+                print(f"{p}:{f.line}:{f.col}: {f.rule}: {f.message}")
+            total += len(fixes)
+        if total == 0:
             print("ok")
         return 0
-    if getattr(args, "write", False):
-        if out != src:
-            p.write_text(out, encoding="utf-8")
-            print(f"fixed {p} ({len(fixes)} fix(es))")
+    for fp in files:
+        p = Path(fp)
+        src = p.read_text(encoding="utf-8")
+        out, fixes = lint_source(src)
+        if write:
+            if out != src:
+                p.write_text(out, encoding="utf-8")
+                print(f"fixed {p} ({len(fixes)} fix(es))")
+            else:
+                print(f"ok {p}")
         else:
-            print(f"ok {p}")
-        return 0
-    sys.stdout.write(out)
+            sys.stdout.write(out)  # single file (guarded above)
     return 0
 
 
@@ -1086,7 +1192,8 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_buildw)
 
     p = sub.add_parser("check", help="static check")
-    p.add_argument("file")
+    p.add_argument("paths", nargs="+", metavar="path",
+                   help=".ft file(s) or directories (each file checked as an entry)")
     p.add_argument("--json", action="store_true",
                    help="machine-readable diagnostics as a JSON array")
     p.set_defaults(func=cmd_check)
@@ -1115,13 +1222,14 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_parse)
 
     p = sub.add_parser("fmt", help="pretty-print .ft source")
-    p.add_argument("file")
+    p.add_argument("paths", nargs="+", metavar="path",
+                   help=".ft file(s) or directories")
     p.add_argument("-w", "--write", action="store_true",
-                   help="write the formatted source back to the file")
+                   help="write the formatted source back to the file(s)")
     p.add_argument("--check", action="store_true",
-                   help="exit 1 if the file would change (CI mode)")
+                   help="exit 1 if any file would change (CI mode)")
     p.add_argument("--diff", action="store_true",
-                   help="print a unified diff if the file would change; exit 1 if dirty")
+                   help="print a unified diff if any file would change; exit 1 if dirty")
     p.set_defaults(func=cmd_fmt)
 
     p = sub.add_parser(
@@ -1141,10 +1249,11 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_test)
 
     p = sub.add_parser("lint", help="report / fix common authoring mistakes")
-    p.add_argument("file")
+    p.add_argument("paths", nargs="+", metavar="path",
+                   help=".ft file(s) or directories")
     p.add_argument("--fix", action="store_true", help="apply safe rewrites")
     p.add_argument("-w", "--write", action="store_true",
-                   help="with --fix, write the result back to the file")
+                   help="with --fix, write the result back to the file(s)")
     p.set_defaults(func=cmd_lint)
 
     p = sub.add_parser("tok", help="token counts: chars, lexer tokens, o200k")
