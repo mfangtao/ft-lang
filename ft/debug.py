@@ -196,19 +196,22 @@ def debug_run(path: str, breaks: Optional[Iterable[int]] = None,
     except OSError as e:
         out.write(f"error: {e}\n")
         return 1
+    prev_dbg = vm_mod._DBG
+    # set before compile: the compiler skips constant folding under _DBG so
+    # the debugger steps the program as written (every source line exists)
+    vm_mod._DBG = True
     try:
         mod = compile_source(text,
                              base_dir=os.path.dirname(os.path.abspath(path)) or ".",
                              root=path)
     except FTError as e:
+        vm_mod._DBG = prev_dbg
         out.write(f"error: {e}\n")
         return 1
     B.ARGS = list(argv or [])
     dbg = Debugger(path, text.splitlines(), set(breaks or ()), input_fn, out)
     vm = VM(mod)
     vm._dbg = dbg
-    prev = vm_mod._DBG
-    vm_mod._DBG = True
     try:
         vm.run_main()
         return 0
@@ -220,4 +223,4 @@ def debug_run(path: str, breaks: Optional[Iterable[int]] = None,
         return 1
     finally:
         vm._dbg = None
-        vm_mod._DBG = prev
+        vm_mod._DBG = prev_dbg

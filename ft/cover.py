@@ -51,11 +51,17 @@ def cover_file(path: str, out=None, min_pct: Optional[float] = None) -> int:
         return 1
 
     lmap = LineMap()
+    prev_cov = vm_mod._COV
+    # set before compile: the compiler skips constant folding under _COV so
+    # coverable lines match the source as written (dead literal branches
+    # stay measurable)
+    vm_mod._COV = True
     try:
         mod = compile_source(text,
                              base_dir=os.path.dirname(os.path.abspath(path)) or ".",
                              root=path, line_map=lmap, src_path=path)
     except FTError as e:
+        vm_mod._COV = prev_cov
         out.write(f"error: {e.format(path)}\n")
         return 1
 
@@ -63,8 +69,6 @@ def cover_file(path: str, out=None, min_pct: Optional[float] = None) -> int:
     col = _Collector()
     vm = VM(mod)
     vm._dbg = col
-    prev = vm_mod._COV
-    vm_mod._COV = True
     status = 0
     try:
         with contextlib.redirect_stdout(io.StringIO()):
@@ -75,7 +79,7 @@ def cover_file(path: str, out=None, min_pct: Optional[float] = None) -> int:
                 status = 1
     finally:
         vm._dbg = None
-        vm_mod._COV = prev
+        vm_mod._COV = prev_cov
 
     # Coverable = every line the compiler emitted bytecode for (expanded
     # coordinates); executed ⊆ coverable by construction.

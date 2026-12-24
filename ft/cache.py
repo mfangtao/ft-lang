@@ -23,7 +23,7 @@ _DIGEST_LEN = 32
 # Files whose bytes are folded into every key: a change to any of them may
 # change the bytecode produced for identical source text.
 _PIPELINE = ("lexer.py", "parser.py", "ast.py", "compiler.py",
-             "opcodes.py", "version.py")
+             "optimize.py", "opcodes.py", "version.py")
 
 _disabled = False
 _status = ""  # last run_file outcome: "hit" | "miss" | "off"

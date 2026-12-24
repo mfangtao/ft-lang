@@ -60,6 +60,13 @@ class Compiler:
         self.loops: List[dict] = []  # enclosing loop contexts (break/continue)
 
     def compile_program(self, prog: A.Program) -> Module:
+        from .optimize import fold_program
+        from . import vm as _vm
+        # Source-fidelity modes (ft debug / ft cover) compile the program as
+        # written: no constant folding, so stepping and line coverage see
+        # every source line the user wrote.
+        if not (_vm._DBG or _vm._COV):
+            prog = fold_program(prog)
         for d in prog.decls:
             if isinstance(d, A.RecDef):
                 self.mod.records[d.name] = [f[0] for f in d.fields]

@@ -103,6 +103,7 @@ for _mod in (
     "ft_tests.test_syntax_hl",
     "ft_tests.test_rename",
     "ft_tests.test_ftc_cache",
+    "ft_tests.test_optimize",
 ):
     add(_mod.replace("ft_tests.", ""), [PY, "-m", _mod])
 
