@@ -49,6 +49,9 @@ def test_initialize_capabilities():
     assert cap["renameProvider"] == {"prepareProvider": True}
     assert cap["documentFormattingProvider"] is True
     assert cap["documentSymbolProvider"] is True
+    assert cap["codeActionProvider"] == {
+        "codeActionKinds": ["quickfix", "source.fixAll"],
+    }
     assert out[0]["result"]["serverInfo"]["name"] == "ft-lsp"
 
 
@@ -1858,6 +1861,91 @@ def test_document_symbol_no_suffix_when_detail_distinguishes():
     syms2 = _syms(h, src2, uri="file:///sym2.ft")
     assert [s["name"] for s in syms2] == ["outer"]
     assert not syms2[0].get("children")
+
+
+# ---- codeAction (lint quick fixes) ------------------------------------------
+
+def _actions(h: LSPHandler, uri: str, sl: int = 0, sc: int = 0,
+             el: int = 0, ec: int = 0, only=None):
+    ctx = {} if only is None else {"only": only}
+    return h.handle({
+        "jsonrpc": "2.0", "id": 70, "method": "textDocument/codeAction",
+        "params": {"textDocument": {"uri": uri},
+                   "range": {"start": {"line": sl, "character": sc},
+                             "end": {"line": el, "character": ec}},
+                   "context": ctx},
+    })[0]["result"]
+
+
+def test_code_action_quickfix_and_source_on_lint_hit():
+    from ft.lint import lint_source
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ca1.ft"
+    src = 'let x = 1\nPrint("hi")\n'
+    _open(h, src, uri=uri)
+    out, _fixes = lint_source(src)
+    acts = _actions(h, uri, sl=0, el=1)
+    assert [a["kind"] for a in acts] == ["quickfix", "source.fixAll"]
+    qf = acts[0]
+    assert qf["title"] == "Fix FT lint (L003, L007)"
+    assert qf["isPreferred"] is True
+    edit = qf["edit"]["changes"][uri]
+    assert len(edit) == 1
+    assert edit[0]["newText"] == out
+    assert edit[0]["newText"] == 'x = 1\nO("hi")\n'
+    # full-document replace range (src has trailing newline → 3 split lines)
+    assert edit[0]["range"]["start"] == {"line": 0, "character": 0}
+    assert edit[0]["range"]["end"] == {"line": 2, "character": 0}
+    assert acts[1]["title"].startswith("Apply all FT lint fixes (2: ")
+
+
+def test_code_action_quickfix_rules_scoped_to_range():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ca2.ft"
+    src = 'let x = 1\nPrint("hi")\n'
+    _open(h, src, uri=uri)
+    # cursor only on line 1 (0-based) → only the L007 fix is in range
+    acts = _actions(h, uri, sl=1, el=1, only=["quickfix"])
+    assert len(acts) == 1
+    assert acts[0]["title"] == "Fix FT lint (L007)"
+
+
+def test_code_action_clean_source_empty():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ca3.ft"
+    _open(h, "F main(){O(1)}\n", uri=uri)
+    assert _actions(h, uri) == []
+
+
+def test_code_action_range_miss_filters_quickfix():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ca4.ft"
+    _open(h, 'Print("hi")\n', uri=uri)
+    # fix lives on line 0; a range past it offers no quickfix…
+    assert _actions(h, uri, sl=5, el=5, only=["quickfix"]) == []
+    # …but source.fixAll still applies whenever the client asks for it
+    acts = _actions(h, uri, sl=5, el=5, only=["source.fixAll"])
+    assert len(acts) == 1
+    assert acts[0]["kind"] == "source.fixAll"
+
+
+def test_code_action_only_quickfix_hides_source():
+    h = LSPHandler()
+    _init(h)
+    uri = "file:///ca5.ft"
+    _open(h, 'Print("hi")\n', uri=uri)
+    acts = _actions(h, uri, only=["quickfix"])
+    assert [a["kind"] for a in acts] == ["quickfix"]
+
+
+def test_code_action_unknown_doc_empty():
+    h = LSPHandler()
+    _init(h)
+    assert _actions(h, "file:///never-opened.ft") == []
 
 
 if __name__ == "__main__":

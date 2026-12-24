@@ -47,7 +47,7 @@
 | 23 | 短路修复后中等生成复测 | 重跑 med 首稿率 | |
 | 24 | 40 个生成陷阱问答集 | 误用模式→正确写法 | ✅ PITFALLS.md 77 条（超 40，误用→正确） |
 | 25 | `ft rename` 锚点改名工具 | `#id` 稳定重命名 | ✅ ft/rename.py + test_rename 18 |
-| 26 | 代码动作：diff 友好规范 | 一行一节点约定+测试 | |
+| 26 | 代码动作：diff 友好规范 | 一行一节点约定+测试 | ✅ LSP `textDocument/codeAction`（lint L001–L018 快速修复 + source.fixAll，整文档替换编辑天然只产生最小文件 diff；test_lsp 6 项） |
 | 27 | Agent 工作流示例（生成→check→fmt→run） | 一键脚本 | |
 
 ## 批次 B5 — 发布与文档

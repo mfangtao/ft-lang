@@ -7,7 +7,7 @@
 
 | Method | 类型 | 行为 |
 |---|---|---|
-| `initialize` | request | 返回 capabilities（sync/completion/definition/references/rename/hover/signatureHelp/formatting/documentSymbol） |
+| `initialize` | request | 返回 capabilities（sync/completion/definition/references/rename/hover/signatureHelp/formatting/documentSymbol/codeAction） |
 | `initialized` | notification | 记录就绪状态 |
 | `shutdown` | request | 结果 `null`，进入可退出状态 |
 | `exit` | notification | 结束进程（`shutdown` 后 → 0，否则 → 1） |
@@ -24,6 +24,7 @@
 | `textDocument/signatureHelp` | request | 光标处最内层调用的签名：当前文档 `F` 声明（参数名+类型+声明行）优先，否则内建元数标签（`p1..pn`/`...`/`pN?`），再否则 `I "..."` 导入闭包的 `F` 声明（打开缓冲优先于磁盘；callee 被本地绑定遮蔽时返回 `null`）；`activeParameter` 按顶层逗号计数（字符串/注释/嵌套括号内逗号不计），超出范围钳到最后一个参数；无包裹调用或未知 callee 返回 `null`；触发字符 `(` `,` |
 | `textDocument/formatting` | request | 全文档替换编辑，复用 `ft fmt`（`fmt_source`）；style由 formatter 决定，忽略客户端 `tabSize`/`insertSpaces`；文档未打开或解析失败返回空编辑（format-on-save 不报错） |
 | `textDocument/documentSymbol` | request | 层级大纲 `DocumentSymbol[]`：模块级 `F`（kind Function，`detail` 为**该声明自己的**完整签名，重名函数不共享首声明签名）/ `R`（kind Struct，字段为 children kind Field）/ 模块级变量赋值（kind Variable，**每个绑定点各列一条**，重绑定 `x = 5` 也进大纲），文档序；嵌套 `F` 挂为父函数 children；同层重名且 detail 无法区分时追加 `line N` 后缀；函数局部与 lambda 参数不进大纲；文档未打开或词法失败返回 `[]` |
+| `textDocument/codeAction` | request | **lint 快速修复**：对当前文档跑 `lint_source`（L001–L018 安全改写），有改动时返回——`quickfix`（当任一 fix 的行落在请求 `range` 内，标题 `Fix FT lint (Lxxx, …)` 只列**命中行的规则码**）+ `source.fixAll`（只要存在 fix 即提供，标题带总数与全部规则码）；两者的 `edit` 均为整文档替换（lint 规则按 fixpoint 组合改写，不假装单规则隔离），`context.only` 按 LSP 规则过滤；文档未打开 / 无 fix 返回 `[]` |
 
 诊断复用 `ft.checker.check_source`（含词法/语法错误 E004/E005），
 行列映射为 LSP 的 **0-based** `line`/`character`（`ft check` 的诊断是 1-based）。
@@ -121,6 +122,7 @@ vim.api.nvim_create_autocmd("FileType", {
 - signatureHelp 的 callee 解析已跨文件（当前文档 → 内建 → 导入闭包的 `F` 声明，打开缓冲优先于磁盘，本地遮蔽抑制导入）；references / rename 已**作用域消歧**——按 `F`/lambda 作用域解析绑定（模块 / 函数局部两层 + 参数、`V`/`for` 循环变量、赋值、嵌套 `F` 名），同名局部互不串、遮蔽绑定不误伤、字段访问/记录字段标签/类型标注不参与改名（这些位置的 rename 拒绝、references 回退词法）；作用域为词法近似（函数内任一处赋值即视为该函数局部，镜像 VM 槽位语义的静态化；编辑中途的不完整源码 best-effort）；references 已跨文件——模块级符号范围 = 当前文档 ∪ 导入闭包 ∪ 已打开且导入声明文件的文档（与 rename 同一 `_global_docs` 助手）∪ **磁盘上未打开的传递导入方**（`_disk_importers`：从当前文档目录向上找 `ft.json`/`.git` 项目根，整树扫 `.ft` 直接导入边做反向 BFS；打开缓冲优先于磁盘——缓冲不导入则磁盘版不入列；best-effort 上限 5000 文件 / 单文件 1MB，隐藏目录与 `node_modules`/`__pycache__` 跳过，当前文档不在磁盘上时跳过扫描）；rename 同范围（拒绝关键字与内建名）
 - hover 覆盖内置元数与关键字；用户函数显示**完整签名**（`F name(a, b: n) ret`，取自 `collect_signatures`，未标注参数/返回类型即省略）、记录显示**字段列表**（`collect_record_fields` 词法提取 `R Name{f, g: t}`，逐字段 `- f` / `- f: type`，空记录回退种类）；声明查询已跨文件——当前文档未声明时按导入闭包查找（打开缓冲优先于磁盘，本地遮蔽优先于导入）
 - documentSymbol 为词法近似的大纲：只列模块级绑定与嵌套 `F`/记录字段，重名绑定按文档序各列一条（每条 `F` 用自己的声明签名、变量每个绑定点一条，同层 detail 无法区分时加 `line N` 后缀）、不列函数局部与 lambda；范围由 token 位置推得（best-effort，编辑中途的不完整源码可能缺项）
+- codeAction 的 lint 快速修复为**整文档替换**（lint 规则按 fixpoint 组合改写，一次应用全部安全修复；`quickfix` 标题只列命中行的规则码）；lint 规则码**不进 `publishDiagnostics`**（诊断仍是 `check_source` 的 checker 信号），灯泡靠客户端对 codeAction 的按需请求（Ctrl+. / lightbulb）触发
 
 ## 进程内自测 / In-process tests
 

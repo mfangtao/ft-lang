@@ -1391,6 +1391,8 @@ class LSPHandler:
                 return [self._response(msg_id, self._on_formatting(params))]
             if method == "textDocument/documentSymbol":
                 return [self._response(msg_id, self._on_document_symbol(params))]
+            if method == "textDocument/codeAction":
+                return [self._response(msg_id, self._on_code_action(params))]
             if msg_id is not None:
                 return [self._error(msg_id, -32601, f"method not found: {method}")]
             return []
@@ -1429,6 +1431,9 @@ class LSPHandler:
                 "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
                 "documentFormattingProvider": True,
                 "documentSymbolProvider": True,
+                "codeActionProvider": {
+                    "codeActionKinds": ["quickfix", "source.fixAll"],
+                },
             },
             "serverInfo": {"name": "ft-lsp", "version": __version__},
         }
@@ -2193,6 +2198,65 @@ class LSPHandler:
             "range": _range(0, 0, len(lines) - 1, len(lines[-1])),
             "newText": out,
         }]
+
+    def _on_code_action(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """textDocument/codeAction → lint quick fixes + source fix-all.
+
+        Lint rules compose into one whole-file rewrite (`lint_source`
+        fixpoint), so each action applies the full safe-fix set; titles
+        list the rule codes rather than pretending single-fix isolation.
+        The quickfix is offered when any fix's line falls inside the
+        requested range; `source.fixAll` whenever fixes exist (both
+        filtered by `context.only` when the client sends one).
+        """
+        td = params.get("textDocument") or {}
+        uri = td.get("uri", "")
+        src = self.docs.get(uri)
+        if src is None:
+            return []
+        ctx = params.get("context") or {}
+        only = ctx.get("only")
+        rng = params.get("range") or {}
+        start_line = int((rng.get("start") or {}).get("line", 0))
+        end_line = int((rng.get("end") or {}).get("line", start_line))
+        try:
+            from .lint import lint_source
+            out, fixes = lint_source(src)
+        except Exception:
+            return []
+        if not fixes or out == src:
+            return []
+        # LintFix lines are 1-based; the LSP range is 0-based.
+        hit = [f for f in fixes if start_line + 1 <= f.line <= end_line + 1]
+        lines = src.split("\n")
+        full = _range(0, 0, len(lines) - 1, len(lines[-1]))
+        edit: Dict[str, Any] = {
+            "changes": {uri: [{"range": full, "newText": out}]},
+        }
+        want_qf = only is None or any(k == "quickfix" for k in only)
+        want_src = only is None or any(
+            k == "source" or k.startswith("source.") for k in only
+        )
+        actions: List[Dict[str, Any]] = []
+        if hit and want_qf:
+            rules = sorted({f.rule for f in hit})
+            actions.append({
+                "title": f"Fix FT lint ({', '.join(rules)})",
+                "kind": "quickfix",
+                "edit": edit,
+                "isPreferred": True,
+            })
+        if want_src:
+            all_rules = sorted({f.rule for f in fixes})
+            actions.append({
+                "title": (
+                    f"Apply all FT lint fixes ({len(fixes)}: "
+                    f"{', '.join(all_rules)})"
+                ),
+                "kind": "source.fixAll",
+                "edit": edit,
+            })
+        return actions
 
     def _on_document_symbol(self, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         """textDocument/documentSymbol → hierarchical outline of the document.
