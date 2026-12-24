@@ -1076,6 +1076,21 @@ def collect_document_symbols(src: str) -> List[Dict[str, Any]]:
     return assemble(0)
 
 
+def _flatten_symbols(syms: List[Dict[str, Any]],
+                     container: str = ""
+                     ) -> List[Tuple[str, int, Dict[str, Any], str]]:
+    """Flatten hierarchical DocumentSymbol[] → (name, kind, selectionRange,
+    containerName) tuples; children carry the parent name as container."""
+    out: List[Tuple[str, int, Dict[str, Any], str]] = []
+    for s in syms:
+        out.append((s.get("name", ""), int(s.get("kind", 0)),
+                    s.get("selectionRange") or s.get("range", {}),
+                    container))
+        out.extend(_flatten_symbols(s.get("children") or [],
+                                    s.get("name", "")))
+    return out
+
+
 def _code_chars(src: str, start: int, end: int):
     """Yield (offset, char) for code positions in [start, end).
 
@@ -1347,6 +1362,7 @@ class LSPHandler:
         self.initialized = False
         self.shutdown = False
         self.exit_code: Optional[int] = None
+        self.ws_root: Optional[str] = None  # workspace/symbol scan root
 
     # ---- protocol ----
     def handle(self, msg: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -1393,6 +1409,8 @@ class LSPHandler:
                 return [self._response(msg_id, self._on_document_symbol(params))]
             if method == "textDocument/codeAction":
                 return [self._response(msg_id, self._on_code_action(params))]
+            if method == "workspace/symbol":
+                return [self._response(msg_id, self._on_workspace_symbol(params))]
             if msg_id is not None:
                 return [self._error(msg_id, -32601, f"method not found: {method}")]
             return []
@@ -1417,6 +1435,19 @@ class LSPHandler:
     # ---- lifecycle ----
     def _on_initialize(self, params: Dict[str, Any]) -> Dict[str, Any]:
         from .version import __version__
+        # Workspace root for workspace/symbol: rootUri > rootPath >
+        # first workspaceFolder; later didOpen fallback happens on demand.
+        if not self.ws_root:
+            root = params.get("rootUri") or ""
+            if root.startswith("file:"):
+                self.ws_root = uri_to_path(root)
+            elif params.get("rootPath"):
+                self.ws_root = str(params["rootPath"])
+            else:
+                folders = params.get("workspaceFolders") or []
+                fu = folders[0].get("uri", "") if folders else ""
+                if fu.startswith("file:"):
+                    self.ws_root = uri_to_path(fu)
         return {
             "capabilities": {
                 "textDocumentSync": 1,  # Full
@@ -1431,6 +1462,7 @@ class LSPHandler:
                 "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
                 "documentFormattingProvider": True,
                 "documentSymbolProvider": True,
+                "workspaceSymbolProvider": True,
                 "codeActionProvider": {
                     "codeActionKinds": ["quickfix", "source.fixAll"],
                 },
@@ -2269,6 +2301,85 @@ class LSPHandler:
         if src is None:
             return []
         return collect_document_symbols(src)
+
+    # ---- workspace symbol search (Ctrl+T / workspace/symbol) ----
+    _WS_SYMBOL_MAX = 200
+
+    def _on_workspace_symbol(self, params: Dict[str, Any]
+                             ) -> List[Dict[str, Any]]:
+        """workspace/symbol → flat SymbolInformation[] across the project.
+
+        Scans every `.ft` under the workspace root (initialize rootUri /
+        rootPath / workspaceFolders, else the project root of the first
+        open file document; no root → `[]`). Open buffers win over disk.
+        Hierarchy from `collect_document_symbols` is flattened with
+        `containerName` (parent function / record); query filters via
+        `_match_rank` (empty query lists all), results ranked then
+        name-sorted, capped at `_WS_SYMBOL_MAX`. Private `_` names are
+        hidden (same E202 rule as completion).
+        """
+        query = str(params.get("query", "") or "")
+        root = self.ws_root
+        if not root:
+            for u in self.docs:
+                if u.startswith("file:"):
+                    p = uri_to_path(u)
+                    if p:
+                        root = self._workspace_root(os.path.dirname(p))
+                        break
+        if not root or not os.path.isdir(root):
+            return []
+        open_bufs: Dict[str, str] = {}
+        for u, t in self.docs.items():
+            if u.startswith("file:"):
+                p = uri_to_path(u)
+                if p:
+                    open_bufs[os.path.normpath(p)] = t
+        found: List[Tuple[int, str, str, Dict[str, Any]]] = []
+        n = 0
+        stopped = False
+        for dirpath, dirnames, filenames in os.walk(root):
+            if stopped:
+                break
+            dirnames[:] = [d for d in dirnames
+                           if not d.startswith(".")
+                           and d not in _DISK_SKIP_DIRS]
+            for fn in filenames:
+                if not fn.endswith(".ft"):
+                    continue
+                n += 1
+                if n > _DISK_SCAN_MAX_FILES:
+                    stopped = True
+                    break
+                p = os.path.normpath(os.path.join(dirpath, fn))
+                text = open_bufs.get(p)
+                if text is None:
+                    try:
+                        if os.path.getsize(p) > _DISK_SCAN_MAX_BYTES:
+                            continue
+                        with open(p, encoding="utf-8",
+                                  errors="replace") as f:
+                            text = f.read()
+                    except OSError:
+                        continue
+                uri = path_to_uri(p)
+                for name, kind, sel, container in _flatten_symbols(
+                        collect_document_symbols(text)):
+                    if name.startswith("_"):
+                        continue  # E202: private names not workspace-visible
+                    rank = _match_rank(name, query) if query else 0
+                    if rank < 0:
+                        continue
+                    entry: Dict[str, Any] = {
+                        "name": name,
+                        "kind": kind,
+                        "location": {"uri": uri, "range": sel},
+                    }
+                    if container:
+                        entry["containerName"] = container
+                    found.append((rank, name, uri, entry))
+        found.sort(key=lambda x: (x[0], x[1], x[2]))
+        return [e for _, _, _, e in found[:self._WS_SYMBOL_MAX]]
 
 
 # ---- stdio transport ----

@@ -49,6 +49,7 @@ def test_initialize_capabilities():
     assert cap["renameProvider"] == {"prepareProvider": True}
     assert cap["documentFormattingProvider"] is True
     assert cap["documentSymbolProvider"] is True
+    assert cap["workspaceSymbolProvider"] is True
     assert cap["codeActionProvider"] == {
         "codeActionKinds": ["quickfix", "source.fixAll"],
     }
@@ -1946,6 +1947,85 @@ def test_code_action_unknown_doc_empty():
     h = LSPHandler()
     _init(h)
     assert _actions(h, "file:///never-opened.ft") == []
+
+
+# ---- workspace/symbol --------------------------------------------------------
+
+def _wsym(h: LSPHandler, query: str):
+    out = h.handle({"jsonrpc": "2.0", "id": 9, "method": "workspace/symbol",
+                    "params": {"query": query}})
+    return out[0].get("result")
+
+
+def _init_root(h: LSPHandler, root: str) -> None:
+    h.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+              "params": {"capabilities": {},
+                         "rootUri": path_to_uri(root)}})
+    h.handle({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+
+
+def test_workspace_symbol_finds_project_symbols(tmp_path):
+    (tmp_path / "lib.ft").write_text(
+        "F helper() n = 42\nR Box{v}\n", encoding="utf-8")
+    (tmp_path / "main.ft").write_text(
+        'I "lib.ft"\nF main(){O(helper())}\n', encoding="utf-8")
+    h = LSPHandler()
+    _init_root(h, str(tmp_path))
+    hits = _wsym(h, "help")
+    assert hits, "imported-project symbol must be searchable"
+    hit = next(x for x in hits if x["name"] == "helper")
+    assert hit["kind"] == 12  # Function
+    assert hit["location"]["uri"] == path_to_uri(str(tmp_path / "lib.ft"))
+    assert hit["location"]["range"]["start"] == {"line": 0, "character": 2}
+    names = [x["name"] for x in _wsym(h, "")]
+    assert "main" in names and "Box" in names
+
+
+def test_workspace_symbol_query_filter_and_rank(tmp_path):
+    (tmp_path / "a.ft").write_text(
+        "F alpha() n = 1\nF Beta() n = 2\nF gamma() n = 3\n",
+        encoding="utf-8")
+    h = LSPHandler()
+    _init_root(h, str(tmp_path))
+    hits = _wsym(h, "al")
+    names = [x["name"] for x in hits]
+    assert names == ["alpha"], "substring filter must drop non-matches"
+    # empty query lists everything, exact prefix ranks first
+    all_names = [x["name"] for x in _wsym(h, "")]
+    assert set(all_names) == {"alpha", "Beta", "gamma"}
+    ranked = [x["name"] for x in _wsym(h, "Be")]
+    assert ranked[0] == "Beta"
+
+
+def test_workspace_symbol_open_buffer_wins_over_disk(tmp_path):
+    p = tmp_path / "buf.ft"
+    p.write_text("F ondisk() n = 1\n", encoding="utf-8")
+    h = LSPHandler()
+    _init_root(h, str(tmp_path))
+    _open(h, "F inmemory() n = 2\n", uri=path_to_uri(str(p)))
+    names = [x["name"] for x in _wsym(h, "")]
+    assert "inmemory" in names, "open buffer must win over disk"
+    assert "ondisk" not in names
+
+
+def test_workspace_symbol_private_hidden_and_container(tmp_path):
+    (tmp_path / "p.ft").write_text(
+        "F _secret() n = 1\nF outer(){\n  F inner() n = 2\n  ret inner()\n}\n",
+        encoding="utf-8")
+    h = LSPHandler()
+    _init_root(h, str(tmp_path))
+    hits = _wsym(h, "")
+    names = [x["name"] for x in hits]
+    assert "_secret" not in names, "private names stay hidden (E202)"
+    assert "inner" in names
+    inner = next(x for x in hits if x["name"] == "inner")
+    assert inner.get("containerName") == "outer"
+
+
+def test_workspace_symbol_no_root_empty():
+    h = LSPHandler()
+    _init(h)  # no rootUri, no open docs → no scan root
+    assert _wsym(h, "anything") == []
 
 
 if __name__ == "__main__":
