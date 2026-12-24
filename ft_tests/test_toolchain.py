@@ -484,6 +484,29 @@ def test_release_runbook():
     assert "RELEASE_RUNBOOK" in contrib, "CONTRIBUTING must link RELEASE_RUNBOOK"
 
 
+# ---- ROADMAP30 status column (batch verify) --------------------------------
+
+def test_roadmap30_status_column_fully_checked():
+    """ft_docs/ROADMAP30.md: every numbered item row must carry a non-empty
+    status cell (batch-verified 2026-12-24; blank cells were stale)."""
+    text = (ROOT / "ft_docs" / "ROADMAP30.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        first = cells[0]
+        if first.isdigit():
+            rows.append((first, cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    blank = [n for n, st in rows if not st]
+    assert not blank, f"ROADMAP30 rows missing status: {blank}"
+    unchecked = [n for n, st in rows if not st.startswith("✅")]
+    assert not unchecked, f"ROADMAP30 rows not marked done: {unchecked}"
+
+
 if __name__ == "__main__":
     import sys as _sys
     _sys.path.insert(0, str(ROOT))
