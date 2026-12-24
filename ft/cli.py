@@ -194,6 +194,8 @@ def cmd_pack(args: argparse.Namespace) -> int:
 
 def cmd_build(args: argparse.Namespace) -> int:
     from .codegen_js import emit_js
+    if getattr(args, "release", False):
+        return _build_release(args)
     if getattr(args, "pkg", None) is not None:
         return _build_pkg(args)
     if not args.file:
@@ -204,6 +206,68 @@ def cmd_build(args: argparse.Namespace) -> int:
     out = Path(args.out) if args.out else Path(args.file).with_suffix(".js")
     out.write_text(js, encoding="utf-8")
     print(f"wrote {out}")
+    return 0
+
+
+def _build_release(args: argparse.Namespace) -> int:
+    """`ft build --release`: one-shot three-backend release build.
+
+    Writes sibling `.js` (JS backend), `.c` (C99 backend), and `.exe`
+    (that same C compiled at fixed O2). `-o` is a stem path (extensions
+    `.js`/`.c`/`.exe` are applied); default stem is the input without `.ft`.
+    """
+    from .codegen_c import compile_c_to_exe, emit_c, find_c_compiler
+    from .codegen_js import emit_js
+    import os
+
+    if not args.file:
+        print("ft error: build --release needs a .ft file", file=sys.stderr)
+        return 1
+    src_path = Path(args.file)
+    if not src_path.is_file():
+        print(f"ft error: no such file: {args.file}", file=sys.stderr)
+        return 1
+
+    if args.out:
+        stem = Path(args.out)
+        for suf in (".js", ".c", ".exe", ".ft"):
+            if stem.suffix.lower() == suf:
+                stem = stem.with_suffix("")
+                break
+    else:
+        stem = src_path.with_suffix("")
+    js_out = stem.with_suffix(".js")
+    c_out = stem.with_suffix(".c")
+    exe_out = stem.with_suffix(".exe")
+
+    text = src_path.read_text(encoding="utf-8")
+    base = os.path.dirname(os.path.abspath(args.file)) or "."
+
+    try:
+        js_out.write_text(emit_js(text), encoding="utf-8")
+    except Exception as e:
+        print(f"ft error: JS backend failed: {e}", file=sys.stderr)
+        return 1
+    print(f"wrote {js_out}")
+
+    try:
+        c_out.write_text(emit_c(text, base), encoding="utf-8")
+    except Exception as e:
+        print(f"ft error: C backend failed: {e}", file=sys.stderr)
+        return 1
+    print(f"wrote {c_out}")
+
+    compiler = find_c_compiler()
+    if not compiler:
+        print("ft error: no C compiler found; wrote .js and .c only "
+              "(install gcc/clang/MSVC for .exe)", file=sys.stderr)
+        return 1
+    ok, cmd, out = compile_c_to_exe(str(c_out), str(exe_out), compiler)
+    if not ok:
+        print(f"ft error: C compile failed: {cmd}\n{out}", file=sys.stderr)
+        return 1
+    print(f"wrote {exe_out}")
+    print(f"[release] js={js_out} c={c_out} exe={exe_out}")
     return 0
 
 
@@ -1259,9 +1323,12 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("build", help="compile .ft to standalone .js")
     p.add_argument("file", nargs="?", default=None)
-    p.add_argument("-o", "--out", default=None)
+    p.add_argument("-o", "--out", default=None,
+                   help="output path (or stem with --release)")
     p.add_argument("--pkg", nargs="?", const=".", default=None,
                    help="build the package in DIR (default .): check + build ft.pkg entry")
+    p.add_argument("--release", action="store_true",
+                   help="one-shot three-backend release build: .js + .c + .exe (O2)")
     p.set_defaults(func=cmd_build)
 
     p = sub.add_parser("buildc", help="compile .ft to standalone C99 .c")

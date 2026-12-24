@@ -51,6 +51,7 @@ python -m ft run ft_examples/hello.ft      # → hi
 python -m ft check ft_examples/hello.ft    # → ok
 python -m ft fmt ft_examples/hello.ft
 python -m ft build ft_examples/hello.ft    # → 独立 JS（node）
+python -m ft build --release ft_examples/hello.ft  # → hello.js + hello.c + hello.exe（O2）
 python -m ft buildc ft_examples/hello.ft   # → hello.c（全量内置）
 python -m ft nativevm ft_examples/hello.ft # → 经 ftvm 出原生 exe
 python -m ft repl

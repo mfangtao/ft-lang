@@ -530,6 +530,75 @@ def test_roadmap30_b_status_column_fully_labeled():
     assert not not_done, f"ROADMAP30_B anchor rows must stay ✅: {not_done}"
 
 
+# ---- ft build --release (ROADMAP30_B #40) ----------------------------------
+
+def test_build_release_three_backends(tmp_path):
+    """`ft build --release`: one-shot .js + .c + .exe (C compiled O2)."""
+    from ft.codegen_c import find_c_compiler
+
+    prog = tmp_path / "hello.ft"
+    prog.write_text('F main(){O("hi") O(1+2)}\n', encoding="utf-8")
+    r = ft_cli("build", "--release", str(prog))
+    js = tmp_path / "hello.js"
+    c = tmp_path / "hello.c"
+    exe = tmp_path / "hello.exe"
+    assert js.is_file(), r.stdout + r.stderr
+    assert c.is_file(), r.stdout + r.stderr
+    if not find_c_compiler():
+        # js+c must land even when exe step reports missing compiler
+        assert r.returncode != 0
+        assert "no C compiler" in r.stderr
+        return
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert exe.is_file(), r.stdout + r.stderr
+    assert "[release]" in r.stdout
+    assert "wrote" in r.stdout and ".js" in r.stdout
+    # exe output matches VM
+    import subprocess
+    rv = subprocess.run([PY, "-m", "ft", "run", str(prog)],
+                        capture_output=True, text=True, encoding="utf-8",
+                        cwd=str(ROOT))
+    re_ = subprocess.run([str(exe)], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace")
+    assert re_.returncode == 0, re_.stderr
+    assert re_.stdout.splitlines() == rv.stdout.splitlines() == ["hi", "3"]
+
+
+def test_build_release_out_stem(tmp_path):
+    """`-o` with --release is a stem; extensions are applied per backend."""
+    from ft.codegen_c import find_c_compiler
+
+    prog = tmp_path / "src.ft"
+    prog.write_text("F main() = O(7)\n", encoding="utf-8")
+    stem = tmp_path / "out" / "app"
+    stem.parent.mkdir()
+    r = ft_cli("build", "--release", str(prog), "-o", str(stem))
+    assert (tmp_path / "out" / "app.js").is_file(), r.stdout + r.stderr
+    assert (tmp_path / "out" / "app.c").is_file(), r.stdout + r.stderr
+    if not find_c_compiler():
+        assert r.returncode != 0
+        return
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp_path / "out" / "app.exe").is_file()
+    # suffix on -o is stripped to a stem
+    r2 = ft_cli("build", "--release", str(prog), "-o", str(stem) + ".js")
+    assert r2.returncode == 0 or not find_c_compiler(), r2.stdout + r2.stderr
+    assert (tmp_path / "out" / "app.js").is_file()
+
+
+def test_build_release_missing_file(tmp_path):
+    r = ft_cli("build", "--release", str(tmp_path / "nope.ft"))
+    assert r.returncode == 1
+    assert "no such file" in r.stderr
+
+
+def test_build_release_flag_in_help():
+    r = ft_cli("build", "--help")
+    assert r.returncode == 0
+    assert "--release" in r.stdout
+    assert "three-backend" in r.stdout or "三后端" in r.stdout or "js + .c + .exe" in r.stdout
+
+
 # ---- multi-file / directory fmt · check · lint ------------------------------
 
 def test_fmt_multi_check_names_dirty_only(tmp_path):

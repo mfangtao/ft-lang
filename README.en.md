@@ -51,6 +51,7 @@ python -m ft run ft_examples/hello.ft      # → hi
 python -m ft check ft_examples/hello.ft    # → ok
 python -m ft fmt ft_examples/hello.ft
 python -m ft build ft_examples/hello.ft    # → standalone JS (node)
+python -m ft build --release ft_examples/hello.ft  # → hello.js + hello.c + hello.exe (O2)
 python -m ft buildc ft_examples/hello.ft   # → hello.c (full builtins)
 python -m ft nativevm ft_examples/hello.ft # → native exe via ftvm
 python -m ft repl

@@ -4,6 +4,7 @@
 python -m ft run file.ft       # 栈式 VM 执行
 python -m ft run --no-cache file.ft  # 跳过 .ftc 字节码缓存（二次运行默认命中加速；FT_NOCACHE=1 同效、FT_CACHE_DIR 改目录；flag 须在文件前，文件后属程序 Argv）
 python -m ft build file.ft     # 编译为独立 file.js（Node 可跑，无 Python）
+python -m ft build --release file.ft  # 三后端一键：file.js + file.c + file.exe（C 同源 O2；-o 为 stem）
 python -m ft buildc file.ft    # 编译为独立 file.c（C99，单文件内嵌运行时）
 python -m ft native file.ft    # 生成 .c → 调本机 C 编译器（O2）→ 生成 .exe 并运行
 python -m ft buildx file.ft    # 字节码链入 ftvm → 独立 exe（O2）
@@ -147,7 +148,9 @@ ft_examples/fib.ft 原生运行输出 55 / 6765，与 VM 一致。
 
 ### 发布构建（O2 release path）
 
-发布二进制一律走 **O2 优化**。`ft native` / `ft buildx` 的编译命令由工具链
+发布二进制一律走 **O2 优化**。**一键三后端**：`python -m ft build --release file.ft`
+写出同名 `.js` / `.c` / `.exe`（`.exe` 由刚写出的 `.c` 经 `compile_c_to_exe` 固定 O2
+编译，与下方表一致；`-o stem` 指定输出词干）。`ft native` / `ft buildx` 的编译命令由工具链
 固定 O2（`ft_tests/test_toolchain.py::test_release_o2_flags` 锁定，不随环境
 漂移）；`ft buildc` 产出 C 源，编译器与优化级由你选择，发布时用下方 O2 命令。
 
