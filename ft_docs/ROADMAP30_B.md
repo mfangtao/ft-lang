@@ -2,7 +2,7 @@
 
 与 `ROADMAP30.md`（语言核心+工具链）互补。统筹验收同前。
 
-> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。
+> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。#33 于同日完成 → **19 ✅ / 11 待**。
 
 ## 批次 C1 — 并发与性能（31–36）
 
@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 31 | 编译到 WASM（经 C 或自研） | 浏览器/`wasmtime` 跑 fib | ✅ `ft buildw`（C→wasm + JS 回退，9 程序） |
 | 32 | 尾调用/递归优化（fib 深递归不炸） | n=1e4 不爆栈或可测限制 | ✅ `recursion limit: 256` 可读错误（vm.py）+ test_ft/test_l2_lang |
-| 33 | 字节码缓存 `.ftc` 加速二次运行 | 二次 run 时间对比表 | 待 |
+| 33 | 字节码缓存 `.ftc` 加速二次运行 | 二次 run 时间对比表 | ✅ `ft/cache.py`（键=展开源+版本+管线哈希，损坏回退；`--no-cache`/`FT_NOCACHE`/`FT_CACHE_DIR`）+ PERF.md 对比表（2000 函数进程内 68→7ms **9.5×**、子进程 220→149ms）+ `test_ftc_cache` 7 项 |
 | 34 | 常量折叠与死代码裁剪 | 中等程序编译产物更短 | 待 |
 | 35 | 并行：`Go(fn)` 绿色线程或 `ParMap` | 可用子集+文档 | ✅ `Go/Wait/Sleep`·`Chan`·`Par`（native ftvm + buildc） |
 | 36 | 性能回归基线入库 | `perf_baseline.json`+CI 脚本 | ✅ `ft_bench/perf_gate.py`（阈值内建替代 baseline 文件）+ `test_perf_gate` + CI step |

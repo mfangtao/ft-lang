@@ -2,6 +2,7 @@
 
 ```bash
 python -m ft run file.ft       # 栈式 VM 执行
+python -m ft run --no-cache file.ft  # 跳过 .ftc 字节码缓存（二次运行默认命中加速；FT_NOCACHE=1 同效、FT_CACHE_DIR 改目录；flag 须在文件前，文件后属程序 Argv）
 python -m ft build file.ft     # 编译为独立 file.js（Node 可跑，无 Python）
 python -m ft buildc file.ft    # 编译为独立 file.c（C99，单文件内嵌运行时）
 python -m ft native file.ft    # 生成 .c → 调本机 C 编译器（O2）→ 生成 .exe 并运行

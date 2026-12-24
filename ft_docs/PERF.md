@@ -25,3 +25,24 @@ VM row is a single in-process `ft.api.run` (includes compile).
 Interpreter `exec_proto` + `Frame.get` / `binop` dominate the VM numbers
 (fib is pure call/arith). A cheap VM win is a candidate follow-up; not landed
 in this wrap-up so acceptance2 stays green without extra risk.
+
+## 字节码缓存 .ftc（二次 run）
+
+`ft run` 默认把编译产物缓存为 `.ftc`（键 = **展开源**（`I` 导入内联后）+ FT 版本 +
+lexer/parser/compiler 等管线源码哈希 + Python minor），源码与导入未变的二次运行
+跳过 parse+compile。`ft run --no-cache file.ft`（flag 在文件**前**；文件后属程序
+Argv）或 `FT_NOCACHE=1` 关闭；`FT_CACHE_DIR` 改缓存目录（默认用户缓存目录，
+按内容寻址、损坏自动回退重编译）。复现：`python ft_bench/ftc_bench.py`
+（best-of-3；冷 = 每次 rep 清空缓存目录，热 = 预热后计命中）。
+
+| 场景 | 冷 run（无缓存） | 二次 run（缓存命中） | 加速 |
+|---|---|---|---|
+| 合成 2000 函数 · 进程内 | 68.3 ms | 7.2 ms | 9.49× |
+| 合成 2000 函数 · 子进程墙钟 | 220.1 ms | 149.0 ms | 1.48× |
+| hello.ft · 进程内 | 0.8 ms | 0.3 ms | 3.06× |
+| hello.ft · 子进程墙钟 | 147.4 ms | 141.1 ms | 1.04× |
+
+- 进程内收益 = 纯 parse+compile 被跳过（中等程序 ~10×）；子进程墙钟含 ~140 ms
+  Python 启动，编译占比小的程序收益被启动时间淹没（hello 1.04×）。
+- 缓存只挂在 `run_file`（`ft run`/`ft test`/`ft gen` 的执行路径）；`ft.api.run`
+  保持不缓存，perf_gate 等进程内基准仍测完整 compile+run。

@@ -150,10 +150,30 @@ def run(src: str, base_dir: str = ".", root: Optional[str] = None) -> Any:
 
 
 def run_file(path: str) -> Any:
+    """Run a .ft file, using the `.ftc` bytecode cache when enabled.
+
+    The key covers the *expanded* source (imports inlined) plus the FT
+    version and compiler-pipeline bytes, so any change recompiles; cache
+    failures fall back to a normal compile. `run()` stays uncached so
+    in-process benchmarks (perf_gate) keep measuring compile+run.
+    """
     with open(path, encoding="utf-8") as f:
         src = f.read()
-    return run(src, base_dir=os.path.dirname(os.path.abspath(path)) or ".",
-               root=path)
+    base_dir = os.path.dirname(os.path.abspath(path)) or "."
+    from . import cache
+    if not cache.enabled():
+        cache.note("off")
+        return run(src, base_dir=base_dir, root=path)
+    expanded = _expand_text(src, base_dir, set(), root=path)
+    key = cache.key_for(expanded)
+    mod = cache.load(key)
+    if mod is not None:
+        cache.note("hit")
+        return VM(mod).run_main()
+    cache.note("miss")
+    mod = compile_program(parse(expanded))
+    cache.save(key, mod)
+    return VM(mod).run_main()
 
 
 def disasm(mod: Module) -> str:

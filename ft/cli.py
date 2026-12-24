@@ -11,6 +11,9 @@ from .errors import FTError
 def cmd_run(args: argparse.Namespace) -> int:
     from .api import run_file
     from . import builtins as B
+    from . import cache
+    if getattr(args, "no_cache", False):
+        cache.set_disabled()
     B.ARGS = list(getattr(args, "args", []) or [])
     path = Path(args.file)
     if _is_pack(path):
@@ -1146,6 +1149,8 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("run", help="run .ft with the stack VM")
     p.add_argument("file")
+    p.add_argument("--no-cache", action="store_true",
+                   help="skip the .ftc bytecode cache (also FT_NOCACHE=1)")
     p.add_argument("args", nargs=argparse.REMAINDER,
                    help="arguments exposed to the program as Argv()")
     p.set_defaults(func=cmd_run)
