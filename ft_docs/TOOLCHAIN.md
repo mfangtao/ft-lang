@@ -24,6 +24,8 @@ python -m ft lsp --stdio        # 同上（显式 stdio，便于编辑器配置�
 python -m ft repl               # 交互解释器（持久会话；:help :load :quit）
 python -m ft debug file.ft      # 行级调试器：断点/步进（-b LINE；(ft-debug) 提示符 c n s bt p l b d q h）
 python -m ft cover file.ft      # 行覆盖率：跑一次出报告（--min PCT 不达标退出 1；含 I 导入按文件分行号）
+python -m ft rename OLD NEW [paths...]   # 作用域感知改名（模块级跨文件；局部/字段/标签不误伤；--dry 预览）
+python -m ft rename --anchor a1 NEW [paths...]  # 按稳定锚点 #a1 定位再改名（锚点保留在定义上）
 python ft/dist/ft.pyz run file.ft   # zipapp，仅需 Python3
 ```
 
@@ -85,6 +87,18 @@ F main(){O(add(2,3))}
 ```text
 F add#a1(a,b)=a+b   # #a1 为稳定 ID，改名时 AI 可锚定，词法忽略
 ```
+
+改名工具（ROADMAP30 #25）按锚点定位、按作用域改写，锚点字节保留在定义上：
+
+```bash
+python -m ft rename --anchor a1 total .   # 找到 name#a1 → 全局改 name→total
+python -m ft rename add total src/        # 直接按名改（OLD NEW [paths...]）
+python -m ft rename --dry add total .     # 只预览不写盘
+```
+
+模块级 `F`/`R`/变量跨给定文件改（同名局部、字段访问、记录字段标签、类型
+标注不动）；纯局部名仅在唯一绑定作用域内改，多作用域同名报错（编辑器里用
+LSP rename 按光标消歧）。
 
 ## 静态检查
 

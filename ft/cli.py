@@ -622,6 +622,49 @@ def cmd_fmt(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_rename(args: argparse.Namespace) -> int:
+    """Scope-aware rename; `--anchor ID` locates `name#ID` first (ROADMAP30 #25)."""
+    from .rename import (
+        RenameError, expand_paths, find_by_anchor, read_ft, rename_symbol,
+        write_ft,
+    )
+    names = list(args.names or [])
+    if args.anchor:
+        if not names:
+            print("ft error: rename: --anchor needs NEW [paths...]",
+                  file=sys.stderr)
+            return 1
+        new, paths = names[0], names[1:]
+        old = None
+    else:
+        if len(names) < 2:
+            print("ft error: rename: need OLD NEW [paths...] "
+                  "(or --anchor ID NEW [paths...])", file=sys.stderr)
+            return 1
+        old, new, paths = names[0], names[1], names[2:]
+    try:
+        files = expand_paths(paths or ["."])
+        if not files:
+            raise RenameError("no .ft files found")
+        docs = {p: read_ft(p) for p in files}
+        if args.anchor:
+            _path, name = find_by_anchor(docs, args.anchor)
+        else:
+            name = old
+        changed = rename_symbol(docs, name, new)
+    except RenameError as e:
+        print(f"ft error: rename: {e}", file=sys.stderr)
+        return 1
+    verb = "would rename" if args.dry else "renamed"
+    for p in sorted(changed):
+        print(f"{verb} {name} → {new} in {p}")
+    if not args.dry:
+        for p, text in changed.items():
+            write_ft(p, text)
+    print(f"{len(changed)} file(s) {'checked' if args.dry else 'updated'}")
+    return 0
+
+
 def cmd_test(args: argparse.Namespace) -> int:
     """Run FT assertion tests: *_test.ft, files with Assert, or // test: markers."""
     from .api import run_file
@@ -1080,6 +1123,17 @@ def main(argv=None) -> int:
     p.add_argument("--diff", action="store_true",
                    help="print a unified diff if the file would change; exit 1 if dirty")
     p.set_defaults(func=cmd_fmt)
+
+    p = sub.add_parser(
+        "rename",
+        help="scope-aware rename (stable-anchor aware: `ft rename --anchor a1 NEW`)")
+    p.add_argument("names", nargs="*",
+                   help="OLD NEW [paths...]  or  --anchor ID NEW [paths...]")
+    p.add_argument("--anchor", default=None, metavar="ID",
+                   help="rename the symbol carrying the stable anchor #ID")
+    p.add_argument("--dry", action="store_true",
+                   help="print what would change without writing files")
+    p.set_defaults(func=cmd_rename)
 
     p = sub.add_parser("test", help="run .ft assertion tests")
     p.add_argument("path", nargs="?", default=".",
