@@ -2,10 +2,10 @@
 
 > 每次定时任务开始先读本文；结束前必须更新「当前进度」「下一步」并 `git commit` + `git push`。
 
-## 当前进度（截至 2026-12-22）
+## 当前进度（截至 2026-12-24）
 
 - 版本：**1.4.7** · https://github.com/mfangtao/ft-lang
-- 门禁：`acceptance2` **64/64** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
+- 门禁：`acceptance2` **65/65** · multimodel **30 题** · 生成流水线 **卡→lint→评分→修复**
 - 后端：VM · JS · buildc · wasm（9 程序+ASCII 字符串切片）· native ftvm（fib22 ~7ms）
 - VM 已多轮优化至 fib22 **~45ms**（superop、Frame 复用、free 池下穿、`_exec_tern` 行列延迟/slots 复用等）
 - 第三方评测：DeepSeek Pro / 豆包 2.0 Pro / evolving 首稿 **8–9/10**，修复后 **10/10**
@@ -83,13 +83,14 @@
 - **`FtVer()` 运行时版本查询（ROADMAP30 #22）**：cProfile 复测 fib22 零新子热点按第 1 项顺延 → 扫 Next（空）/issues（0 open）/ACCEPTANCE 后按清单第 2 项候选面取 ①「ROADMAP30 未勾选残留」——状态列大量空白但多数已落地，真缺 **#22 `FtVer()` 运行时可查版本**（包系统有 `ft_version` 字段但程序内无运行时对照手段）→ `builtins.py` 增 **`FtVer()`**（0 参，返 `ft/version.py` `__version__` 串；arity/RET 表同步）+ **JS** `function FtVer(){ return "<ver>"; }`（codegen 时烘焙）+ **C** `bi_FtVer`（`C_RUNTIME` 同源替换）+ VS Code TextMate 内建清单同步（test_vscode_ext 断言 == BUILTINS）；`test_io_time` 增 **2 项**（VM 返版本串+ arity 拒参 / JS 同源）→ **test_io_time 20/20**；SPEC 内置表+附录A、site api.html、C_LIMITS **137→138**、ROADMAP30 #22 ✅ 同步；acceptance2 **62/62**
 - **`ft rename` 锚点改名工具（ROADMAP30 #25）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 按清单第 2 项候选面取 #25（**#24 同轮核实实质已由 PITFALLS.md 77 条「误用→正确」覆盖，标 ✅ 不再重做**）→ ① `ft/rename.py`：**`find_by_anchor`**（只扫词法 `id` token 后紧跟的 `#anchor`，串/注释内不命中；同锚点异名报歧义）+ **`rename_symbol`** 复用 LSP 作用域模型（模块级 `F`/`R`/变量跨给定文件改、同名局部/字段访问/记录字段标签/类型标注不动、纯局部仅唯一绑定作用域改、多作用域报错指回 LSP 按光标消歧、未定义自由名回退改模块级用点）+ 编辑仅覆盖名字 span ⇒ **定义上 `#anchor` 字节天然保留** + `read_ft/write_ft` newline="" 无损 CRLF + `expand_paths`（目录递归跳隐藏/junk）② CLI **`ft rename OLD NEW [paths...]` / `--anchor ID NEW [paths...]` / `--dry`**（位置参数单 `names` 列表手工拆分，规避 argparse 双可选位置歧义）；`ft_tests/test_rename.py` **18 项**（锚点定位/串注释排除/歧义/锚点改名保 `#a1`/跨文件全局/局部遮蔽不动/唯一局部/双作用域报错/字段·标签不动/五类拒收/自由名/dir 跳过/CRLF 字节往返/CLI dry·write·anchor·错误路径）挂进 acceptance2 → **63/63**；TOOLCHAIN 命令表+锚点节、ROADMAP30 #24/#25 ✅ 同步
 - **Neovim/Vim 语法插件（编辑器生态扩展）**：cProfile 复测 fib22 `_exec_tern` tottime ~95%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 扫 ROADMAP Next（空）/issues（0 open）/ACCEPTANCE（仅 #429 non-goal + E4 wasm 环境 blocker）后按清单第 2 项候选面取 ①「编辑器生态再扩展」（VS Code 已有语法扩展，Neovim/Vim 用户打开 `.ft` 仍全白 = 真实可开发缺口）→ 新建 **`editors/nvim/`** 标准 Vim 运行时布局：`ftdetect/ft.vim`（`*.ft`→filetype ft）+ `syntax/ft.vim`（`syn case match` 大小写敏感、关键字 `FRVTI`/`break continue return true false null`、`//`+`#` 双注释且 `name#anchor` 锚点匹配起点早于 `#` 注释胜出保代码、字符串转义、hex/科学计数数字、`F name`/`R Name` 定义 `\zs` 绑名、**138 内建** `syn keyword` 分行与 `BUILTINS` 逐名同步、运算符集）+ `ftplugin/ft.vim`（`comments=://,#`、`commentstring=// %s`、`suffixesadd`）+ README 安装（lazy.nvim/runtimepath）；`ft_tests/test_nvim_ext.py` **6 项**（文件存在/ftdetect 映射/核心模式+定义绑名/守卫与 case match/内建集合==BUILTINS/ftplugin 注释设置）挂进 acceptance2 → **64/64**；README×2 编辑器支持行、LSP.md Neovim 节、ACCEPTANCE E3、ROADMAP30 #12 同步
+- **语法测试运行器（headless 高亮验证）**：cProfile 复测 fib22 `_exec_tern` tottime ~96%、子热点仅 pop/append 零新热点按第 1 项自带条件顺延 → 按清单第 2 项候选面取 ①「语法测试运行器（headless 高亮验证）」（既有编辑器测试只锁结构、规则实效无守卫 = 高亮回归无兜底的真实缺口）→ `ft_tests/test_syntax_hl.py` **8 项**：共享样例 16 探针、双后端逐位断言——① 无头 **`vim -es` 链式 `-c`**（`editors/nvim` 进 rtp、逐位 `synID` 查组；缺 vim 或 vim 缺 `+syntax` 即 skip；此 vim 构建 `-es` 下 `-S` 静默不执行故用单链 `-c`）② **`editors/vscode/syntax-tests/`**（`tokenize.js` + vscode-textmate/oniguruma，npm 依赖按需 `npm install`、`node_modules` 已 gitignore；无 node/npm 或安装失败即 skip）；**运行器当场抓出 3 个真 bug 并修复**：(a) ftdetect `setfiletype ft` 输给原生 Vim `filetype.vim` 先注册的 `*.ft setf forth`（**每个 .ft 都被检测成 Forth**）→ 改强制 `set filetype=ft` (b) `//` 注释被后定义的 ftOperator 同位抢走（Vim 同位 tie 后定义胜，实测 `/`→ftOperator）→ 运算符规则移到 syntax 最前 (c) `F name`/`R Name` 定义名的 `\zs` 绑定被 keyword 同位压制整段失效（**定义名从未高亮过**）→ 改 lookbehind `\%(\<F\s\+\)\@<=\w\+`（python.vim 式）；`test_nvim_ext` 断言同步 6/6，README×2 验证节（vscode 顺手修 137→138）、ACCEPTANCE E3、ROADMAP30 #12 同步；acceptance2 **65/65**
 
 ## 下一步（按优先级 · 自动任务请按此顺序）
 
 **清单高位项已清空；以下均为可选打磨项，做前先确认没有更高价值的用户可见缺口。**
 
 1. （可选）VM 微雕（fib22 ~45ms 再压，仅低风险热点；wasm Sp/J、native 叙事、行列延迟/slots 复用、`_exec_tern` setup/深度下沉、`_exec_tern_s` 同款下沉均已完成；**暂无明确热点，cProfile 再定位后才做**——2026-12-24 复测 `_exec_tern` tottime ~90% 但内部已无新子热点（pop/append 合计 ~10%，py3.11+ try/except 零成本）
-2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 仅剩 X4 #429 宏策略（ROADMAP 明列 non-goal，需先定设计）+ E4 wasm 工具链为环境性 blocker 不可本地解；无 open issue；**LSP 全部清单、VS Code 语法高亮（ROADMAP30 #12）、FtVer（#22）、ft rename 锚点改名（#25）、Neovim 语法插件均已清零，#24 已核实由 PITFALLS 77 条覆盖**——剩余候选：① 其它主动探查出的用户可见缺口（如工具链/文档/包生态的打磨项；候选参考：语法测试运行器（headless 高亮验证）、ACCEPTANCE_V4 diff 口径刷新）
+2. （可选）下一个更高价值用户可见缺口：先扫 ROADMAP Next（已清空）/ ACCEPTANCE_ECOSYSTEM / GitHub issues 确认——候选面：ACCEPTANCE 仅剩 X4 #429 宏策略（ROADMAP 明列 non-goal，需先定设计）+ E4 wasm 工具链为环境性 blocker 不可本地解；无 open issue；**LSP 全部清单、VS Code 语法高亮（ROADMAP30 #12）、FtVer（#22）、ft rename 锚点改名（#25）、Neovim 语法插件、语法测试运行器（headless 高亮验证）均已清零，#24 已核实由 PITFALLS 77 条覆盖**——剩余候选：① 其它主动探查出的用户可见缺口（如工具链/文档/包生态的打磨项；候选参考：ACCEPTANCE_V4 diff 口径刷新）
 
 > 已完成：`任务包/真实示例 … 或 1 个 CLI 应用`（2026-12-20 取 CLI 应用分支）。
 > 已完成：`文档：生成流水线 5 步上手`（2026-12-20）。
@@ -159,6 +160,7 @@
 > 已完成：`FtVer() 运行时版本查询`（2026-12-24 第 1 项 cProfile 零新子热点顺延 → 按清单第 2 项候选面取 ① ROADMAP30 未勾选残留中的真缺 #22；`FtVer()` 0 参返 version 串，VM/JS/C 三后端同源烘焙，test_io_time +2 项、内建 137→138、VS Code 语法同步，acceptance2 **62/62**）；清单第 1 项 cProfile 无热点继续顺延，剩余候选：ROADMAP30 其它真缺残留（#24 陷阱问答集 / #25 ft rename 锚点）或编辑器生态（Neovim）。
 > 已完成：`ft rename 锚点改名工具`（2026-12-24 第 1 项 cProfile 复测 `_exec_tern` ~96% 零新子热点顺延 → 按清单第 2 项候选面取 #25；#24 核实实质已由 PITFALLS 77 条覆盖同轮标 ✅；`ft/rename.py` 锚点定位+LSP 作用域模型复用改名 + CLI `OLD NEW`/`--anchor`/`--dry`，test_rename 18 项挂 acceptance2 → **63/63**，TOOLCHAIN/ROADMAP30 同步）；清单第 1 项 cProfile 无热点继续顺延，剩余候选：编辑器生态（Neovim/语法测试运行器）、ACCEPTANCE_V4 diff 口径刷新。
 > 已完成：`Neovim/Vim 语法插件`（2026-12-24 第 1 项 cProfile 复测 `_exec_tern` ~95% 零新子热点顺延 → 扫 Next/issues（0 open）/ACCEPTANCE 后按清单第 2 项候选面取 ①；`editors/nvim/` ftdetect+syntax+ftplugin 三件套（138 内建与 BUILTINS 同步、锚点保代码），test_nvim_ext 6 项挂 acceptance2 → **64/64**，README×2/LSP.md/ACCEPTANCE E3/ROADMAP30 同步）；清单第 1 项 cProfile 无热点继续顺延，剩余候选：语法测试运行器、ACCEPTANCE_V4 diff 口径刷新。
+> 已完成：`语法测试运行器（headless 高亮验证）`（2026-12-24 第 1 项 cProfile 复测 `_exec_tern` ~96% 零新子热点顺延 → 按清单第 2 项候选面取 ①；test_syntax_hl 8 项 = 无头 vim synID + vscode-textmate 真分词共享样例 16 探针逐位断言，当场抓修 3 个真 bug（forth 竞态→强制 set / `//` 被运算符同位抢→运算符前移 / `\zs` 定义名从未高亮→lookbehind），acceptance2 **65/65**）；清单第 1 项 cProfile 无热点继续顺延，剩余候选：ACCEPTANCE_V4 diff 口径刷新等打磨项。
 
 ## 方向纠偏（2026-12-21 · t26–t30 轮）
 
@@ -239,6 +241,7 @@
 | 2026-12-24 `FtVer()` 运行时版本查询 | OK | 第 1 项 cProfile 复测零新子热点按自带条件顺延 → 按清单第 2 项候选面取 ①「ROADMAP30 未勾选残留」——状态列多数已落地但 **#22 `FtVer()` 真缺**（包有 `ft_version` 清单字段，程序内却无运行时对照 = 包生态真实缺口）；0 参内建返 `version.py` 同源串，VM/JS/C 三后端烘焙一致 + VS Code 语法同步，test_io_time +2 项、内建 137→138、acceptance2 **62/62**，直接对齐「生态级 + 可开发」（FT 程序可自报运行时版本，与 `ft -V`/`ft_version` 形成闭环） | — |
 | 2026-12-24 `ft rename` 锚点改名 | OK | 第 1 项 cProfile 复测 `_exec_tern` ~96% 零新子热点按自带条件顺延 → 按清单第 2 项候选面取 ROADMAP30 #25（先核实 #24 实质已由 PITFALLS.md 77 条「误用→正确」覆盖、同轮标 ✅，不重复造内容）；`ft/rename.py` 词法锚点定位（串/注释不误命中）+ 复用 LSP 作用域模型跨文件改名（局部/字段/标签/标注不动、锚点字节保留、CRLF 无损）+ CLI `OLD NEW`/`--anchor`/`--dry` 三形态，test_rename 18 项挂 acceptance2 → **63/63**，直接对齐「可开发 + AI 好用」（终端/AI 代理无需 LSP 也能作用域安全改名，稳定锚点首次有了真实消费者） | — |
 | 2026-12-24 Neovim/Vim 语法插件 | OK | 第 1 项 cProfile 复测 `_exec_tern` ~95% 零新子热点按自带条件顺延 → 扫 Next/issues（0 open）/ACCEPTANCE（仅 non-goal #429 + 环境 blocker E4）后按清单第 2 项候选面取 ①「编辑器生态再扩展」（VS Code 已有语法扩展、Neovim/Vim 用户打开 `.ft` 仍全白 = 真实可开发缺口）；`editors/nvim/` 标准运行时布局三件套（ftdetect / syntax：大小写敏感+双注释+锚点保代码+138 内建同步 / ftplugin：commentstring），test_nvim_ext 6 项挂 acceptance2 → **64/64**，README×2/LSP.md/ACCEPTANCE E3/ROADMAP30 同步，直接对齐「可开发 + 生态级」（第二大编辑器生态开箱高亮，与 VS Code 扩展同一契约测试标准） | — |
+| 2026-12-24 语法测试运行器（headless 高亮验证） | OK | 第 1 项 cProfile 复测 `_exec_tern` ~96% 零新子热点按自带条件顺延 → 按清单第 2 项候选面取 ①（结构测试锁不住规则实效 = 高亮回归无守卫）；test_syntax_hl 8 项双后端真验证（无头 vim `synID` + vscode-textmate 分词，16 探针共享样例逐位断言），**当场抓出并修复 3 个真 bug**：`.ft` 全被检测成 Forth（ftdetect 竞态败）、`//` 注释被运算符同位抢走、`F name` 定义名 `\zs` 绑定从未生效（从未高亮过）；test_nvim_ext 断言同步、README×2/ACCEPTANCE E3/ROADMAP30 同步，acceptance2 **65/65**，直接对齐「可开发 + 生态级」（编辑器高亮从结构断言升级为行为守卫，装了插件真的高亮） | — |
 
 
 ## 执行约定（定时任务）

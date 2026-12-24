@@ -1,11 +1,17 @@
 " FT syntax for Neovim / Vim
 " Mirrors editors/vscode/syntaxes/ft.tmLanguage.json — keep in sync
-" (locked by ft_tests/test_nvim_ext.py against ft.builtins.BUILTINS).
+" (locked by ft_tests/test_nvim_ext.py against ft.builtins.BUILTINS;
+"  behaviour verified headlessly by ft_tests/test_syntax_hl.py).
 if exists("b:current_syntax")
   finish
 endif
 
 syn case match
+
+" Operators FIRST: Vim tie-breaks same-start matches by later definition,
+" so `//` must see the comment rules defined after this one (otherwise the
+" single `/` operator wins the tie and eats line comments).
+syn match ftOperator "[=!<>]=\|&&\|||\|:=\|=>\|[-+*/%<>=!.,:;?&|~@(){}\[\]]"
 
 " Comments: // or # to EOL. A # glued to a word is an anchor (see below),
 " so the anchor match must start earlier than the # comment match.
@@ -28,10 +34,12 @@ syn match ftNumber "\v<\d+(\.\d+)?([eE][+-]?\d+)?>"
 syn keyword ftKeyword F R V T I
 syn keyword ftKeyword break continue return true false null
 
-" Definitions: `F name` / `R Name` (same pattern style as pythonFunction
-" for `def`; \zs keeps the keyword highlight on F/R and binds the name).
-syn match ftFuncDef "\<F\s\+\zs\w\+"
-syn match ftTypeDef "\<R\s\+\zs\w\+"
+" Definitions: `F name` / `R Name`. Lookbehind (python.vim style), NOT \zs:
+" with \zs the item still STARTS at F/R, the keyword wins that position and
+" the whole match is discarded — names never highlighted (caught by
+" ft_tests/test_syntax_hl.py).
+syn match ftFuncDef "\%(\<F\s\+\)\@<=\w\+"
+syn match ftTypeDef "\%(\<R\s\+\)\@<=\w\+"
 
 " Builtins — generated from ft.builtins.BUILTINS (138 names)
 syn keyword ftBuiltin Ab App Argv Assert Bv C Ceil Ch Chan Chunk
@@ -48,8 +56,5 @@ syn keyword ftBuiltin float floor get go has int join keys len lower
 syn keyword ftBuiltin map max min ord pow print push range replace rev
 syn keyword ftBuiltin round set sleep slice sort sortBy split sqrt starts str
 syn keyword ftBuiltin sum trim type uniq upper values wait zip
-
-" Operators (incl. ternary / glue-breaking glyphs)
-syn match ftOperator "[=!<>]=\|&&\|||\|:=\|=>\|[-+*/%<>=!.,:;?&|~@(){}\[\]]"
 
 let b:current_syntax = "ft"

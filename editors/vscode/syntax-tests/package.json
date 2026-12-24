@@ -1,0 +1,9 @@
+{
+  "name": "ft-syntax-tests",
+  "private": true,
+  "description": "Headless TextMate tokenization harness for the FT VS Code grammar (run by ft_tests/test_syntax_hl.py)",
+  "dependencies": {
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
+  }
+}

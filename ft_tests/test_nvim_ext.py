@@ -23,7 +23,9 @@ class TestNvimExt(unittest.TestCase):
     def test_ftdetect_maps_ft(self):
         text = FTDETECT.read_text(encoding="utf-8")
         self.assertIn("*.ft", text)
-        self.assertIn("setfiletype ft", text)
+        # force set: stock Vim's `*.ft setf forth` registers first and wins
+        # against a plain setfiletype (see test_syntax_hl.py)
+        self.assertIn("set filetype=ft", text)
 
     def test_syntax_core_patterns(self):
         text = SYNTAX.read_text(encoding="utf-8")
@@ -42,9 +44,10 @@ class TestNvimExt(unittest.TestCase):
         # escapes in strings
         for e in ("n", "t", "r", '"', "\\\\", "0"):
             self.assertIn(e, text)
-        # def capture rule binds the name after F/R
-        self.assertIn(r'\<F\s\+\zs\w\+', text)
-        self.assertIn(r'\<R\s\+\zs\w\+', text)
+        # def capture rule binds the name after F/R (lookbehind, not \zs:
+        # \zs items start at F/R, the keyword wins and the match dies)
+        self.assertIn(r"\%(\<F\s\+\)\@<=\w\+", text)
+        self.assertIn(r"\%(\<R\s\+\)\@<=\w\+", text)
         # operator set covers ternary / glue-breaking glyphs
         ops = re.search(r'syn match ftOperator "(.+)"', text).group(1)
         for o in ("&&", ":=", "=>", "~", "?"):

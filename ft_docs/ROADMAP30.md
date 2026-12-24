@@ -23,7 +23,7 @@
 | 9 | 诊断 JSON 输出 `ft check --json` | 机器可读 | |
 | 10 | `ft test` 轻量断言运行器 | 跑 `Assert` 用例汇总 | |
 | 11 | LSP 雏形（补全+诊断）`ft lsp` | stdio JSON-RPC 最小实现 | |
-| 12 | 语法高亮/TextMate 或 VSCode 配置 | 打开 .ft 有高亮 | ✅ editors/vscode + editors/nvim（test_vscode_ext + test_nvim_ext） |
+| 12 | 语法高亮/TextMate 或 VSCode 配置 | 打开 .ft 有高亮 | ✅ editors/vscode + editors/nvim（test_vscode_ext + test_nvim_ext；headless 真高亮 test_syntax_hl） |
 | 13 | `ft fmt --check` CI 模式 | 与格式不一致则退出码 1 | |
 | 14 | 性能微基准 `ft_bench/perf` | fib/sum/扫描 三后端耗时表 | |
 | 15 | 内存/递归深度限制文档与可选栈深 | 栈溢出可读错误 | |
