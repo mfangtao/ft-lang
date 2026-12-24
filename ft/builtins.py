@@ -570,6 +570,12 @@ def _since(t: Any) -> float:
     return time.time() - _float(t)
 
 
+def _ftver() -> str:
+    """Runtime FT version string (single source: ft/version.py)."""
+    from .version import __version__
+    return __version__
+
+
 def _match(s: Any, pat: Any) -> bool:
     """Glob match: `*` any run, `?` one char, whole string."""
     s, pat = _to_str(s), _to_str(pat)
@@ -900,6 +906,7 @@ BUILTINS: Dict[str, Callable[..., Any]] = {
     "Now": _now,
     "FmtTime": _fmttime,
     "Since": _since,
+    "FtVer": _ftver,
     "Match": _match,
     "Lines": _lines,
     "Pad": _pad,
@@ -1043,6 +1050,7 @@ BUILTIN_ARITY: Dict[str, Tuple[int, Optional[int]]] = {
     "Now": (0, 0),
     "FmtTime": (1, 1),
     "Since": (1, 1),
+    "FtVer": (0, 0),
     "Match": (2, 2),
     "Lines": (1, 1),
     "Pad": (2, 2),
@@ -1095,6 +1103,7 @@ BUILTIN_RET: Dict[str, str] = {
     "IsErr": "bool",
     "Now": "int",
     "Since": "float",
+    "FtVer": "str",
     "Lines": "list",
     "Floor": "int", "floor": "int",
     "Ceil": "int", "ceil": "int",

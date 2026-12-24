@@ -127,6 +127,7 @@ F sum(xs){t=0 V x xs{t=t+x} t}   # {语句}；末表达式为返回值
 | `Read` `Write` `App` `Exist` | | 文件：读→串或 null（缺失/不可读）；写/追加→bool；存在→bool |
 | `JsonP` `JsonS` | | JSON 子集解析（数组/对象/串/数/布尔/null）/ 序列化（键名排序，非法 JSON 报错） |
 | `Now` `FmtTime` `Since` | | Unix 秒(int) / ISO UTC 串 `YYYY-MM-DDTHH:MM:SSZ` / 距 t 的秒数 |
+| `FtVer` | | 运行时 FT 版本串（如 `1.4.7`，与 `ft/version.py` 同源） |
 | `Match` | | `Match(s,pat)` glob 全串匹配：`*` 任意串、`?` 单字符 |
 | `Lines` `Pad` | | 按 `\n` 切列表（结尾 `\n` 不产生空行；空串→`[]`）/ 左补空格到宽 n |
 | `Ok` `Err` | | Result 构造（记录）：`Ok(x)`→`Ok{v:x}`，`Err(e)`→`Err{e:e}` |
@@ -196,6 +197,7 @@ source → lex → parse (AST) → compile (bytecode) → stack VM
 | `Read` `Write` `App` `Exist` | 文件 | `s?` / `b` / `b` / `b` |
 | `JsonP` `JsonS` | JSON 子集 | 值 / `s` |
 | `Now` `FmtTime` `Since` | 时间 | `n` / `s` / `n` |
+| `FtVer` | 运行时版本串 | `s` |
 | `Match` | `Match(s, pat)` glob | `b` |
 | `Lines` `Pad` | 按行切 / 左补空 | `xs` / `s` |
 | `Ok` `Err` | `Ok(x)` / `Err(e)` | `Ok{v:x}` / `Err{e:e}` 记录 |

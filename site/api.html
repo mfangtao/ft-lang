@@ -178,6 +178,7 @@ F main(){
   <tr><td><code>Read</code>/<code>Write</code>/<code>App</code>/<code>Exist</code></td><td>—</td><td>1 / 2 / 2 / 1</td><td>读 / 写 / 追加 / 存在。换行原样保留（CRLF 不折叠）。路径可含空格。</td></tr>
   <tr><td><code>JsonP</code>/<code>JsonS</code></td><td>—</td><td>1</td><td>JSON 解析 / 序列化。注意 <code>JsonP("2.0")</code> 文本形态丢 <code>.0</code>（值仍 ==2）。</td></tr>
   <tr><td><code>Now</code>/<code>FmtTime</code>/<code>Since</code></td><td>—</td><td>0 / 1 / 1</td><td>时间戳 / 格式化 / 经过秒数</td></tr>
+  <tr><td><code>FtVer</code></td><td>—</td><td>0</td><td>运行时 FT 版本串（与 <code>ft/version.py</code> 同源）</td></tr>
   <tr><td><code>Match</code></td><td>—</td><td>2</td><td>通配符匹配（<code>*</code> <code>?</code>）</td></tr>
   <tr><td><code>Argv</code></td><td><code>argv</code></td><td>0</td><td>命令行参数列表（无 <code>sys.argv</code>/<code>process</code>）</td></tr>
   <tr><td><code>Env</code></td><td><code>env</code></td><td>1</td><td>读环境变量</td></tr>

@@ -10,6 +10,7 @@ from typing import List, Optional, Tuple
 
 from . import ast as A
 from .parser import parse
+from .version import __version__
 
 # ---------------------------------------------------------------------------
 # C runtime: value model, collections, environment, printing
@@ -2573,6 +2574,10 @@ static Value bi_Since(Value* a, int64_t n, Env* e) {
     if (n < 1) arg_err("Since");
     return v_flt(wall_time() - dbl_arg(a[0], "Since"));
 }
+static Value bi_FtVer(Value* a, int64_t n, Env* e) {
+    (void)a; (void)n; (void)e;
+    return v_str("__FT_VERSION__");
+}
 
 /* ---- glob match on Unicode code points (* any run, ? one char) ---- */
 static Value bi_Match(Value* a, int64_t n, Env* e) {
@@ -2834,6 +2839,7 @@ static const BDef BI_TABLE[] = {
     {"Now", bi_Now},
     {"FmtTime", bi_FmtTime},
     {"Since", bi_Since},
+    {"FtVer", bi_FtVer},
     {"Match", bi_Match},
     {"Read", bi_Read},
     {"Write", bi_Write},
@@ -2851,7 +2857,8 @@ static FnCode bi_find(const char* name) {
 }
 """
 
-C_RUNTIME = _RT_CORE + _RT_OPS + _RT_BUILTINS
+C_RUNTIME = (_RT_CORE + _RT_OPS + _RT_BUILTINS).replace(
+    "__FT_VERSION__", __version__)
 
 
 # ---------------------------------------------------------------------------

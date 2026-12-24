@@ -72,6 +72,25 @@ def test_now_fmttime_since():
     assert "true" in out
 
 
+def test_ftver():
+    from ft.version import __version__
+    out = run_capture('F main(){O(FtVer())}')
+    assert out.strip() == __version__
+    # arity: 0 args only
+    try:
+        run('F main(){O(FtVer(1))}')
+    except FTError as e:
+        assert "FtVer" in e.message or "arg" in e.message.lower()
+    else:
+        raise AssertionError("expected arity error for FtVer(1)")
+
+
+def test_js_ftver():
+    from ft.version import __version__
+    out = _run_js('F main(){O(FtVer())}')
+    assert out.strip() == __version__
+
+
 # ---- glob / text ----
 
 def test_match():

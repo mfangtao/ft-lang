@@ -46,7 +46,8 @@ class JSGen:
         return "\n".join(self.lines) + "\n"
 
     def runtime(self) -> str:
-        return r'''
+        from .version import __version__
+        return (r'''
 function FT_out(x){ console.log(FT_str(x)); return null; }
 function FT_str(x){
   if (x===null||x===undefined) return "null";
@@ -431,6 +432,7 @@ function JsonS(v){
 function Now(){ return Math.floor(Date.now()/1000); }
 function FmtTime(t){ return new Date(Math.trunc(FT_num(t))*1000).toISOString().replace(/\.\d+Z$/,"Z"); }
 function Since(t){ return FT_fl(Date.now()/1000-FT_num(t)); }
+function FtVer(){ return "__FT_VERSION__"; }
 function Match(s,pat){
   s=String(s); pat=String(pat);
   let i=0,j=0,star=-1,mark=0;
@@ -560,7 +562,7 @@ function FT_eq(a,b){
   }
   return a===b;
 }
-'''.strip()
+'''.strip().replace("__FT_VERSION__", __version__))
 
     def collect_locals(self, nodes) -> set:
         names = set()
