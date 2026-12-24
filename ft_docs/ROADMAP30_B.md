@@ -2,60 +2,62 @@
 
 与 `ROADMAP30.md`（语言核心+工具链）互补。统筹验收同前。
 
+> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。
+
 ## 批次 C1 — 并发与性能（31–36）
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 31 | 编译到 WASM（经 C 或自研） | 浏览器/`wasmtime` 跑 fib | |
-| 32 | 尾调用/递归优化（fib 深递归不炸） | n=1e4 不爆栈或可测限制 | |
-| 33 | 字节码缓存 `.ftc` 加速二次运行 | 二次 run 时间对比表 | |
-| 34 | 常量折叠与死代码裁剪 | 中等程序编译产物更短 | |
-| 35 | 并行：`Go(fn)` 绿色线程或 `ParMap` | 可用子集+文档 | |
-| 36 | 性能回归基线入库 | `perf_baseline.json`+CI 脚本 | |
+| 31 | 编译到 WASM（经 C 或自研） | 浏览器/`wasmtime` 跑 fib | ✅ `ft buildw`（C→wasm + JS 回退，9 程序） |
+| 32 | 尾调用/递归优化（fib 深递归不炸） | n=1e4 不爆栈或可测限制 | ✅ `recursion limit: 256` 可读错误（vm.py）+ test_ft/test_l2_lang |
+| 33 | 字节码缓存 `.ftc` 加速二次运行 | 二次 run 时间对比表 | 待 |
+| 34 | 常量折叠与死代码裁剪 | 中等程序编译产物更短 | 待 |
+| 35 | 并行：`Go(fn)` 绿色线程或 `ParMap` | 可用子集+文档 | ✅ `Go/Wait/Sleep`·`Chan`·`Par`（native ftvm + buildc） |
+| 36 | 性能回归基线入库 | `perf_baseline.json`+CI 脚本 | ✅ `ft_bench/perf_gate.py`（阈值内建替代 baseline 文件）+ `test_perf_gate` + CI step |
 
 ## 批次 C2 — 真实开发工程（37–42）
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 37 | `ft new` 项目脚手架 | 生成 lib+app+test 目录 | |
-| 38 | `ft.toml`/`ft.json` 项目清单 | name/entry/deps | |
-| 39 | `ft deps` 本地路径导入锁定 | 重复依赖检测 | |
-| 40 | `ft build --release` 三后端一键 | 出 js/c/exe | |
-| 41 | 日志 `Log(level,msg)` + 级别开关 | 环境变量控制 | |
-| 42 | 配置读取 `Conf(path)` 简式 kv | 文档+示例 | |
+| 37 | `ft new` 项目脚手架 | 生成 lib+app+test 目录 | ✅ `ft new`（main.ft + ft.json + README + 测试，实测 `ft test` 1 passed） |
+| 38 | `ft.toml`/`ft.json` 项目清单 | name/entry/deps | ✅ `ft.json` name/entry/version + `ft.lock`（`ft pkg install` 锁定 deps） |
+| 39 | `ft deps` 本地路径导入锁定 | 重复依赖检测 | 待 |
+| 40 | `ft build --release` 三后端一键 | 出 js/c/exe | 待 |
+| 41 | 日志 `Log(level,msg)` + 级别开关 | 环境变量控制 | 待 |
+| 42 | 配置读取 `Conf(path)` 简式 kv | 文档+示例 | 待 |
 
 ## 批次 C3 — 质量保障（43–48）
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 43 | 模糊测试（随机 expr 不崩溃） | 1e3 随机程序基线 | |
-| 44 | 属性测试：fmt/check/run 不变量 | 假设库脚本 | |
-| 45 | 跨后端差分测试套件 | 50 用例 VM/JS/C 输出一致 | |
-| 46 | 覆盖率：核心语句均有测试 | 统计表 | |
-| 47 | 崩溃可读性：内部错误不 traceback 裸奔 | CLI 统一错误 | |
-| 48 | Windows/Linux 路径与换行兼容 | 文档+IO 测试 | |
+| 43 | 模糊测试（随机 expr 不崩溃） | 1e3 随机程序基线 | ✅ `ft_bench/fuzz_small.py` + `fuzz_report.md`（0 crashes） |
+| 44 | 属性测试：fmt/check/run 不变量 | 假设库脚本 | 待 |
+| 45 | 跨后端差分测试套件 | 50 用例 VM/JS/C 输出一致 | 待（`run_diff` 已 **41/41**，未达 50） |
+| 46 | 覆盖率：核心语句均有测试 | 统计表 | ✅ `ft cover`（LineMap 行归因 + `--min` 门） |
+| 47 | 崩溃可读性：内部错误不 traceback 裸奔 | CLI 统一错误 | ✅ `ft error:` 统一前缀 + 行列定位（实测语法/运行错误零 traceback，exit 1） |
+| 48 | Windows/Linux 路径与换行兼容 | 文档+IO 测试 | ✅ 三平台 CI + CRLF 文档（ACCEPTANCE/CI/COVERAGE/PITFALLS）+ test_rename CRLF 往返 + path 包 |
 
 ## 批次 C4 — AI 生态（49–54）
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 49 | 语义缓存：FT→自然语言“规格卡” | 生成用摘要协议 | |
-| 50 | `ft translate` Python/JS→FT 草稿 | 5 题翻译可跑 | |
-| 51 | Token 账本工具 `ft tok file` | 多分词器计数 | |
-| 52 | 陷阱修复器 `ft lint --fix` | 自动修常见误用 | |
-| 53 | Agent 可读的 `ft docs --card` | 单页 8k 字符内 | |
-| 54 | 检索用 FT 程序索引 `ft index` | 生成倒排/摘要 | |
+| 49 | 语义缓存：FT→自然语言“规格卡” | 生成用摘要协议 | ✅ `AGENT_CARD.md` + GEN_PIPELINE「只给卡」协议 |
+| 50 | `ft translate` Python/JS→FT 草稿 | 5 题翻译可跑 | 待（已有 3 样例可跑，test_translate 23 项；未达 5 题） |
+| 51 | Token 账本工具 `ft tok file` | 多分词器计数 | ✅ `ft tok`（chars / lexer tokens / o200k） |
+| 52 | 陷阱修复器 `ft lint --fix` | 自动修常见误用 | ✅ `ft lint --fix` L001–L018 |
+| 53 | Agent 可读的 `ft docs --card` | 单页 8k 字符内 | 待 |
+| 54 | 检索用 FT 程序索引 `ft index` | 生成倒排/摘要 | 待 |
 
 ## 批次 C5 — 生态与发布（55–60）
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 55 | 标准库 cookbook 30 例 | 全部可运行 | |
-| 56 | 语言规格 PDF/MD 冻结版 | v1.2 规格 | |
-| 57 | 发布单页官网 HTML | 可打开演示 | |
-| 58 | Windows 便携包 ft-portable.zip | 一键 run | |
-| 59 | 变更日志自动化 `ft changelog` | 从 git/文件汇总 | |
-| 60 | 总验收 v2 `acceptance2.py` | 覆盖 31–59 关键项 | |
+| 55 | 标准库 cookbook 30 例 | 全部可运行 | ✅ cookbook **43/43**（`run_cookbook`；验收 30） |
+| 56 | 语言规格 PDF/MD 冻结版 | v1.2 规格 | ✅ `ft_docs/SPEC.md`（MD 现行规范 + BREAKING 版本化；PDF 未出） |
+| 57 | 发布单页官网 HTML | 可打开演示 | ✅ `site/` 文档站（index/docs/api 等） |
+| 58 | Windows 便携包 ft-portable.zip | 一键 run | ✅ `dist/ft-portable.zip` + `ft_bench/build_portable.py`（taps 追踪资产） |
+| 59 | 变更日志自动化 `ft changelog` | 从 git/文件汇总 | 待 |
+| 60 | 总验收 v2 `acceptance2.py` | 覆盖 31–59 关键项 | ✅ `ft_bench/acceptance2.py`（**65/65**） |
 
 ## 执行约定
 

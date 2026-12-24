@@ -507,6 +507,29 @@ def test_roadmap30_status_column_fully_checked():
     assert not unchecked, f"ROADMAP30 rows not marked done: {unchecked}"
 
 
+def test_roadmap30_b_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_B.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-24; blanks were stale)."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_B.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_B rows missing status: {unlabeled}"
+    # anchor rows verified done against live CLI/tests this round
+    anchors = {"31", "37", "52", "58", "60"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_B anchor rows must stay ✅: {not_done}"
+
+
 # ---- multi-file / directory fmt · check · lint ------------------------------
 
 def test_fmt_multi_check_names_dirty_only(tmp_path):
