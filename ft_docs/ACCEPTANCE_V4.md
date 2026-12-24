@@ -20,7 +20,7 @@
 |---|---|---|
 | acceptance2 (unit + cookbook + examples + toolchain + diff) | `python ft_bench/acceptance2.py` | **24/24** |
 | Cookbook | `python ft_bench/run_cookbook.py` | 30/30 |
-| Differential (VM) | `python ft_bench/run_diff.py` | 30/30 (extend-to-40 pending) |
+| Differential (VM) | `python ft_bench/run_diff.py` | 30/30 at archive time → **现已扩至 41/41**（含并发/Result/map-float/L8/pkg/`mapkey_float`，见 `ACCEPTANCE_ECOSYSTEM.md` Gates） |
 | Invariants | `python ft_bench/run_invariants.py` | green |
 | Golden | `python ft_bench/run_golden.py` | green |
 | Unit suites | `python -m pytest ft_tests -q` | green (148+ core) |
@@ -37,7 +37,7 @@
 1. **VM map-key collapse quirk** `{1:true}` / `{1:1.0}` (Python `dict` insertion); lookup is `ft_eq`-strict. Not fixed. (L1)
 2. **`JsonP("2.0")`** float-form display vs JSON expectations differ. (L5)
 3. **C builtin subset** — 12 VM-only builtins refused at compile time (`C_LIMITS.md`). (L6)
-4. JS float boxing (242) + JS map-key folding (157) open. (L2, L3)
+4. JS float boxing (242) + JS map-key folding (157) open. (L2, L3) — *归档后已修，现状见 `LIMITS.md` L2/L3 **FIXED**。*
 5. Parser: map literal before a `{` block mis-parses (clean `FTParseError`). (L8)
 
 ## Links

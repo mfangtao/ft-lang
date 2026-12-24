@@ -24,7 +24,7 @@
 | acceptance2 (unit + cookbook + examples + toolchain + diff) | `python ft_bench/acceptance2.py` | **26/26** |
 | Sugar tests (`for` range, `Or`, `fmt --diff`) | `python -m pytest ft_tests/test_sugar_131.py -q` | **22/22** |
 | Cookbook | `python ft_bench/run_cookbook.py` | 30/30 |
-| Differential (VM) | `python ft_bench/run_diff.py` | 30/30 |
+| Differential (VM) | `python ft_bench/run_diff.py` | 30/30（归档时；现 41/41） |
 | Invariants | `python ft_bench/run_invariants.py` | green |
 | Golden | `python ft_bench/run_golden.py` | green |
 | Unit suites | `python -m pytest ft_tests -q` | green (486 passed) |
@@ -46,9 +46,10 @@
 1. **VM map-key collapse quirk** `{1:true}` / `{1:1.0}` (Python `dict` insertion); lookup is `ft_eq`-strict. Not fixed. (L1)
 2. **`JsonP("2.0")`** float-form display vs JSON expectations differ. (L5)
 3. **C builtin subset** — 12 VM-only builtins refused at compile time (`C_LIMITS.md`). (L6)
-4. JS float boxing (242) + JS map-key folding (157) open. (L2, L3)
+4. JS float boxing (242) + JS map-key folding (157) open. (L2, L3) — *归档后已修，见 `LIMITS.md` L2/L3 **FIXED**。*
 5. **L7 policy (pinned, not fixed):** missing `d[k]` is a VM error; JS currently diverges.
    Generators must use `G(d,k,default)`. Unification is out of scope for 1.3.x.
+   — *归档后 VM/JS 已一致（均抛 `key not found`），现状见 `LIMITS.md` L7。*
 6. ~~Parser: map literal before a `{` block mis-parses~~ — **FIXED (L8 / F3).** ✅
 
 ## Links
