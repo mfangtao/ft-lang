@@ -78,6 +78,11 @@ new LanguageClient("ft", "FT Language Server", serverOptions, clientOptions).sta
 
 ## Neovim（0.8+）
 
+语法高亮与 `.ft` filetype 检测由仓库 [`editors/nvim/`](../editors/nvim/)
+插件提供（`ftdetect` + `syntax` + `ftplugin`），可先把它加入
+`runtimepath` 再配 LSP；下面的 `vim.filetype.add` 行在只装 LSP、
+不装语法插件时仍需要。
+
 `~/.config/nvim/lua/ft_lsp.lua`（或放进 `after/lsp/ft.lua`）：
 
 ```lua

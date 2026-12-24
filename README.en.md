@@ -141,7 +141,7 @@ prompt.md ──generate──▶ first .ft ──lint --fix──▶ grade ─�
 - **Official generation protocol** (generate→grade→repair): [docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · entry [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
 - Score a third-party model on FT generation (GPT/Claude/…): [ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - Full toolchain: [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · spec: [ft_docs/SPEC.md](ft_docs/SPEC.md) · breaking-change policy: [ft_docs/BREAKING.md](ft_docs/BREAKING.md) · release runbook: [ft_docs/RELEASE_RUNBOOK.md](ft_docs/RELEASE_RUNBOOK.md)
-- Editor support: VS Code syntax-highlighting extension [editors/vscode/](editors/vscode/) · LSP [ft_docs/LSP.md](ft_docs/LSP.md)
+- Editor support: VS Code syntax-highlighting extension [editors/vscode/](editors/vscode/) · Neovim/Vim syntax plugin [editors/nvim/](editors/nvim/) · LSP [ft_docs/LSP.md](ft_docs/LSP.md)
 - Performance benchmarks: [ft_docs/PERF.md](ft_docs/PERF.md) (fib/sum/string: VM vs Node vs native C)
 
 ## License
