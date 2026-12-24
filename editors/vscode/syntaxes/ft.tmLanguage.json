@@ -1,0 +1,155 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "FT",
+  "scopeName": "source.ft",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#function-defs"
+    },
+    {
+      "include": "#record-defs"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#identifiers"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.ft",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.line.number-sign.ft",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.ft",
+          "begin": "\"",
+          "end": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.ft"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.ft"
+            }
+          },
+          "patterns": [
+            {
+              "name": "constant.character.escape.ft",
+              "match": "\\\\(?:[ntr\\\\\\\"0])"
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.ft",
+          "match": "\\b0[xX][0-9a-fA-F]+\\b"
+        },
+        {
+          "name": "constant.numeric.ft",
+          "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.ft",
+          "match": "\\b(?:break|continue|return)\\b"
+        },
+        {
+          "name": "constant.language.ft",
+          "match": "\\b(?:true|false|null)\\b"
+        },
+        {
+          "name": "keyword.ft",
+          "match": "(?<![A-Za-z0-9_])[FRVTI](?![A-Za-z0-9_])"
+        }
+      ]
+    },
+    "function-defs": {
+      "patterns": [
+        {
+          "match": "(\\bF\\s+)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.ft"
+            },
+            "2": {
+              "name": "entity.name.function.ft"
+            }
+          }
+        }
+      ]
+    },
+    "record-defs": {
+      "patterns": [
+        {
+          "match": "(\\bR\\s+)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.ft"
+            },
+            "2": {
+              "name": "entity.name.type.ft"
+            }
+          }
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.ft",
+          "match": "\\b(?:enumerate|contains|Flatten|FmtTime|flatten|replace|Assert|Starts|Unwrap|assert|concat|filter|sortBy|starts|values|Chunk|Clamp|Exist|Floor|Guard|IsErr|JsonP|JsonS|Lines|Match|Round|Since|Sleep|Write|ccall|chunk|clamp|float|floor|lower|print|range|round|sleep|slice|split|upper|Argv|Ceil|Chan|Ends|Enum|Exit|Read|Sqrt|SrtK|Take|Trim|Uniq|Wait|argv|bool|ceil|ends|exit|find|join|keys|push|sort|sqrt|trim|type|uniq|wait|App|Env|Err|Flt|Fmt|Lwr|Now|Pad|Par|Pow|Put|Rep|Rev|Srt|Upr|Vls|Zip|abs|chr|del|env|get|has|int|len|map|max|min|ord|pow|rev|set|str|sum|zip|Ab|Bv|Ch|Cn|Fd|Fv|Go|Iv|Mn|Mp|Mx|Od|Ok|Or|Rg|Rv|Sl|Sm|Sp|Sv|go|C|D|G|H|J|K|O|P|S|Y|Z)\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.ft",
+          "match": "==|!=|<=|>=|=>|->|&&|\\|\\||:=|\\+=|-=|\\*=|/=|\\.\\.|[+\\-*/%<>=!.,:{}()\\[\\]?&|~;]"
+        }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "variable.other.ft",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?:#[A-Za-z0-9_]+)?\\b"
+        }
+      ]
+    }
+  }
+}

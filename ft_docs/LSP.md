@@ -47,6 +47,9 @@ python -m ft lsp --stdio    # 等价，便于编辑器配置显式声明
 
 ## VS Code
 
+语法高亮与语言配置（`//`/`#` 注释、括号配对、`.ft` 关联）随仓库
+[`editors/vscode/`](../editors/vscode/) 扩展提供，先装它再配 LSP 客户端。
+
 1. 安装 [vscode-languageserver](https://code.visualstudio.com/api/language-extensions/language-server-extension-guide) 客户端扩展，或使用通用 LSP 客户端扩展（如 *vscode-lsp-client* / 任何能起 stdio server 的扩展）。
 2. 最小 `package.json` 启动配置示例：
 

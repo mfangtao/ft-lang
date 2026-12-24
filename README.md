@@ -10,7 +10,7 @@
 
 - 抽象符号表面（`F R V T ~ ? :`），面向 Token 经济
 - 自研栈式 VM + **独立 JS** + **原生 C99/MSVC** 三后端（另有 freestanding **WASM**）
-- 标准库、`ft check` / `ft fmt`、LSP / REPL / 包管理 / **并发** / Result API
+- 标准库、`ft check` / `ft fmt`、LSP / REPL / **VS Code 高亮** / 包管理 / **并发** / Result API
 - **1.4.6**：C 后端内置 **137/137** 对齐 VM · `run_all_evals` **97/97** · acceptance2 **46/46**
 - 生态门禁 E1–E10 全绿 · 站点 https://mfangtao.github.io/ft-lang/
 
@@ -132,6 +132,7 @@ prompt.md ──generate──▶ 首稿 .ft ──lint --fix──▶ 评分 �
 - **官方生成协议**（generate→grade→repair）：[docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · 入口 [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
 - 第三方模型生成评测（GPT/Claude/… 一键打分）：[ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - 工具链 [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · 规范 [ft_docs/SPEC.md](ft_docs/SPEC.md) · 破坏性变更政策 [ft_docs/BREAKING.md](ft_docs/BREAKING.md) · 发布流程 [ft_docs/RELEASE_RUNBOOK.md](ft_docs/RELEASE_RUNBOOK.md)
+- 编辑器支持：VS Code 语法高亮扩展 [editors/vscode/](editors/vscode/) · LSP [ft_docs/LSP.md](ft_docs/LSP.md)
 - 性能基准 [ft_docs/PERF.md](ft_docs/PERF.md)（fib/sum/string：VM vs Node vs 原生 C）
 
 ## License

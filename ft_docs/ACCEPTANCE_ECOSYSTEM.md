@@ -2,7 +2,7 @@
 
 **Version:** `ft/version.py` = `1.4.7`
 · **Scope:** `ft_docs/ROADMAP_ECOSYSTEM.md` 成功标准 E1–E10 + 批次 X1–X5
-· **Primary gate:** `python ft_bench/acceptance2.py` = **61/61 PASS**（本表生成后重跑保持全绿）
+· **Primary gate:** `python ft_bench/acceptance2.py` = **62/62 PASS**（本表生成后重跑保持全绿）
 
 状态图例：✅ 达标 green · ⚠️ 部分达标 / 有 blocker · ❌ 未达标 blocked
 
@@ -10,24 +10,24 @@
 
 | 门 | 标准 | 状态 | 证据 / Blocker |
 |---|---|---|---|
-| **E1 跨平台** | Win/Linux/macOS 可构建可跑（CI 矩阵三平台 live） | ✅ | **CI 矩阵三平台 live**（`.github/workflows/ci.yml`：`unit-windows`/`unit-macos`/ubuntu `acceptance` 均跑 `acceptance2`，push/PR 自动触发，历史 run 全绿）+ 本机 Win 全链路已验（acceptance2 **61/61**）。矩阵文档 `ft_docs/CI.md`；跨平台路径规范测试在 acceptance2（CRLF/路径项）。 |
+| **E1 跨平台** | Win/Linux/macOS 可构建可跑（CI 矩阵三平台 live） | ✅ | **CI 矩阵三平台 live**（`.github/workflows/ci.yml`：`unit-windows`/`unit-macos`/ubuntu `acceptance` 均跑 `acceptance2`，push/PR 自动触发，历史 run 全绿）+ 本机 Win 全链路已验（acceptance2 **62/62**）。矩阵文档 `ft_docs/CI.md`；跨平台路径规范测试在 acceptance2（CRLF/路径项）。 |
 | **E2 包管理** | `ft pkg` 发布/安装依赖（本地注册表即可） | ✅ | `ft/pkg.py` + `ft_docs/PKG.md`：`pkg init/publish/install/list`、`build --pkg`、semver 子集、路径依赖、`ft.lock` sha256。Gate: `python -m pytest ft_tests/test_pkg.py -q`；示例包 `ft_packages_examples/{math,text,jsonx,stat,timefmt,path,rand,listx}`（8 个）。 |
-| **E3 IDE** | LSP：诊断+补全+跳转 | ✅ | `ft/lsp.py`（stdio JSON-RPC）：诊断（与 `ft check` 同源 E001+/W102+）、补全、跳转定义、悬停元数。Gate: `python -m pytest ft_tests/test_lsp.py -q`；接入说明 `site/docs.html` §5、`ft_docs/LSP.md`。 |
+| **E3 IDE** | LSP：诊断+补全+跳转 | ✅ | `ft/lsp.py`（stdio JSON-RPC）：诊断（与 `ft check` 同源 E001+/W102+）、补全、跳转定义、悬停元数。Gate: `python -m pytest ft_tests/test_lsp.py -q`；接入说明 `site/docs.html` §5、`ft_docs/LSP.md`。语法高亮 ✅ `editors/vscode/`（TextMate 语法 + 语言配置 + 贡献点 manifest，`test_vscode_ext` 6 项，137 内建与 `BUILTINS` 逐名同步）。 |
 | **E4 运行时** | WASM 或等价可嵌入目标 | ✅ | `ft buildw`：C→wasm 路径 + **JS-as-portable 回退始终可用且已验证**（浏览器/node 跑 fib）。⚠️ **本机 C→wasm 工具链（emcc/clang-wasm32/wasi-sdk）探测不到时 `.wasm` 不产出**——`buildw` 不失败，打印精确 blocker。嵌入 API（C 宿主）见 `ft_docs/FFI.md` / `ft_embed/`。见 `ft_docs/WASM.md`。 |
 | **E5 互操作** | C FFI 或 ccall | ✅ | `ccall(name,…)` + `register_ccall`（宿主注册函数）；C 后端 `ft buildc`/`ft native` 产出独立 C99。文档 `ft_docs/FFI.md`、`ft_docs/C_LIMITS.md`（12 个 VM-only builtin 编译期拒绝，策略明确）。 |
 | **E6 性能** | 同类脚本不显著慢于 Python（或有 JIT/编译选项） | ✅ | `ft_docs/PERF.md`（fib(20)）：VM 131 ms（含编译、in-process）· Node JS 70 ms · 原生 C 4 ms。VM 即 Python 宿主故与 Python 同量级；`ft buildc`/`ft native` 提供编译选项。基准数据 `ft_bench/*results*.json`，`ft stats` 汇总。性能回归 CI 门（X3 #420）**已自动化**：`ft_bench/perf_gate.py`（fib22 in-process，本地 200 / CI 400 ms 灾难级阈值，`FT_PERF_GATE_MS` 可覆盖）+ `ft_tests/test_perf_gate.py` 挂 acceptance2（三平台）+ ubuntu `perf gate` step。 |
 | **E7 并发** | 至少一种并发/并行原语 | ✅ | `Go/Wait/Sleep/Chan/Put/Take/Par`（VM 真线程；native ftvm 真线程 Win32/pthreads；`buildc` C99 真线程 Win32/pthreads（wasm 顺序回退）；JS 顺序）。Gate: `python -m pytest ft_tests/test_concurrency.py -q`（14 项）+ `python -m ft_tests.test_native_vm` + `test_c_codegen` 并发差分 + cookbook 31–34。文档 `ft_docs/CONCURRENCY.md`。 |
 | **E8 文档站** | 教程 + API + 迁移指南 | ✅ | `site/docs.html`（5 章教程，示例可跑）· `site/api.html`（builtins 短码/别名/元数 + Result + 并发 + pkg 命令）· `site/migrate.html`（Python→FT / JS→FT 对照 + PITFALLS 高频陷阱）。三页互链，`site/index.html` 顶部导航可达。 |
-| **E9 质量** | 1000+ 自动化测试、覆盖率表、fuzz 入门禁 | ✅ | 自动化测试 **1514 collected**（`python -m pytest ft_tests --collect-only -q`；全量 1473 passed + 41 skip 本机无 C 编译器）→ **已达 1000+**。矩阵套件：`test_ops_matrix`（230）· `test_stdlib_more`（165）· `test_errors_matrix`（58，含 line:col）· `test_parse_matrix`（60）· `test_backends_more`（31，JS 对等）。覆盖率表 ✅（`ft_docs/COVERAGE.md`）；fuzz ✅（`ft_bench/fuzz_small.py` 100 代 0 crash）。主 gate acceptance2 61/61。 |
+| **E9 质量** | 1000+ 自动化测试、覆盖率表、fuzz 入门禁 | ✅ | 自动化测试 **1599 collected**（`python -m pytest ft_tests --collect-only -q`；全量 1558 passed + 41 skip 本机无 C 编译器）→ **已达 1000+**。矩阵套件：`test_ops_matrix`（230）· `test_stdlib_more`（165）· `test_errors_matrix`（58，含 line:col）· `test_parse_matrix`（60）· `test_backends_more`（31，JS 对等）。覆盖率表 ✅（`ft_docs/COVERAGE.md`）；fuzz ✅（`ft_bench/fuzz_small.py` 100 代 0 crash）。主 gate acceptance2 62/62。 |
 | **E10 社区** | 贡献指南、行为准则、示例库 50+ | ✅ | 贡献指南 ✅ `ft_docs/CONTRIBUTING.md`（含 checklist、六 AST 触点）。行为准则 ✅ `CODE_OF_CONDUCT.md`（Contributor Covenant 2.1 改编，中英双语）。示例库 ✅ **55 个**（cookbook 43 + `ft_examples/` 12）。 |
 
-**汇总：✅ 10 / ⚠️ 0 / ❌ 0** — 仅剩 E4（C→wasm 工具链依赖）为条件性 blocker；E1/E9/E10 已达标（CI 矩阵三平台 live + 1514 collected + CoC）。
+**汇总：✅ 10 / ⚠️ 0 / ❌ 0** — 仅剩 E4（C→wasm 工具链依赖）为条件性 blocker；E1/E9/E10 已达标（CI 矩阵三平台 live + 1599 collected + CoC）。
 
 ## Gates（可复跑 / reproducible）
 
 | Gate | 命令 | 最近结果 |
 |---|---|---|
-| acceptance2 总验收（unit + cookbook + examples + toolchain + diff） | `python ft_bench/acceptance2.py` | **61/61 PASS** |
+| acceptance2 总验收（unit + cookbook + examples + toolchain + diff） | `python ft_bench/acceptance2.py` | **62/62 PASS** |
 | Cookbook 43 | `python ft_bench/run_cookbook.py` | 43/43 |
 | pkg 测试 | `python -m pytest ft_tests/test_pkg.py -q` | green |
 | LSP 测试 | `python -m pytest ft_tests/test_lsp.py -q` | green |

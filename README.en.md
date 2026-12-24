@@ -10,7 +10,7 @@
 
 - Compact glyph surface (`F R V T ~ ? :`) aimed at LLM token economy
 - Stack VM + standalone **JS** + **native C99** backends (plus freestanding **WASM**)
-- Stdlib, `ft check` / `ft fmt`, LSP / REPL / pkg / **concurrency** / Result API
+- Stdlib, `ft check` / `ft fmt`, LSP / REPL / **VS Code highlighting** / pkg / **concurrency** / Result API
 - **1.4.6**: C backend builtins **137/137** vs VM · `run_all_evals` **97/97** · acceptance2 **46/46**
 - Ecosystem gates E1–E10 green · site: https://mfangtao.github.io/ft-lang/
 
@@ -141,6 +141,7 @@ prompt.md ──generate──▶ first .ft ──lint --fix──▶ grade ─�
 - **Official generation protocol** (generate→grade→repair): [docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · entry [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
 - Score a third-party model on FT generation (GPT/Claude/…): [ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - Full toolchain: [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · spec: [ft_docs/SPEC.md](ft_docs/SPEC.md) · breaking-change policy: [ft_docs/BREAKING.md](ft_docs/BREAKING.md) · release runbook: [ft_docs/RELEASE_RUNBOOK.md](ft_docs/RELEASE_RUNBOOK.md)
+- Editor support: VS Code syntax-highlighting extension [editors/vscode/](editors/vscode/) · LSP [ft_docs/LSP.md](ft_docs/LSP.md)
 - Performance benchmarks: [ft_docs/PERF.md](ft_docs/PERF.md) (fib/sum/string: VM vs Node vs native C)
 
 ## License

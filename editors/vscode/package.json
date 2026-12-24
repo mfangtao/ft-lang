@@ -1,0 +1,41 @@
+{
+  "name": "ft-lang",
+  "displayName": "FT Language",
+  "description": "Syntax highlighting and language configuration for the FT programming language (.ft)",
+  "version": "0.1.0",
+  "publisher": "ft-lang",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "ft",
+    "ft-lang",
+    "syntax"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "ft",
+        "extensions": [
+          ".ft"
+        ],
+        "aliases": [
+          "FT",
+          "ft"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ft",
+        "scopeName": "source.ft",
+        "path": "./syntaxes/ft.tmLanguage.json"
+      }
+    ]
+  }
+}
