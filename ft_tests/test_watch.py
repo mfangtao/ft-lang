@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,19 @@ def _write(d: Path, files: dict) -> str:
     for name, src in files.items():
         (d / name).write_text(src, encoding="utf-8")
     return str(d / "main.ft")
+
+
+def _touch_change(p: Path, src: str) -> None:
+    """Rewrite `p` and force mtime to advance.
+
+    Windows (and some network FS) timestamp quanta can swallow a same-size
+    rewrite that lands in the same tick as the previous write — the
+    (mtime_ns, size) snapshot then looks unchanged. Bump mtime_ns so the
+    change is always visible to the poller.
+    """
+    p.write_text(src, encoding="utf-8")
+    st = p.stat()
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000))
 
 
 class TestSnapshot(unittest.TestCase):
@@ -71,7 +85,8 @@ class TestWatchLoop(unittest.TestCase):
             def fake_sleep(_sec):
                 ticks["n"] += 1
                 if ticks["n"] == 2:
-                    Path(entry).write_text("O(2)\n", encoding="utf-8")
+                    # same size as O(1)\n — must force mtime (see _touch_change)
+                    _touch_change(Path(entry), "O(2)\n")
 
             rc = watch_loop(entry, [], interval=0.01, sleep=fake_sleep,
                             max_ticks=5, run=lambda: runs.append(1) or 0)
@@ -102,11 +117,11 @@ class TestWatchLoop(unittest.TestCase):
                 if ticks["n"] == 1:
                     (d / "lib.ft").write_text("F f() n = 1\n",
                                               encoding="utf-8")
-                    Path(entry).write_text('I "lib.ft"\nO(f())\n',
-                                           encoding="utf-8")
+                    _touch_change(Path(entry),
+                                  'I "lib.ft"\nO(f())\n')
                 elif ticks["n"] == 3:
-                    (d / "lib.ft").write_text("F f() n = 2\n",
-                                              encoding="utf-8")
+                    # same size as F f() n = 1\n — force mtime
+                    _touch_change(d / "lib.ft", "F f() n = 2\n")
 
             rc = watch_loop(entry, [], interval=0.01, sleep=fake_sleep,
                             max_ticks=5, run=lambda: runs.append(1) or 0)
