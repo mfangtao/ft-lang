@@ -373,6 +373,8 @@ static Value bif_Pow(Value *a, int32_t n);
 static Value bif_Sqrt(Value *a, int32_t n);
 static Value bif_Lines(Value *a, int32_t n);
 static Value bif_Pad(Value *a, int32_t n);
+static Value bif_Wc(Value *a, int32_t n);
+static Value bif_Head(Value *a, int32_t n);
 static Value bif_Argv(Value *a, int32_t n);
 static Value bif_Env(Value *a, int32_t n);
 static Value bif_Ok(Value *a, int32_t n);
@@ -411,7 +413,7 @@ enum {
     BIF_Starts, BIF_Ends, BIF_Trim, BIF_Upr, BIF_Lwr, BIF_Rep,
     BIF_Fmt, BIF_Guard, BIF_Or, BIF_Exit, BIF_Log, BIF_Assert,
     BIF_Floor, BIF_Ceil, BIF_Round, BIF_Pow, BIF_Sqrt,
-    BIF_Lines, BIF_Pad, BIF_Argv, BIF_Env,
+    BIF_Lines, BIF_Pad, BIF_Wc, BIF_Head, BIF_Argv, BIF_Env,
     BIF_Ok, BIF_Err, BIF_IsErr, BIF_Unwrap,
     BIF_Flt, BIF_Mp, BIF_Chunk, BIF_Clamp,
     BIF_SrtK, BIF_Read, BIF_Write, BIF_Exist, BIF_App,
@@ -475,6 +477,8 @@ static const BifDef BIFS[] = {
     {"Sqrt", BIF_Sqrt, bif_Sqrt}, {"sqrt", BIF_Sqrt, bif_Sqrt},
     {"Lines", BIF_Lines, bif_Lines},
     {"Pad", BIF_Pad, bif_Pad},
+    {"Wc", BIF_Wc, bif_Wc},
+    {"Head", BIF_Head, bif_Head},
     {"Argv", BIF_Argv, bif_Argv}, {"argv", BIF_Argv, bif_Argv},
     {"Env", BIF_Env, bif_Env}, {"env", BIF_Env, bif_Env},
     {"Ok", BIF_Ok, bif_Ok},
@@ -2178,17 +2182,57 @@ static Value bif_Lines(Value *a, int32_t n) {
         if (i == len || s[i] == '\n') {
             int64_t ln = i - start;
             if (ln > 0 && s[start + ln - 1] == '\r') ln--;
-            /* Python: split on \n; last empty line after trailing \n is popped */
-            if (i == len && s[i - 1] == '\n') {
-                /* trailing newline → drop empty last part */
-                break;
-            }
+            /* VM: pop the final segment when empty AFTER the \r strip
+               (covers both trailing \n and a lone trailing \r segment) */
+            if (i == len && ln == 0) break;
             list_push(r.u.l, make_str(s + start, ln));
             start = i + 1;
         }
     }
     free(s);
     return r;
+}
+
+/* Head(s, n): first n lines joined by \n (no trailing newline) */
+static Value bif_Head(Value *a, int32_t n) {
+    (void)n;
+    int64_t len, k;
+    char *s = ft_to_str(a[0], &len);
+    k = as_int(a[1]);
+    if (k <= 0 || len == 0) { free(s); return make_str("", 0); }
+    char *buf = NULL; int64_t ln = 0, cap = 0;
+    int64_t start = 0, taken = 0;
+    for (int64_t i = 0; i <= len && taken < k; i++) {
+        if (i == len || s[i] == '\n') {
+            int64_t seg = i - start;
+            if (seg > 0 && s[start + seg - 1] == '\r') seg--;
+            if (i == len && seg == 0) break;
+            if (taken) sb_append(&buf, &ln, &cap, "\n", 1);
+            sb_append(&buf, &ln, &cap, s + start, seg);
+            taken++;
+            start = i + 1;
+        }
+    }
+    Value r = make_str(buf ? buf : "", ln);
+    free(buf);
+    free(s);
+    return r;
+}
+
+/* Wc(s): count maximal runs of non-ASCII-whitespace bytes */
+static Value bif_Wc(Value *a, int32_t n) {
+    (void)n;
+    int64_t len;
+    char *s = ft_to_str(a[0], &len);
+    int64_t count = 0; int inw = 0;
+    for (int64_t i = 0; i < len; i++) {
+        char ch = s[i];
+        int ws = (ch == ' ' || (ch >= 9 && ch <= 13));
+        if (ws) inw = 0;
+        else if (!inw) { inw = 1; count++; }
+    }
+    free(s);
+    return make_int(count);
 }
 
 static Value bif_Pad(Value *a, int32_t n) {

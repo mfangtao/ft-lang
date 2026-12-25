@@ -474,8 +474,17 @@ function Match(s,pat){
   while(j<pat.length&&pat[j]==="*") j++;
   return j===pat.length;
 }
-function Lines(s){ s=String(s); if(s==="") return []; const p=s.split("\n"); if(p.length&&p[p.length-1]==="") p.pop(); return p; }
+function Lines(s){ s=String(s); if(s==="") return []; const p=s.split("\n");
+  for(let i=0;i<p.length;i++){ const t=p[i]; if(t.length&&t.charCodeAt(t.length-1)===13) p[i]=t.slice(0,-1); }
+  if(p.length&&p[p.length-1]==="") p.pop(); return p; }
 function Pad(s,n){ s=FT_str(s); n=Math.trunc(FT_un(n)); while(s.length<n) s=" "+s; return s; }
+function Wc(s){ s=String(s); let c=0, inw=false;
+  for(let i=0;i<s.length;i++){ const ch=s.charCodeAt(i);
+    const ws = ch===32||(ch>=9&&ch<=13);
+    if(ws) inw=false; else if(!inw){ inw=true; c++; } }
+  return c; }
+function Head(s,n){ s=String(s); n=Math.trunc(FT_un(n)); if(!(n>0)||s==="") return "";
+  return Lines(s).slice(0,n).join("\n"); }
 function FT_in(a,b){
   if (typeof b==="string") return b.indexOf(FT_str(a))>=0;
   if (Array.isArray(b)) return b.some(y=>FT_eq(a,y));

@@ -1,0 +1,21 @@
+// 45_text_head.ft — text helpers: Lines / Wc / Head (word count + preview).
+// Pattern: split a report into lines, count words, show the first N lines.
+F main(){
+  report="Q1 revenue: 120\nQ2 revenue: 145\nQ3 revenue: 98\nQ4 revenue: 160\n"
+  ls=Lines(report)
+  O(Fmt("lines={}", Z(ls)))
+  O(Fmt("words={}", Wc(report)))
+  O(Fmt("first={}", G(ls,0)))
+  // Head(s,n): first n lines joined by \n (no trailing newline)
+  O(Fmt("head2={}", Rep(Head(report,2),"\n"," | ")))
+  // n beyond the end just yields everything
+  O(Fmt("head99={}", Head(report,99)==J(ls,"\n")))
+  // lone \r tail does not leave a phantom empty line
+  O(Fmt("cr={}", Z(Lines("a\r\n\r"))))
+}
+// expect: lines=4
+// expect: words=12
+// expect: first=Q1 revenue: 120
+// expect: head2=Q1 revenue: 120 | Q2 revenue: 145
+// expect: head99=true
+// expect: cr=1

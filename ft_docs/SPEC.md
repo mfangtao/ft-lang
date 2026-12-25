@@ -131,7 +131,9 @@ F sum(xs){t=0 V x xs{t=t+x} t}   # {语句}；末表达式为返回值
 | `Now` `FmtTime` `Since` | | Unix 秒(int) / ISO UTC 串 `YYYY-MM-DDTHH:MM:SSZ` / 距 t 的秒数 |
 | `FtVer` | | 运行时 FT 版本串（如 `1.4.7`，与 `ft/version.py` 同源） |
 | `Match` | | `Match(s,pat)` glob 全串匹配：`*` 任意串、`?` 单字符 |
-| `Lines` `Pad` | | 按 `\n` 切列表（结尾 `\n` 不产生空行；空串→`[]`）/ 左补空格到宽 n |
+| `Lines` `Pad` | | 按 `\n` 切列表（结尾 `\n` 不产生空行；空串→`[]`；行尾一个 `\r` 剥掉）/ 左补空格到宽 n |
+| `Wc` | | `Wc(s)` 词数：按 ASCII 空白（空格/`\t`/`\n`/`\v`/`\f`/`\r`）分词，非空白连续段计 1；空串→0 |
+| `Head` | | `Head(s,n)` 首 n 行以 `\n` 连接（无尾换行）；`n<=0` 或空串→`""`；等价 `J(Sl(Lines(s),0,n),"\n")` |
 | `Ok` `Err` | | Result 构造（记录）：`Ok(x)`→`Ok{v:x}`，`Err(e)`→`Err{e:e}` |
 | `Unwrap` `IsErr` | | `Unwrap(r)` 取 `Ok` 的 `v`；`Err` 时报错 `Unwrap: Err <e>`（`Guard` 可捕获）。`IsErr(r)`→bool |
 
@@ -204,7 +206,9 @@ source → lex → parse (AST) → compile (bytecode) → stack VM
 | `FtVer` | 运行时版本串 | `s` |
 | `Match` | `Match(s, pat)` glob | `b` |
 | `Lines` `Pad` | 按行切 / 左补空 | `xs` / `s` |
+| `Wc` | 词数 | `n` |
+| `Head` | 首 n 行连接 | `s` |
 | `Ok` `Err` | `Ok(x)` / `Err(e)` | `Ok{v:x}` / `Err{e:e}` 记录 |
 | `Unwrap` `IsErr` | `Unwrap(r)` / `IsErr(r)` | 值或错误 / `b` |
 
-C 后端覆盖：除文件/JSON/时间/文本组 12 个（`Read Write App Exist JsonP JsonS Now FmtTime Since Match Lines Pad`）外均已实现；`ft buildc` 对这 12 个**编译期报错**（见 `ft_docs/C_LIMITS.md`）。
+C 后端覆盖：全部 142 个内建（含文件/JSON/时间/文本组），`ft buildc` 与 VM 对齐；未来 VM 新增内建而 C 未跟上时 `ft buildc` **编译期报错**（见 `ft_docs/C_LIMITS.md`）。

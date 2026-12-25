@@ -67,7 +67,7 @@ python -m ft completion bash                 # 打印 shell 补全脚本（bash 
 
 | 能力 | 说明 |
 |---|---|
-| **C 后端全内置** | `buildc` 与 VM **140/140** 对齐（文件/文本/JSON/时间/glob；`Read/Write/App/Lines/Pad/…`） |
+| **C 后端全内置** | `buildc` 与 VM **142/142** 对齐（文件/文本/JSON/时间/glob；`Read/Write/App/Lines/Pad/…`） |
 | **原生 VM** | `buildx` / `nativevm` 把字节码链入 `ft_native/ftvm.c` — `fib(22)` **~7 ms**（Python 栈 VM ~45 ms，约 6×） |
 | **并发** | `Go/Wait/Sleep`、`Chan/Put/Take`、`Par` — native ftvm 与 `ft buildc` 均为真 OS 线程 |
 | **4 个示例应用** | [wordtool](examples/wordtool/) · [logtool](examples/logtool/) · [csvq](examples/csvq/) · [mdstats](examples/mdstats/) |

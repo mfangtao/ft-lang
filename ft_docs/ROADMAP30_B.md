@@ -24,7 +24,7 @@
 | 39 | `ft deps` 本地路径导入锁定 | 重复依赖检测 | ✅ `ft/deps.py`（传递 `I` 扫描 + 本地导入 sha256 写入 `ft.lock` `local_imports` + 重复拼写/包名冲突/版本规格冲突检测）+ CLI `ft deps [--lock / --list / --json]` + `test_deps` 19 项 |
 | 40 | `ft build --release` 三后端一键 | 出 js/c/exe | ✅ `ft build --release`（JS+C 同源写出 + `compile_c_to_exe` O2 出 exe；`-o` stem；test_toolchain 3 项） |
 | 41 | 日志 `Log(level,msg)` + 级别开关 | 环境变量控制 | ✅ `Log(level,msg)` 四后端（VM/JS/C/native ftvm）stderr `[level] msg`，`FT_LOG_LEVEL` 阈值（默认 info，off 全关，未知回退默认），未知级别报错；`test_io_time` 4 项 + `test_c_codegen`/`test_native_vm` 对拍 |
-| 42 | 配置读取 `Conf(path)` 简式 kv | 文档+示例 | ✅ 四后端（VM/JS/C/native ftvm，140 内建）+ `test_conf` 13 项 + cookbook **44_conf.ft**（run_cookbook 44/44）+ SPEC/AGENT_CARD/api.html/C_LIMITS |
+| 42 | 配置读取 `Conf(path)` 简式 kv | 文档+示例 | ✅ 四后端（VM/JS/C/native ftvm，142 内建）+ `test_conf` 13 项 + cookbook **44_conf.ft**（run_Cookbook 45/44）+ SPEC/AGENT_CARD/api.html/C_LIMITS |
 
 ## 批次 C3 — 质量保障（43–48）
 
@@ -45,19 +45,19 @@
 | 50 | `ft translate` Python/JS→FT 草稿 | 5 题翻译可跑 | ✅ 样例 **5 题**（s1 递归/分类、s2 循环/多赋值、s3 顶层 dict/推导、s4 字符串/切片/f-string、s5 数值聚合/lambda/map）全部 translate→parse→run，stdout 与 Python 逐字节一致；修 Python `map/filter(fn, xs)` → FT `map/filter(xs, fn)` 参数序；`test_translate` **26 项**（含 checked-in `.ft` 新鲜度守卫）；JS→FT 未做（仅 Python 源） |
 | 51 | Token 账本工具 `ft tok file` | 多分词器计数 | ✅ `ft tok`（chars / lexer tokens / o200k） |
 | 52 | 陷阱修复器 `ft lint --fix` | 自动修常见误用 | ✅ `ft lint --fix` L001–L018 |
-| 53 | Agent 可读的 `ft docs --card` | 单页 8k 字符内 | ✅ `ft/card.py` + CLI `ft docs --card [-o FILE]`：单页 **~6.7k 字符**（预算 8000；超预算或新诊断码缺释义即报错）；语法+坑+140 内建（按共享实现合并别名、带 arity）+ 内建注记 + 诊断码（E/W 取自 checker/visibility、L 取自 lint 实时提取）+ 5 条完整可跑示例（`# =>` 标注精确 stdout）+ 工具清单；`test_docs_card` **16 项**挂 acceptance2 |
+| 53 | Agent 可读的 `ft docs --card` | 单页 8k 字符内 | ✅ `ft/card.py` + CLI `ft docs --card [-o FILE]`：单页 **~6.7k 字符**（预算 8000；超预算或新诊断码缺释义即报错）；语法+坑+142 内建（按共享实现合并别名、带 arity）+ 内建注记 + 诊断码（E/W 取自 checker/visibility、L 取自 lint 实时提取）+ 5 条完整可跑示例（`# =>` 标注精确 stdout）+ 工具清单；`test_docs_card` **16 项**挂 acceptance2 |
 | 54 | 检索用 FT 程序索引 `ft index` | 生成倒排/摘要 | ✅ `ft/index.py` + CLI `ft index [paths...] [--json] [-o FILE] [--find QUERY] [--limit N]`：逐文件摘要（行数/导入/`F`·`R` 签名+文档注释+行号，语法错误文件仍入索引并标 `ok:false`）+ 倒排词表（整标识符 + `_`/驼峰子词 + 注释词，小写化、FT 关键字与英文停用词剔除）+ 符号表（名→file/line/kind/sig）；确定性 JSON（sort_keys、postings 升序、无时间戳）；`search` 按命中词数 + 符号名加权（精确 6 > 子词 4 > 前缀 2 > 子串 1）排序并列命中符号；跳过隐藏/`node_modules`/`__pycache__`/`.venv`；`test_index` **20 项**挂 acceptance2 |
 
 ## 批次 C5 — 生态与发布（55–60）
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 55 | 标准库 cookbook 30 例 | 全部可运行 | ✅ cookbook **44/44**（`run_cookbook`；验收 30） |
+| 55 | 标准库 cookbook 30 例 | 全部可运行 | ✅ cookbook **45/45**（`run_cookbook`；验收 30） |
 | 56 | 语言规格 PDF/MD 冻结版 | v1.2 规格 | ✅ `ft_docs/SPEC.md`（MD 现行规范 + BREAKING 版本化；PDF 未出） |
 | 57 | 发布单页官网 HTML | 可打开演示 | ✅ `site/` 文档站（index/docs/api 等） |
 | 58 | Windows 便携包 ft-portable.zip | 一键 run | ✅ `dist/ft-portable.zip` + `ft_bench/build_portable.py`（taps 追踪资产） |
 | 59 | 变更日志自动化 `ft changelog` | 从 git/文件汇总 | ✅ `ft/changelog.py` + CLI `ft changelog [FILE]`（`CHANGELOG.md` 解析：版本/日期/主题/条目/续行/`[vX]` 与 `Unreleased` 标题/纯散文旧条目单条回退；`--version X` 单节、`--json` 确定性 JSON、`--limit`；`--check` 发版前门禁：顶部版本==`ft/version.py`、无重复版本、条目非空、顶部须带日期，本仓 `CHANGELOG.md` 实测通过）；`--from-git [RANGE]` 从 `git log` 汇总（默认最近 tag..HEAD、跳 merge；conventional `type(scope): desc` 分组 Features/Fixes/Performance/Refactor/Docs/Tests/Build & CI/Maintenance/Other，非 conventional 保整句进 Other；`--release/--date/--title/--bump/--dir`，`--json` 出 commits/groups/markdown）；`test_changelog` **38 项**挂 acceptance2 |
-| 60 | 总验收 v2 `acceptance2.py` | 覆盖 31–59 关键项 | ✅ `ft_bench/acceptance2.py`（**75/75**） |
+| 60 | 总验收 v2 `acceptance2.py` | 覆盖 31–59 关键项 | ✅ `ft_bench/acceptance2.py`（**76/76**） |
 
 ## 执行约定
 

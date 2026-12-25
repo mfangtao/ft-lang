@@ -131,7 +131,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.ft",
-          "match": "\\b(?:enumerate|contains|Flatten|FmtTime|flatten|replace|Assert|Starts|Unwrap|assert|concat|filter|sortBy|starts|values|Chunk|Clamp|Conf|Exist|Floor|Guard|IsErr|JsonP|JsonS|Lines|Log|Match|Round|Since|Sleep|Write|ccall|chunk|clamp|float|floor|lower|print|range|round|sleep|slice|split|upper|Argv|Ceil|Chan|Ends|Enum|Exit|Read|Sqrt|SrtK|Take|Trim|Uniq|Wait|argv|bool|ceil|ends|exit|find|join|keys|push|sort|sqrt|trim|type|uniq|wait|App|Env|Err|FtVer|Flt|Fmt|Lwr|Now|Pad|Par|Pow|Put|Rep|Rev|Srt|Upr|Vls|Zip|abs|chr|del|env|get|has|int|len|map|max|min|ord|pow|rev|set|str|sum|zip|Ab|Bv|Ch|Cn|Fd|Fv|Go|Iv|Mn|Mp|Mx|Od|Ok|Or|Rg|Rv|Sl|Sm|Sp|Sv|go|C|D|G|H|J|K|O|P|S|Y|Z)\\b"
+          "match": "\\b(?:enumerate|contains|Flatten|FmtTime|flatten|replace|Assert|Starts|Unwrap|assert|concat|filter|sortBy|starts|values|Chunk|Clamp|Conf|Exist|Floor|Guard|IsErr|JsonP|JsonS|Lines|Log|Match|Round|Since|Sleep|Write|ccall|chunk|clamp|float|floor|lower|print|range|round|sleep|slice|split|upper|Argv|Ceil|Chan|Ends|Enum|Exit|Head|Read|Sqrt|SrtK|Take|Trim|Uniq|Wait|Wc|argv|bool|ceil|ends|exit|find|join|keys|push|sort|sqrt|trim|type|uniq|wait|App|Env|Err|FtVer|Flt|Fmt|Lwr|Now|Pad|Par|Pow|Put|Rep|Rev|Srt|Upr|Vls|Zip|abs|chr|del|env|get|has|int|len|map|max|min|ord|pow|rev|set|str|sum|zip|Ab|Bv|Ch|Cn|Fd|Fv|Go|Iv|Mn|Mp|Mx|Od|Ok|Or|Rg|Rv|Sl|Sm|Sp|Sv|go|C|D|G|H|J|K|O|P|S|Y|Z)\\b"
         }
       ]
     },

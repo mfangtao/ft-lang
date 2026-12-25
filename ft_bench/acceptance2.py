@@ -112,6 +112,7 @@ for _mod in (
     "ft_tests.test_changelog",
     "ft_tests.test_watch",
     "ft_tests.test_completion",
+    "ft_tests.test_wc_head",
 ):
     add(_mod.replace("ft_tests.", ""), [PY, "-m", _mod])
 
@@ -196,7 +197,8 @@ def _buildc_unknown_builtin() -> None:
     from ft.parser import parse
     src = (
         'F main(){p="_acc_io.txt" Write(p,"x") O(Read(p)) O(Exist(p)) '
-        'App(p,"y") O(Lines("a")) O(Pad("b",2)) Log("info","acc") O(Conf(p))}\n'
+        'App(p,"y") O(Lines("a")) O(Pad("b",2)) Log("info","acc") O(Conf(p))'
+        ' O(Wc("a b")) O(Head("a\\nb",1))}\n'
     )
     uns = find_unsupported_builtins(parse(src))
     if uns:

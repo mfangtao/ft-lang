@@ -46,7 +46,7 @@
 
 <div class="grid">
   <div class="card"><b>极简 / Minimal</b><span>关键字只有 F R V T I，内置短码 O G P Sp Rg… / tiny keyword &amp; builtin set</span></div>
-  <div class="card"><b>多后端 / Multi-backend</b><span>栈 VM、JS、C99（内置 140/140）、原生 ftvm、WASM / stack VM, JS, native C, WASM</span></div>
+  <div class="card"><b>多后端 / Multi-backend</b><span>栈 VM、JS、C99（内置 142/142）、原生 ftvm、WASM / stack VM, JS, native C, WASM</span></div>
   <div class="card"><b>Token 高效 / Token-efficient</b><span>为 LLM 生成而设计，无冗余语法 / grammar optimized for generation</span></div>
   <div class="card"><b>零依赖 / Zero deps</b><span>只需 Python 3 即可运行；Scoop/Homebrew 一键装 / Python 3 only; Scoop/Homebrew</span></div>
 </div>
@@ -81,7 +81,7 @@ python -m ft check hello.ft
 python -m ft fmt hello.ft -w
 python -m ft tok hello.ft
 
-# 独立 JS / C（140 内置全量）/ 原生 ftvm exe
+# 独立 JS / C（142 内置全量）/ 原生 ftvm exe
 python -m ft build hello.ft     # → hello.js，可用 node 运行
 python -m ft buildc hello.ft    # → hello.c
 python -m ft nativevm hello.ft  # 字节码 → ftvm → 原生 exe
@@ -92,7 +92,7 @@ python3 ft.pyz run hello.ft</pre>
 
 <h2>1.4.6 新特性 / What's new in 1.4.6</h2>
 <div class="grid">
-  <div class="card"><b>C 后端全内置</b><span><code>buildc</code> 与 VM <b>140/140</b> 对齐（文件/文本/JSON/时间/glob）/ full builtin parity</span></div>
+  <div class="card"><b>C 后端全内置</b><span><code>buildc</code> 与 VM <b>142/142</b> 对齐（文件/文本/JSON/时间/glob）/ full builtin parity</span></div>
   <div class="card"><b>原生 VM</b><span><code>buildx</code>/<code>nativevm</code> + <code>ft_native/ftvm.c</code>；fib(22) ~7 ms / native C VM</span></div>
   <div class="card"><b>真并发</b><span><code>Go/Wait/Sleep</code> · <code>Chan/Put/Take</code> · <code>Par</code> 真 OS 线程 / real OS threads</span></div>
   <div class="card"><b>4 示例应用</b><span>wordtool · logtool · csvq · mdstats / 4 CLI apps with tests</span></div>

@@ -47,6 +47,7 @@ Log(level,msg)  # stderr "[level] msg"; level=debug|info|warn|error;
                  # threshold FT_LOG_LEVEL (default info, off silences all)
 Conf(path)  # simple key=value config file → map<str,str>; null if missing
             # `#` full-line comments; first `=` splits; dup key last wins
+Wc(s)  Head(s,n)  # word count (ASCII whitespace) / first n lines joined by \n
 Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 ```
 

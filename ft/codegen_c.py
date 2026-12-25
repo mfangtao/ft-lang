@@ -2854,12 +2854,61 @@ static Value bi_Lines(Value* a, int64_t n, Env* e) {
         if (i == len || s->b[i] == '\n') {
             int64_t ln = i - start;
             if (ln > 0 && s->b[start + ln - 1] == '\r') ln--;
-            if (i == len && s->b[i - 1] == '\n') break;
+            /* VM: pop the final segment when empty AFTER the \r strip
+               (covers both trailing \n and a lone trailing \r segment) */
+            if (i == len && ln == 0) break;
             list_push(r, v_str_n(s->b + start, ln));
             start = i + 1;
         }
     }
     return v_lst(r);
+}
+/* first n lines joined by \n (no trailing newline) — Head(s,n) */
+static Value bi_Head(Value* a, int64_t n, Env* e) {
+    Value sv;
+    Str* s;
+    int64_t k, len, start, i, taken;
+    Buf bf;
+    (void)e;
+    if (n < 2) arg_err("Head");
+    sv = v_to_str(need(a, n, 0, "Head"));
+    s = (Str*)sv.p;
+    k = int_arg(need(a, n, 1, "Head"), "Head");
+    len = s->n;
+    if (k <= 0 || len == 0) return v_str_n("", 0);
+    bf.b = 0; bf.n = 0; bf.cap = 0;
+    start = 0; taken = 0;
+    for (i = 0; i <= len && taken < k; i++) {
+        if (i == len || s->b[i] == '\n') {
+            int64_t ln = i - start;
+            if (ln > 0 && s->b[start + ln - 1] == '\r') ln--;
+            if (i == len && ln == 0) break;
+            if (taken) buf_ch(&bf, '\n');
+            buf_add(&bf, s->b + start, ln);
+            taken++;
+            start = i + 1;
+        }
+    }
+    return buf_str(&bf);
+}
+/* word count: maximal runs of non-ASCII-whitespace bytes (UTF-8 safe —
+   continuation bytes are never ASCII whitespace, so byte scan == codepoint scan) */
+static Value bi_Wc(Value* a, int64_t n, Env* e) {
+    Value sv;
+    Str* s;
+    int64_t i, count = 0;
+    int inw = 0;
+    (void)e;
+    if (n < 1) arg_err("Wc");
+    sv = v_to_str(need(a, n, 0, "Wc"));
+    s = (Str*)sv.p;
+    for (i = 0; i < s->n; i++) {
+        char ch = s->b[i];
+        int ws = (ch == ' ' || (ch >= 9 && ch <= 13));
+        if (ws) inw = 0;
+        else if (!inw) { inw = 1; count++; }
+    }
+    return v_int(count);
 }
 /* left-pad with spaces to w code points (Python len semantics) */
 static Value bi_Pad(Value* a, int64_t n, Env* e) {
@@ -2966,6 +3015,8 @@ static const BDef BI_TABLE[] = {
     {"Conf", bi_Conf},
     {"Lines", bi_Lines},
     {"Pad", bi_Pad},
+    {"Wc", bi_Wc},
+    {"Head", bi_Head},
     {NULL, NULL}
 };
 static FnCode bi_find(const char* name) {

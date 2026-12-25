@@ -114,6 +114,8 @@
   <tr><td><code>Rep</code></td><td><code>replace</code></td><td>3</td><td><code>Rep(s,from,to)</code> 全量替换</td></tr>
   <tr><td><code>Fmt</code></td><td>—</td><td>1+</td><td>占位符格式化：<code>{}</code> 顺序取参，<code>{n}</code> <strong>1-based</strong>，<code>{{</code>/<code>}}</code> 转义字面花括号</td></tr>
   <tr><td><code>Lines</code>/<code>Pad</code></td><td>—</td><td>1 / 2</td><td>按行切分（剥一个尾 <code>\r</code>）/ 右侧补齐宽度</td></tr>
+  <tr><td><code>Wc</code></td><td>—</td><td>1</td><td>词数：按 ASCII 空白分词，非空白连续段计 1</td></tr>
+  <tr><td><code>Head</code></td><td>—</td><td>2</td><td>首 n 行以 <code>\n</code> 连接（无尾换行）；<code>n&lt;=0</code> → <code>""</code></td></tr>
 </table>
 
 <h2 id="err">4. 错误处理与 Result / Error handling</h2>
@@ -186,7 +188,7 @@ F main(){
   <tr><td><code>Env</code></td><td><code>env</code></td><td>1</td><td>读环境变量</td></tr>
   <tr><td><code>ccall</code></td><td>—</td><td>1+</td><td>调用宿主注册的 C/宿主函数（<code>register_ccall</code>）；见 <a href="../ft_docs/FFI.md">FFI.md</a></td></tr>
 </table>
-<div class="note"><b>C 后端</b>：已覆盖全部 VM 内置（140/140，含 <code>Read Write App Exist Conf JsonP JsonS Now FmtTime Since Match Lines Pad</code> 等），
+<div class="note"><b>C 后端</b>：已覆盖全部 VM 内置（142/142，含 <code>Read Write App Exist Conf JsonP JsonS Now FmtTime Since Match Lines Pad</code> 等），
 编译期闸门保留给未来新增内置（<code>ft buildc</code> 会在缺实现时报 <code>C backend does not implement builtin(s): …</code>）。见
 <a href="../ft_docs/C_LIMITS.md">C_LIMITS.md</a>。</div>
 

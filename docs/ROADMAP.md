@@ -9,14 +9,14 @@ Public status for **FT 1.4.7** (2026-12-22). Internal planning lives in `ft_docs
 |---|---|
 | **Language** | Glyph surface `F R V T ~ ? :`, records, lambdas, collections, `break/continue`, `Guard`, Result API |
 | **Toolchain** | `run` `check` `fmt` `build` `buildc` `buildw` `buildx` `nativevm` `native` `repl` `debug` `cover` `lsp` `test` `pkg` `doctor` `doc` `docs` `deps` `rename` `index` |
-| **Backends** | Python stack VM · standalone **JS** · **native C99** (builtins **140/140** vs VM) · freestanding **WASM** (9 cookbook programs) |
+| **Backends** | Python stack VM · standalone **JS** · **native C99** (builtins **142/142** vs VM) · freestanding **WASM** (9 cookbook programs) |
 | **JS ↔ VM 语义对齐** | map 键端到端类型严格（`FT_map`→`new Map` + `ft_eq` 查找，`{1:0}` ≢ `{"1":0}`，缺键抛 `key not found`）· float 装箱 `Y(2.0)=="f"`（`FT_fl` + `JsonP` `FT_jpre`）——31 例探针 0 分歧，`test_semdec_j1`/`test_floatbox` 固化（was items 157/242, LIMITS L2/L3/L7） |
 | **Native VM** | `ft_native/ftvm.c` — `fib(22)` ~7 ms vs ~45 ms on the Python VM |
 | **Concurrency** | `Go/Wait/Sleep`, `Chan/Put/Take`, `Par` on real OS threads (native ftvm **and** `ft buildc`) |
 | **Generation eval** | generate→lint→grade→repair 流水线 · multimodel **30 题** · 多厂商评测（DeepSeek / 豆包 / ark N=20）e2e repair **30/30** |
 | **Install** | Scoop (`ft-scoop`) · Homebrew (`homebrew-ft`) · zipapp; release tags auto-bump both taps |
-| **Examples** | 5 CLI forms (`todo` `inv` `notes` `logs` `wc`) · 92 runnable samples (cookbook 44 + golden 30 + root 13 + cli 5) |
-| **Quality** | 1000+ tests · acceptance2 **75/75** · `run_all_evals` **97/97** · fuzz (0 crashes) · golden 30/30 |
+| **Examples** | 5 CLI forms (`todo` `inv` `notes` `logs` `wc`) · 93 runnable samples (cookbook 45 + golden 30 + root 13 + cli 5) |
+| **Quality** | 1000+ tests · acceptance2 **76/76** · `run_all_evals` **97/97** · fuzz (0 crashes) · golden 30/30 |
 | **Ecosystem gates** | E1–E10 green ([ft_docs/ACCEPTANCE_ECOSYSTEM.md](../ft_docs/ACCEPTANCE_ECOSYSTEM.md)) |
 | **Docs / site** | 8-lesson tutorial · API + Py/JS→FT migrate pages · AGENT_CARD · SHOWCASE · ADOPTION · blog · **`ft doc`** API 文档生成（MD/HTML，E202 可见性边界） |
 | **Packages** | 8 installable sample packages (`math` `text` `jsonx` `stat` `timefmt` `path` `rand` `listx`) |

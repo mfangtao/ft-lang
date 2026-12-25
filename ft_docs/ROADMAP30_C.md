@@ -2,7 +2,7 @@
 
 与 ROADMAP30（B1–B5）、ROADMAP30_B（C1–C5）衔接。未完成项优先收口。
 
-> 状态批量核实：**2026-12-25**（30 行逐项对照 live CLI/测试/文档勾选，**29 ✅ / 1 待**（#77 Wc/Head 未落）；证据见各状态格）。
+> 状态批量核实：**2026-12-25**（30 行逐项对照 live CLI/测试/文档勾选，**30 ✅ / 0 待**；证据见各状态格。#77 Wc/Head 于同日补齐）。
 
 ## 批次 D1 — 补齐上轮缺口（61–66）
 
@@ -34,7 +34,7 @@
 | 74 | `JsonP`/`JsonS` 子集 | 数组/对象/字符串/数字 | ✅ `JsonP`/`JsonS`（VM/JS/C/native 对齐，test_floatbox + diff 套件；ROADMAP30 #16） |
 | 75 | `Now`/`FmtTime` 时间 | 秒级 | ✅ `Now`/`Sleep`/`FmtTime`（test_io_time；ROADMAP30 #19） |
 | 76 | `Match` 简单通配 `*`/`?` | 测试 | ✅ `Match(s,pat)` glob（t28 通配任务 gold；ROADMAP30 #18） |
-| 77 | `Lines`/`Wc`/`Head` 文本助手 | cookbook 用 | 待 `Lines` ✅（内建，cli/logs.ft·wc.ft 与 t07_logfile 用）；**Wc/Head 未落**（可由 `Lines`+`Sp`+`Z` 组合），cookbook 44 例未用 `Lines` |
+| 77 | `Lines`/`Wc`/`Head` 文本助手 | cookbook 用 | ✅ `Wc(s)` 词数 + `Head(s,n)` 首 n 行四后端（VM/JS/C/native ftvm，142 内建）+ `test_wc_head` 15 项 + cookbook **45_text_head.ft**（run_cookbook 45/45）；顺修 C/native `Lines` lone-`\r` 尾段与 JS `Lines` 不剥 `\r` 的既有分歧 |
 | 78 | 模块 `I` 循环依赖报错 | 负例测试 | ✅ `import cycle`（api.py，test_import_cycle_error；ROADMAP30 #20） |
 
 ## 批次 D4 — 生成与 AI 作业（79–84）

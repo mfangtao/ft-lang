@@ -61,7 +61,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Unit suites (ft_tests)
         run: python -m pytest ft_tests -q
-      - name: Cookbook 44
+      - name: Cookbook 45
         run: python ft_bench/run_cookbook.py
 
   acceptance:
@@ -108,7 +108,7 @@ jobs:
 ```bash
 python -m pytest ft_tests -q              # unit matrix (all suites)
 python ft_bench/acceptance2.py            # full acceptance gate
-python ft_bench/run_cookbook.py           # cookbook 44
+python ft_bench/run_cookbook.py           # Cookbook 45
 python -m pytest ft_tests/test_pkg.py -q  # pkg
 python ft_bench/run_diff.py               # differential
 python ft_bench/fuzz_small.py --seed 50 --n 50

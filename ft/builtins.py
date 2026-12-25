@@ -671,6 +671,29 @@ def _lines(s: Any) -> list:
     return parts
 
 
+def _wc(s: Any) -> int:
+    """Wc(s): word count — maximal runs of non-ASCII-whitespace characters."""
+    s = _to_str(s)
+    count = 0
+    in_word = False
+    for ch in s:
+        if ch in " \t\n\v\f\r":
+            in_word = False
+        elif not in_word:
+            in_word = True
+            count += 1
+    return count
+
+
+def _head(s: Any, n: Any) -> str:
+    """Head(s, n): first n lines joined by \\n (no trailing newline)."""
+    s = _to_str(s)
+    k = _int(n)
+    if k <= 0 or s == "":
+        return ""
+    return "\n".join(_lines(s)[:k])
+
+
 def _pad(s: Any, n: Any) -> str:
     s = _to_str(s)
     w = _int(n)
@@ -968,6 +991,8 @@ BUILTINS: Dict[str, Callable[..., Any]] = {
     "Match": _match,
     "Lines": _lines,
     "Pad": _pad,
+    "Wc": _wc,
+    "Head": _head,
     # concurrency (VM threads; JS sequential — see ft_docs/CONCURRENCY.md)
     "Go": _go,
     "Wait": _wait,
@@ -1114,6 +1139,8 @@ BUILTIN_ARITY: Dict[str, Tuple[int, Optional[int]]] = {
     "Match": (2, 2),
     "Lines": (1, 1),
     "Pad": (2, 2),
+    "Wc": (1, 1),
+    "Head": (2, 2),
     "Go": (1, None), "go": (1, None),
     "Wait": (1, 1), "wait": (1, 1),
     "Sleep": (1, 1), "sleep": (1, 1),
@@ -1165,6 +1192,8 @@ BUILTIN_RET: Dict[str, str] = {
     "Since": "float",
     "FtVer": "str",
     "Lines": "list",
+    "Wc": "int",
+    "Head": "str",
     "Floor": "int", "floor": "int",
     "Ceil": "int", "ceil": "int",
     "Round": "int", "round": "int",
