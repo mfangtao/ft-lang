@@ -10,7 +10,7 @@
 | 62 | `ft_docs/AGENT_CARD.md` | <8k 字符、site 链接有效 | ✅ 4575字 |
 | 63 | `#` 注释与 SPEC 对齐（支持或改文档） | 实现/文档一致 | ✅ test_notes |
 | 64 | `C(n,n)` 数字拼接语义澄清 | 文档+测试 | ✅ |
-| 65 | 多返回与 fmt 对顶层脚本一致性 | fmt(脚本) 幂等 | 待 |
+| 65 | 多返回与 fmt 对顶层脚本一致性 | fmt(脚本) 幂等 | ✅ props P1 + `test_fmt` 顶层多返回 3 项（裸脚本不包 main / a,b=g() 幂等+run 保持 / 交换与记录字段）；`test_multi_fmt_roundtrip` 覆盖 main 内多返回 |
 | 66 | `acceptance2.py` 覆盖 B1+B2 新能力 | 全绿 | 待 |
 
 ## 批次 D2 — 工具链收口（67–72）

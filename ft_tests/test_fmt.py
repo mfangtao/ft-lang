@@ -150,6 +150,45 @@ def test_script_semantics_preserved():
     assert run_capture(SRC_SCRIPT) == run_capture(fmt_source(SRC_SCRIPT))
 
 
+# 7. top-level script + multi-return destructure stays bare and idempotent
+# (ROADMAP30_C #65: fmt(脚本) 幂等 / 多返回与 fmt 对顶层脚本一致性)
+SRC_SCRIPT_MULTI = (
+    "F g()=[1,2]\n"
+    "F h()=[3,4]\n"
+    "a,b=g()\n"
+    "c,d=h()\n"
+    "O(a+c)\n"
+    "O(b*d)\n"
+)
+
+
+def test_script_multi_return_fmt_idempotent():
+    out = check(SRC_SCRIPT_MULTI)
+    assert "F main" not in out  # top-level script stays bare
+    assert "a, b = g()" in out
+    assert "c, d = h()" in out
+    # semantics preserved after fmt
+    assert run_capture(SRC_SCRIPT_MULTI) == run_capture(out)
+    assert "4" in run_capture(out)
+    assert "8" in run_capture(out)
+
+
+def test_script_multi_return_swap_and_rhs():
+    src = "a, b = 1, 2\na, b = b, a\nO(a)\nO(b)\n"
+    out = check(src)
+    assert "F main" not in out
+    assert run_capture(src) == run_capture(out)
+    assert "2\n1" in run_capture(out)
+
+
+def test_script_multi_return_record_fields():
+    src = 'F g()={"x":5,"y":7}\np=g()\nO(p.x+p.y)\n'
+    out = check(src)
+    assert "F main" not in out
+    assert run_capture(src) == run_capture(out)
+    assert "12" in run_capture(out)
+
+
 def test_semantics_preserved():
     # fmt does not change what the program prints
     for src in (SRC_FIB, SRC_LOOPS, SRC_LISTS):
