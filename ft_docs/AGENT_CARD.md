@@ -3,6 +3,8 @@
 Cheat sheet for LLMs writing **FT** (`.ft`) — a minimal, AI-oriented language.
 Ext: `.ft`. Comments: `// ...` or `# ...` to end of line. No install; run with
 `python -m ft run prog.ft`. Output via `O(x)` (println).
+Tight prompt budget? `ft docs --card` prints a one-page condensed card
+(<= 8000 chars) generated from the live builtin / diagnostic tables.
 
 ## Grammar cheat sheet
 

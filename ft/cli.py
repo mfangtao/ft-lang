@@ -1154,6 +1154,30 @@ def cmd_doc(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_docs(args: argparse.Namespace) -> int:
+    """One-page agent-readable card (`ft docs --card`, <= 8000 chars)."""
+    from .card import build_card
+
+    if not getattr(args, "card", False):
+        print("ft error: docs needs --card (one-page agent card); "
+              "for API docs use `ft doc`", file=sys.stderr)
+        return 2
+    try:
+        text = build_card()
+    except Exception as e:  # FTError: card over budget / uncovered diagnostic code
+        print(f"ft error: {e}", file=sys.stderr)
+        return 1
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"wrote {args.output}")
+    else:
+        try:
+            sys.stdout.write(text)
+        except UnicodeEncodeError:
+            sys.stdout.buffer.write(text.encode("utf-8"))
+    return 0
+
+
 def cmd_lsp(args: argparse.Namespace) -> int:
     """Language Server Protocol server on stdio (JSON-RPC, Content-Length)."""
     from .lsp import serve_stdio
@@ -1488,6 +1512,14 @@ def main(argv=None) -> int:
     p.add_argument("--all", action="store_true",
                    help="include private (_-prefixed) declarations")
     p.set_defaults(func=cmd_doc)
+
+    p = sub.add_parser("docs",
+                       help="one-page agent card for LLMs (ft docs --card, <= 8000 chars)")
+    p.add_argument("--card", action="store_true",
+                   help="print the single-page agent card")
+    p.add_argument("-o", "--output", default=None,
+                   help="write to file instead of stdout")
+    p.set_defaults(func=cmd_docs)
 
     p = sub.add_parser("lsp", help="Language Server over stdio (JSON-RPC)")
     p.add_argument("--stdio", action="store_true",

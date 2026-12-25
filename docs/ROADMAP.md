@@ -16,7 +16,7 @@ Public status for **FT 1.4.7** (2026-12-22). Internal planning lives in `ft_docs
 | **Generation eval** | generate→lint→grade→repair 流水线 · multimodel **30 题** · 多厂商评测（DeepSeek / 豆包 / ark N=20）e2e repair **30/30** |
 | **Install** | Scoop (`ft-scoop`) · Homebrew (`homebrew-ft`) · zipapp; release tags auto-bump both taps |
 | **Examples** | 5 CLI forms (`todo` `inv` `notes` `logs` `wc`) · 92 runnable samples (cookbook 44 + golden 30 + root 13 + cli 5) |
-| **Quality** | 1000+ tests · acceptance2 **70/70** · `run_all_evals` **97/97** · fuzz (0 crashes) · golden 30/30 |
+| **Quality** | 1000+ tests · acceptance2 **71/71** · `run_all_evals` **97/97** · fuzz (0 crashes) · golden 30/30 |
 | **Ecosystem gates** | E1–E10 green ([ft_docs/ACCEPTANCE_ECOSYSTEM.md](../ft_docs/ACCEPTANCE_ECOSYSTEM.md)) |
 | **Docs / site** | 8-lesson tutorial · API + Py/JS→FT migrate pages · AGENT_CARD · SHOWCASE · ADOPTION · blog · **`ft doc`** API 文档生成（MD/HTML，E202 可见性边界） |
 | **Packages** | 8 installable sample packages (`math` `text` `jsonx` `stat` `timefmt` `path` `rand` `listx`) |
