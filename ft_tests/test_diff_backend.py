@@ -1,4 +1,4 @@
-"""Differential tests: 41 tiny programs must print identical stdout on VM, JS, and C.
+"""Differential tests: 50 tiny programs must print identical stdout on VM, JS, and C.
 
 - VM: ft.api.run_file (always available)
 - JS: `python -m ft build` + node (skipped if node missing)
@@ -47,7 +47,7 @@ except ImportError:  # allow non-pytest runners
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-# (name, source) — 41 tiny deterministic programs
+# (name, source) — 50 tiny deterministic programs
 PROGRAMS = [
     ("arith", 'F main(){O(2+3*4) O(1+2)}'),
     ("floordiv", 'F main(){O(7/2) O((0-7)/2) O(7/2.0)}'),
@@ -93,6 +93,22 @@ PROGRAMS = [
     # map-key type strictness + float boxing (LIMITS L2/L3/L7; VM/JS/C parity lock)
     ("mapkey_float", 'F main(){O(G({1:0},1,"M")) O(G({1:0},"1","M")) '
                      'O(G({"1":0},1,"M")) O(Y(2.0)) O(Y(1e-3)) O(G({"a":1},"b",9))}'),
+    # --- records / Result / closures / JSON / builtins (diff 42-50) ---
+    ("records", 'R Pt{x:n,y:n}\nF main(){p=Pt{x:3,y:4} O(p.x+p.y) O(p)}'),
+    ("nested_rec", 'R In{v:n}\nR Out{in:In,tag:s}\n'
+                   'F main(){o=Out{in:In{v:4},tag:"t"} O(o.in.v) O(o.tag) O(Y(o))}'),
+    ("result_ok", 'F main(){r=Ok(5) O(Y(r)) O(Unwrap(r)) e=Err("bad") '
+                  'O(IsErr(e)) O(e.e)}'),
+    ("or_default", 'F main(){O(Or(null,5)) O(Or(0,5)) O(Or(false,7))}'),
+    ("sortby_lambda", 'F main(){O(SrtK(["bb","a","ccc"],(s)=>Z(s))) '
+                      'O(SrtK([3,1,2],(n)=>0-n))}'),
+    ("rounding", 'F main(){O(Floor(2.7)) O(Ceil(2.1)) O(Round(2.5)) O(Round(3.5)) '
+                 'O(Sqrt(16)) O(Pow(2,10)) O(Clamp(15,0,10)) O(Clamp(0-3,0,10))}'),
+    ("jsons", 'F main(){O(JsonS(JsonP("{\\"a\\":[1,2],\\"b\\":true}"))) '
+              'O(JsonS([1,"x",null]))}'),
+    ("for_sugar", 'F main(){t=0 for i in 0..5{t=t+i} O(t) O(Rg(2,6)) '
+                  's="" for x in ["a","b"]{s=C(s,x)} O(s)}'),
+    ("closure", 'F mk(n){(x)=>x+n}\nF main(){f=mk(3) g=mk(10) O(f(4)) O(g(4))}'),
 ]
 
 
@@ -121,18 +137,16 @@ def run_js(path: Path, tmp: Path) -> str:
 
 
 def run_c(path: Path, tmp: Path) -> str:
-    cc = next(c for c in ("gcc", "cc", "tcc", "cl") if shutil.which(c))
+    from ft.codegen_c import compile_c_to_exe, find_c_compiler
+
     r = _sh([sys.executable, "-m", "ft", "buildc", str(path)], ROOT)
     if r.returncode != 0:
         raise RuntimeError(r.stderr or r.stdout)
     src = path.with_suffix(".c")
     exe = path.with_suffix(".exe")
-    if cc == "cl":
-        r = _sh([cc, "/nologo", str(src), f"/Fe:{exe}"], tmp)
-    else:
-        r = _sh([cc, str(src), "-o", str(exe), "-lm"], tmp)
-    if r.returncode != 0:
-        raise RuntimeError(r.stderr or r.stdout)
+    ok, cmd, outp = compile_c_to_exe(str(src), str(exe), find_c_compiler())
+    if not ok:
+        raise RuntimeError(outp or cmd)
     r = _sh([str(exe)], tmp)
     if r.returncode != 0:
         raise RuntimeError(r.stderr or r.stdout)
@@ -146,7 +160,9 @@ def node_ok() -> bool:
 
 @pytest.fixture(scope="session")
 def c_ok() -> bool:
-    return any(shutil.which(c) for c in ("gcc", "cc", "tcc", "cl"))
+    from ft.codegen_c import find_c_compiler
+
+    return find_c_compiler() is not None
 
 
 @pytest.mark.parametrize("name,src", PROGRAMS, ids=[p[0] for p in PROGRAMS])
@@ -180,4 +196,4 @@ def test_c_matches_vm(name: str, src: str, tmp_path: Path, c_ok: bool) -> None:
 
 
 def test_program_count() -> None:
-    assert len(PROGRAMS) == 41
+    assert len(PROGRAMS) == 50

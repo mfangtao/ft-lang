@@ -20,7 +20,7 @@
 |---|---|---|
 | acceptance2 (unit + cookbook + examples + toolchain + diff) | `python ft_bench/acceptance2.py` | **24/24** |
 | Cookbook | `python ft_bench/run_cookbook.py` | 30/30 |
-| Differential (VM) | `python ft_bench/run_diff.py` | 30/30 at archive time → **现已扩至 41/41**（含并发/Result/map-float/L8/pkg/`mapkey_float`，见 `ACCEPTANCE_ECOSYSTEM.md` Gates） |
+| Differential (VM) | `python ft_bench/run_diff.py` | 30/30 at archive time → **现已扩至 50/50**（含并发/Result/map-float/L8/pkg/`mapkey_float`/records/闭包/JSON，见 `ACCEPTANCE_ECOSYSTEM.md` Gates） |
 | Invariants | `python ft_bench/run_invariants.py` | green |
 | Golden | `python ft_bench/run_golden.py` | green |
 | Unit suites | `python -m pytest ft_tests -q` | green (148+ core) |

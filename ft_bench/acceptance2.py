@@ -1,7 +1,7 @@
 """Comprehensive acceptance runner for FT 1.2.
 
 Covers every release gate: unit suites, cookbook (30), examples, toolchain
-flags, gen_pipeline smoke, the 41-program differential runner, invariants,
+flags, gen_pipeline smoke, the 50-program differential runner, invariants,
 and a quick fuzz (seed 50, n 50).
 
 Usage:
@@ -210,7 +210,7 @@ def _buildc_unknown_builtin() -> None:
 
 add_fn("buildc unknown builtin", _buildc_unknown_builtin)
 
-# ---- run_diff (40 differential programs on VM) ----------------------------
+# ---- run_diff (50 differential programs on VM) ----------------------------
 add("run_diff", [PY, str(ROOT / "ft_bench" / "run_diff.py")])
 
 # ---- invariants + quick fuzz ---------------------------------------------
