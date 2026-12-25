@@ -530,6 +530,36 @@ def test_roadmap30_b_status_column_fully_labeled():
     assert not not_done, f"ROADMAP30_B anchor rows must stay ✅: {not_done}"
 
 
+def test_roadmap30_c_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_C.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-25; blanks were stale).
+    #77 (Wc/Head) is the only allowed remaining gap — completing it must
+    update this allowlist in the same commit."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_C.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_C rows missing status: {unlabeled}"
+    # anchor rows verified done against live CLI/tests this round
+    anchors = {"61", "65", "71", "72", "81", "85"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_C anchor rows must stay ✅: {not_done}"
+    pending = {n for n, st in rows if st.startswith("待")}
+    assert pending == {"77"}, (
+        f"ROADMAP30_C pending rows must be exactly {{'77'}} (Wc/Head gap), "
+        f"got {sorted(pending)}"
+    )
+
+
 # ---- ft build --release (ROADMAP30_B #40) ----------------------------------
 
 def test_build_release_three_backends(tmp_path):

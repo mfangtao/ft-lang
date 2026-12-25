@@ -1,5 +1,8 @@
 # FT 生产化验收清单（总统筹用）
 
+> 本表是 **v1 时代（2026-12-17）的生产化硬门槛记录**；现行总验收见
+> `ft_docs/ACCEPTANCE_ECOSYSTEM.md`（E1–E10）与 `python ft_bench/acceptance2.py`。
+
 目标：语言可**正式用于开发工作**（脚本/工具/中等规模程序），不是玩具。
 
 ## 硬门槛（全部满足才算达标）
@@ -19,20 +22,20 @@
 
 **结论：硬门槛 10/10 通过，FT 达到「可正式用于开发工作」（脚本/工具/中等规模）。**
 
-## 加分（仍缺，属试点扩展）
+## 加分（试点扩展 — 均已落地）
 
-- B1 WASM/浏览器可执行（已有 C/JS/原生 exe）
-- B2 LSP
-- B3 多模型验证
-- B4 性能基准
+- ✅ B1 WASM/浏览器可执行（freestanding wasm，9 程序 + Sp/J）
+- ✅ B2 LSP（`ft lsp` 全方法集，test_lsp 112 项）
+- ✅ B3 多模型验证（multimodel 30 题 + N=20 Pro 采样 + e2e repair 30/30）
+- ✅ B4 性能基准（`perf_quick`/`perf_deep`/`perf_gate`，PERF.md）
 
 ## 已知边界（开发时注意）
 
-1. `1==true` 为真（bool 数值化）——判类型用 `Y(v)=="b"`
+1. ~~`1==true` 为真~~ **已修**：`1==true` → `false`（B1 #6；判类型仍用 `Y(v)=="b"`）
 2. 字符串在列表内打印不带引号
-3. 无显式 `break`/`return`（用三元/末表达式）
+3. ~~无显式 `break`/`return`~~ **已支持**：`break`/`continue`/`return` 可用（循环外 `break` 报 parse 错）
 4. o200k Token 与 Python/JS 接近；优势在字符密度与部分结构任务
-5. 中等程序生成首稿率约 50%（短题约 95%）——配合 PROMPT 卡与 `ft check`
+5. 中等程序生成首稿率随 lint/repair 流水线大幅提升（N=20 Pro 首稿 87.3%，端到端 repair 30/30）
 
 ## 验收记录
 
