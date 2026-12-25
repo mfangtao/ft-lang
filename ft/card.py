@@ -128,7 +128,7 @@ F load(p){T Exist(p)==false{return {"v":1,"notes":[]}} d=Guard(JsonP(Read(p)),nu
 _TOOLS = """\
 ## Tooling
 ft run p.ft · ft check p.ft [--json] · ft lint --fix p.ft (L001-L018) · ft fmt p.ft · ft gen p.ft (check+fmt+run)
-ft debug p.ft [-b LINE] · ft cover p.ft [--min PCT] · ft doc p.ft · ft deps [--lock] · ft build --release p.ft
+ft debug p.ft [-b LINE] · ft cover p.ft [--min PCT] · ft doc p.ft · ft deps [--lock] · ft index p.ft [--find Q] · ft build --release p.ft
 Generation protocol: generate -> lint -> grade -> repair (ft_docs/GEN_PIPELINE.md); report first, lint and
 after-repair numbers separately. Backends: VM (reference) / JS / C / native / wasm.
 """

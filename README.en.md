@@ -57,6 +57,7 @@ python -m ft nativevm ft_examples/hello.ft # → native exe via ftvm
 python -m ft repl
 python -m ft debug ft_examples/fib.ft -b 1 # line debugger: breakpoints/step ((ft-debug) prompt)
 python -m ft cover ft_examples/fib.ft      # line coverage report (--min PCT gates CI)
+python -m ft index ft_examples --find sort  # retrieval index: summaries + inverted terms + symbols (--json / -o)
 ```
 
 ## 1.4.6 at a glance

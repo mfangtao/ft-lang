@@ -1336,6 +1336,44 @@ def cmd_deps(args: argparse.Namespace) -> int:
         return 1
 
 
+def cmd_index(args: argparse.Namespace) -> int:
+    """Build a retrieval index (summary + inverted terms + symbols)."""
+    import json as _json
+    from .index import build_index, index_to_json, render_hits, \
+        render_summary, search
+
+    def emit(text: str) -> None:
+        try:
+            sys.stdout.write(text + "\n")
+        except UnicodeEncodeError:
+            sys.stdout.buffer.write((text + "\n").encode("utf-8"))
+
+    try:
+        index = build_index(args.paths or ["."])
+    except FTError as e:
+        print(f"ft error: {e}", file=sys.stderr)
+        return 1
+
+    if args.find is not None:
+        hits = search(index, args.find, limit=args.limit)
+        if args.json:
+            emit(_json.dumps({"query": args.find, "hits": hits}, indent=2,
+                             sort_keys=True, ensure_ascii=False))
+        else:
+            emit(render_hits(hits, args.find))
+        return 0
+
+    if args.output:
+        Path(args.output).write_text(index_to_json(index), encoding="utf-8")
+        print(f"wrote {args.output}")
+        return 0
+    if args.json:
+        emit(index_to_json(index).rstrip("\n"))
+        return 0
+    emit(render_summary(index, limit=args.limit))
+    return 0
+
+
 def main(argv=None) -> int:
     from .version import __version__
     ap = argparse.ArgumentParser(prog="ft", description="FT language toolchain")
@@ -1563,6 +1601,19 @@ def main(argv=None) -> int:
                    help="only list imports and duplicates (no lock check)")
     p.add_argument("--json", action="store_true", help="JSON output")
     p.set_defaults(func=cmd_deps)
+
+    p = sub.add_parser("index",
+                       help="retrieval index: summaries + inverted terms + symbols")
+    p.add_argument("paths", nargs="*", default=["."],
+                   help=".ft files or directories (default .)")
+    p.add_argument("--json", action="store_true", help="JSON output")
+    p.add_argument("-o", "--output", metavar="FILE",
+                   help="write the JSON index to FILE")
+    p.add_argument("--find", metavar="QUERY", default=None,
+                   help="rank files/symbols in the index for QUERY")
+    p.add_argument("--limit", type=int, default=20,
+                   help="max hits / files listed (default 20)")
+    p.set_defaults(func=cmd_index)
 
     args = ap.parse_args(argv)
     try:
