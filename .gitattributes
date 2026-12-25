@@ -1,0 +1,4 @@
+# Shell completion scripts must stay LF in the working copy: bash chokes
+# on CRLF (case patterns carry \r) and the freshness test compares bytes.
+completions/*.bash -text
+completions/*.ps1 -text
