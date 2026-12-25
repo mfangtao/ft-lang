@@ -1,0 +1,52 @@
+// ft-translate: heuristic Python → FT
+F slugify(line){
+s=Lwr(Trim(line))
+s=Rep(s,",","")
+s=Rep(s,".","")
+s=Rep(s,"  "," ")
+return Rep(s," ","-")
+}
+F initials(name){
+out=[]
+V part Sp(name," "){
+T (len(part)>0){
+P(out,(Upr(part[0])+"."))
+}
+}
+return J(out,"")
+}
+F shorten(text, width){
+T (len(text)<=width){
+return text
+}
+return (Sl(text,0,width)+"...")
+}
+F tag_count(tags, tag){
+n=0
+V t Sp(tags,","){
+T (Lwr(Trim(t))==tag){
+n+=1
+}
+}
+return n
+}
+F yesno(flag)=(flag?"yes":"no")
+F main(){
+O(slugify("  Hello, World.  "))
+O(slugify("A  B"))
+O(initials("ada lovelace"))
+O(initials("grace brewster hopper"))
+O(shorten("translation",4))
+O(shorten("ft",4))
+tags="core, Lint, core, fmt"
+O(tag_count(tags,"core"))
+O(tag_count(tags,"lint"))
+O(tag_count(tags,"missing"))
+line="ft-lang: open source language"
+O(yesno(Starts(line,"ft")))
+O(yesno(Ends(line,"age")))
+O(yesno(Cn(line,"rust")))
+O(Fd(line,":"))
+O(Fd(line,"zzz"))
+O(Fmt("{} ({})",line,len(line)))
+}

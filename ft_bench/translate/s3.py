@@ -5,9 +5,10 @@ counts = {}
 for w in words:
     counts[w] = counts.get(w, 0) + 1
 
-print(counts)
+for k in sorted(counts.keys()):
+    print(f"{k}={counts[k]}")
 print(len(words))
-print(sorted(counts.keys()))
+print(",".join(sorted(counts.keys())))
 
 total = 0
 for w in words:
@@ -15,7 +16,7 @@ for w in words:
 print(total)
 
 upper = [w.upper() for w in words]
-print(upper)
+print(",".join(upper))
 
 msg = "  hello ft  "
 print(msg.strip())

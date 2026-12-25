@@ -40,7 +40,7 @@ for the six AST dispatch points each new form must touch).
 | fmt idempotence over all statement forms | `test_fmt.check` helper, `test_prec.test_semantics_unchanged`, `INVARIANTS` #18 |
 | VM≡JS≡C stdout over 30 programs | `test_diff_backend.test_js_matches_vm`, `test_diff_backend.test_c_matches_vm`, `INVARIANTS` #20 |
 | CRLF / paths IO | `test_io_time.test_write_read_exist_app` (LF); CRLF cases see `ft_tests/test_crlf_paths.py` (if present) |
-| Python→FT translate surface | `test_translate` (def/return/if/for/print + 3 samples parse) |
+| Python→FT translate surface | `test_translate` (def/return/if/for/print/map/filter + 5 samples parse, run and match Python stdout) |
 
 ## How to use
 

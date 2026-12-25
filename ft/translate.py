@@ -255,6 +255,12 @@ class Translator(ast.NodeVisitor):
                     return f"O({args[0]})" if args else "O()"
                 seps = "{} " * (len(args) - 1) + "{}"
                 return f'O(Fmt("{seps}",{",".join(args)}))'
+            if f.id in ("map", "filter"):
+                # Python map(fn, xs) / filter(fn, xs) → FT map(xs, fn) / filter(xs, fn)
+                if len(args) == 2:
+                    return f"{f.id}({args[1]},{args[0]})"
+                self.st.drop(f"{f.id} with {len(args)} args")
+                return "[]"
             if f.id == "range":
                 # Rg(n) -> [0..n); Rg(a,b) -> [a..b) (Python range(a,b))
                 if len(args) == 1:

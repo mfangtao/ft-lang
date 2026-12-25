@@ -1,4 +1,4 @@
-"""Tests for `ft translate` (heuristic Python → FT) and the 3 translate samples."""
+"""Tests for `ft translate` (heuristic Python → FT) and the 5 translate samples."""
 from __future__ import annotations
 
 import subprocess
@@ -162,21 +162,45 @@ def test_tr_python_syntax_error():
         raise AssertionError("expected TranslateError")
 
 
-# ---- the 3 samples: must at least `ft parse` -------------------------------
+def test_tr_python_map_filter_arg_order():
+    # Python map(fn, xs) / filter(fn, xs); FT map(xs, fn) / filter(xs, fn).
+    out = translate_source("ys = map(lambda n: n * 2, xs)\nzs = filter(lambda n: n > 0, xs)\n")
+    assert "map(xs," in out.replace(" ", "")
+    assert "filter(xs," in out.replace(" ", "")
+    assert parses(out)
+
+
+def test_tr_python_map_multi_iterable_dropped():
+    out = translate_source("ys = map(lambda a, b: a + b, xs, zs)\n")
+    assert "py-drop count: 1" in out
+    assert "ys=[]" in out.replace(" ", "")
+    assert parses(out)
+
+
+# ---- the 5 samples: must at least `ft parse` -------------------------------
 
 def _sample_names():
-    return ["s1.py", "s2.py", "s3.py"]
+    return ["s1.py", "s2.py", "s3.py", "s4.py", "s5.py"]
 
 
 def test_samples_translate_parse_rate():
-    """Acceptance: all 3 samples translate to FT that `ft parse` accepts."""
+    """Acceptance: all 5 samples translate to FT that `ft parse` accepts."""
     ok = 0
     for name in _sample_names():
         src = (SAMPLES / name).read_text(encoding="utf-8")
         out = translate_source(src)
         assert parses(out), f"{name} did not parse:\n{out}"
         ok += 1
-    assert ok == 3, f"parse rate {ok}/3"
+    assert ok == 5, f"parse rate {ok}/5"
+
+
+def test_samples_checked_in_ft_up_to_date():
+    """The committed sN.ft files are exactly what `ft translate` emits today."""
+    for name in _sample_names():
+        src = (SAMPLES / name).read_text(encoding="utf-8")
+        want = translate_source(src)
+        got = (SAMPLES / name.replace(".py", ".ft")).read_text(encoding="utf-8")
+        assert got == want, f"{name}: checked-in .ft is stale"
 
 
 def test_samples_cli_output_file(tmp_path):
@@ -194,11 +218,11 @@ def test_samples_cli_stdout_default():
 
 
 def test_samples_run_output_matches_python():
-    """s1/s2 translated programs run and match the Python output lines."""
+    """All 5 translated programs run and match Python stdout byte for byte."""
     import contextlib
     import io
     from ft.api import run
-    for name in ("s1.py", "s2.py"):
+    for name in _sample_names():
         py_src = (SAMPLES / name).read_text(encoding="utf-8")
         want = subprocess.run([PY, str(SAMPLES / name)], capture_output=True,
                               text=True, encoding="utf-8").stdout.strip()

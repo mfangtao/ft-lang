@@ -1,0 +1,56 @@
+// ft-translate: heuristic Python → FT
+F total(xs){
+t=0
+V x xs{
+t+=x
+}
+return t
+}
+F report(vendors){
+V name sort(K(vendors)){
+xs=vendors[name]
+O(Fmt("{}: n={} sum={} max={} min={}",name,len(xs),total(xs),max(xs),min(xs)))
+}
+}
+F spread(xs)=(max(xs)-min(xs))
+F evens_squared(nums){
+evens=map(filter(nums,(n)=>((n%2)==0)),(n)=>n)
+acc=[]
+V n evens{
+P(acc,(n*n))
+}
+return acc
+}
+F count_words(words){
+counts={}
+V w words{
+counts[w]=(G(counts,w,0)+1)
+}
+return counts
+}
+F main(){
+VENDORS={"a":[3,9,4],"b":[7,2],"c":[10,1,6,8]}
+report(VENDORS)
+V name sort(K(VENDORS)){
+O(((name+" spread ")+str(spread(VENDORS[name]))))
+}
+squares=evens_squared(Rg(1,7))
+O(("squares "+J(map(squares,str),",")))
+counts=count_words(["ft","go","ft","rust","ft","go"])
+keys=sort(K(counts))
+V k keys{
+O(((k+"=")+str(counts[k])))
+}
+nums=Rg(1,11)
+O(("sum1..10 "+str(sum(nums))))
+O(("avg "+str((sum(nums)/len(nums)))))
+O(((("abs "+str(abs((-7))))+" pow ")+str(Pow(2,10))))
+O(((("mod "+str((17%5)))+" div ")+str((17/5))))
+twice=map([1,2,3],(n)=>(n*2))
+O(("twice "+J(map(twice,str),",")))
+T ((sum(nums)>50)&&(len(nums)==10)){
+O("big")
+}:{
+O("small")
+}
+}

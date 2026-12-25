@@ -4,16 +4,18 @@ counts={}
 V w words{
 counts[w]=(G(counts,w,0)+1)
 }
-O(counts)
+V k sort(K(counts)){
+O(Fmt("{}={}",k,counts[k]))
+}
 O(len(words))
-O(sort(K(counts)))
+O(J(sort(K(counts)),","))
 total=0
 V w words{
 total=(total+len(w))
 }
 O(total)
 upper=map(words,(w)=>Upr(w))
-O(upper)
+O(J(upper,","))
 msg="  hello ft  "
 O(Trim(msg))
 O(Upr(Trim(msg)))
