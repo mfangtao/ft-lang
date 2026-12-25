@@ -122,7 +122,7 @@ Ok(x) Err(e) Unwrap(r) IsErr(r)   # Result: Ok{v:x} / Err{e:e} records
 - **Floor div**: int `/` is Python `//` (`(0-7)/2`→`-4`); float side anywhere → true division (`7/2.0=3.5`, `f(7,2.0)=3.5`).
 - **Floats**: `2.0`, `1e-3`, `2.5E2` are `Y`=`f`; int literals are `n`. Scientific notation is always float. C is int64 (portable max `2^63-1`); VM ints are unbounded.
 - **Map keys are type-strict**: `{1:0}` ≠ `{"1":0}` (`ft_eq`); `true` ≠ `1`. Convert keys with `Iv`/`Sv` consistently. VM literal insert can collapse `1`/`true` and `1`/`1.0` (PITFALLS #65) — do not mix those key types.
-- **`Y` type codes**: `Y(2)=="n"`, `Y(2.0)=="f"`; float boxing in the JS backend is an open gap (VM/C are the reference).
+- **`Y` type codes**: `Y(2)=="n"`, `Y(2.0)=="f"`; float boxing is aligned across VM/C/JS (`FT_fl`, `test_floatbox`) — residual is text-form only (`JsonP("2.0")` keeps `Y`=`f` but prints `2`; assert on `Y`/values, not printed floats).
 - **`Guard(expr, fallback)` is a special form**: `expr` must be inline (it is thunked); the fallback is evaluated eagerly and outside the catch.
 - **Index/key miss throws**: `xs[99]`→out of range, `d["nope"]`→key not found; defaulting read is `G(d,k,def)`, presence is `H(d,k)`.
 - **`Rg`**: `Rg(n)`→`[0..n)`, `Rg(a,b)`→`[a..b)` (Python `range`, end-exclusive, no step).

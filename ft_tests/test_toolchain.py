@@ -484,6 +484,46 @@ def test_release_runbook():
     assert "RELEASE_RUNBOOK" in contrib, "CONTRIBUTING must link RELEASE_RUNBOOK"
 
 
+# ---- live-doc stale-gap claims (public status honesty) ----------------------
+
+def test_no_stale_backend_gap_claims():
+    """Live docs must not restate FIXED backend gaps as open.
+
+    2026-12-25 probes confirmed VM≡JS on float boxing / map-key strictness /
+    FT_idx miss-throw, and C covers 142/142 builtins — but AGENT_CARD /
+    PITFALLS / NUMPOLICY / ACCEPTANCE_ECOSYSTEM still claimed them open.
+    Historical release notes (RELEASE_*, CHANGELOG) keep their original text.
+    """
+    banned = {
+        "AGENT_CARD.md": [
+            "float boxing in the JS backend is an open gap",
+        ],
+        "PITFALLS.md": [
+            "JS float boxing is still an open gap",
+            "are VM-only",
+        ],
+        "NUMPOLICY.md": [
+            "JS Map 端到端未完",
+            "codegen 路由到 `FT_idx` 未完成",
+        ],
+        "ACCEPTANCE_ECOSYSTEM.md": [
+            "12 个 VM-only builtin",
+        ],
+    }
+    for name, needles in banned.items():
+        text = (ROOT / "ft_docs" / name).read_text(encoding="utf-8")
+        for needle in needles:
+            assert needle not in text, f"{name} still claims stale gap {needle!r}"
+    # NUMPOLICY §5 must record the four items as fixed
+    num = (ROOT / "ft_docs" / "NUMPOLICY.md").read_text(encoding="utf-8")
+    for needle in ("211 JS", "214 codegen", "216 差分", "FIXED"):
+        assert needle in num, f"NUMPOLICY §5 missing {needle!r}"
+    # LIMITS remains the source of truth for L2/L3/L6
+    lim = (ROOT / "ft_docs" / "LIMITS.md").read_text(encoding="utf-8")
+    for needle in ("L2", "L3", "L6", "FIXED"):
+        assert needle in lim, f"LIMITS.md missing {needle!r}"
+
+
 # ---- ROADMAP30 status column (batch verify) --------------------------------
 
 def test_roadmap30_status_column_fully_checked():

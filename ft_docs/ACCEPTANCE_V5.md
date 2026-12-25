@@ -45,7 +45,7 @@
 
 1. **VM map-key collapse quirk** `{1:true}` / `{1:1.0}` (Python `dict` insertion); lookup is `ft_eq`-strict. Not fixed. (L1)
 2. **`JsonP("2.0")`** float-form display vs JSON expectations differ. (L5)
-3. **C builtin subset** — 12 VM-only builtins refused at compile time (`C_LIMITS.md`). (L6)
+3. **C builtin subset** — 12 VM-only builtins refused at compile time (`C_LIMITS.md`). (L6) — *归档后已修（1.4.6 起 142/142），见 `LIMITS.md` L6 **FIXED**。*
 4. JS float boxing (242) + JS map-key folding (157) open. (L2, L3) — *归档后已修，见 `LIMITS.md` L2/L3 **FIXED**。*
 5. **L7 policy (pinned, not fixed):** missing `d[k]` is a VM error; JS currently diverges.
    Generators must use `G(d,k,default)`. Unification is out of scope for 1.3.x.

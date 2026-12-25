@@ -31,7 +31,7 @@ JSON 数字 `2.5` 往返无损；**仅整值 float 文本形式不保**（类型
 ## 2. Map 键
 
 - 键相等使用 **ft_eq 类型严格**：`1` ≠ `"1"`，`true` ≠ `1`
-- `{1:0}` 与 `{"1":0}` 为两个键（VM/C 已如此；JS Map 端到端未完）
+- `{1:0}` 与 `{"1":0}` 为两个键（VM/C/JS 三后端一致：`FT_map`→`Map` + `ft_eq`，LIMITS L2 **FIXED**）
 - **VM 字面量插入 quirk**：map 字面量落到 Python `dict`，`{1:true, true:9}` 会**合并成一项**
   （`hash(1)==hash(True)`），`1` 与 `1.0` 同样合并——尽管 `ft_eq` 认为它们不同键。
   勿在同一 map 里混用数字键与布尔键（或 int 与 float 键）；先 `Iv`/`Sv`/`Bv` 统一类型。
@@ -46,7 +46,7 @@ JSON 数字 `2.5` 往返无损；**仅整值 float 文本形式不保**（类型
 | `xs[99]` | 抛 `index get: out of range` |
 | `G(d,k,def)` | 返回默认（缺省为 `null`），不抛 |
 
-JS 运行时已部分落地；**codegen 路由到 `FT_idx` 未完成**。
+三后端一致：miss 抛 `index get: key not found`、越界抛 `index get: out of range`（JS codegen 已路由 `FT_idx`，LIMITS L7 probe-verified）。
 
 ## 4. 遍历
 
@@ -60,10 +60,12 @@ JS 运行时已部分落地；**codegen 路由到 `FT_idx` 未完成**。
 
 ## 5. 已知缺口（截至本轮）
 
-- 211 JS `FT_map`→`Map` 端到端
+全部已修（2026-12-25 探针复核）：
+
+- ~~211 JS `FT_map`→`Map` 端到端~~ **FIXED**（LIMITS L2；`{1:0}` ≢ `{"1":0}` VM≡JS）
 - ~~212–213 JS float 装箱~~ **242 已实现**（`FT_fl`，见 §1；残差仅 JsonP("2.0") 文本形式）
-- 214 codegen 索引路由到 `FT_idx`
-- 216 差分全绿验证
+- ~~214 codegen 索引路由到 `FT_idx`~~ **FIXED**（缺键抛 `index get: key not found`，VM≡JS）
+- ~~216 差分全绿验证~~ **FIXED**（`run_diff` **50/50**）
 
 C 后端在 211–214 上已是金标准；242 装箱后 JS float 标签/运算与 VM 对齐。JsonP("2.0") 文本残差见 §1。
 
