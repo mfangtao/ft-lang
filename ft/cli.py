@@ -1224,6 +1224,54 @@ def cmd_debug(args: argparse.Namespace) -> int:
     return debug_run(args.file, breaks=breaks, argv=prog_args)
 
 
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Rerun a .ft file whenever its sources change (poll-based)."""
+    from .watch import watch_loop
+    path = Path(args.file)
+    if _is_pack(path):
+        print("ft watch does not support packs; unpack first", file=sys.stderr)
+        return 1
+    if not path.is_file():
+        print(f"ft error: entry not found: {args.file}", file=sys.stderr)
+        return 1
+    # argparse REMAINDER swallows options after the file positional, so
+    # pull `-i SEC` / `--interval SEC` out of the remainder by hand;
+    # everything else is passed to the program as Argv().
+    interval = getattr(args, "interval", None)
+    if interval is None:
+        interval = 0.3
+    prog_args: list = []
+    rest = list(getattr(args, "args", None) or [])
+    i = 0
+    try:
+        while i < len(rest):
+            tok = rest[i]
+            if tok in ("-i", "--interval") and i + 1 < len(rest):
+                interval = float(rest[i + 1])
+                i += 1
+            elif tok.startswith("--interval="):
+                interval = float(tok.split("=", 1)[1])
+            elif tok.startswith("-i") and len(tok) > 2:
+                try:
+                    interval = float(tok[2:])
+                except ValueError:
+                    prog_args.append(tok)
+            else:
+                prog_args.append(tok)
+            i += 1
+    except ValueError:
+        print("ft error: bad --interval (expected seconds, e.g. 0.3)",
+              file=sys.stderr)
+        return 1
+    if interval <= 0:
+        print("ft error: --interval must be > 0", file=sys.stderr)
+        return 1
+    try:
+        return watch_loop(args.file, prog_args, interval=interval)
+    except KeyboardInterrupt:
+        return 0
+
+
 def cmd_cover(args: argparse.Namespace) -> int:
     """Run a .ft file once and report per-file line coverage."""
     from .cover import cover_file
@@ -1646,6 +1694,17 @@ def main(argv=None) -> int:
     p.add_argument("args", nargs=argparse.REMAINDER,
                    help="arguments exposed to the program as Argv()")
     p.set_defaults(func=cmd_debug)
+
+    p = sub.add_parser("watch",
+                       help="rerun .ft when its sources change (poll)")
+    p.add_argument("file")
+    p.add_argument("-i", "--interval", type=float, default=None,
+                   metavar="SEC",
+                   help="poll interval seconds (default 0.3; also accepted "
+                        "after the file)")
+    p.add_argument("args", nargs=argparse.REMAINDER,
+                   help="arguments exposed to the program as Argv()")
+    p.set_defaults(func=cmd_watch)
 
     p = sub.add_parser("cover",
                        help="run .ft once and report line coverage")

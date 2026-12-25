@@ -21,7 +21,7 @@
 | 68 | `ft fmt --check` | CI 退出码 | ✅ |
 | 69 | `ft test` 断言运行器 | Assert 汇总 | ✅ |
 | 70 | 诊断码表（E001…） | 文档+稳定字符串 | ✅ DIAG_CODES |
-| 71 | `ft watch` 文件监听重跑 | 可选，超时可降级 | 待 |
+| 71 | `ft watch` 文件监听重跑 | 可选，超时可降级 | ✅ 2026-12-25 `ft/watch.py` 轮询 entry+I 导入闭包，test_watch 18 项 |
 | 72 | Shell 补全脚本（可选） | bash/ps 各一份 | 待 |
 
 ## 批次 D3 — 库与 IO（73–78）

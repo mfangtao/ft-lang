@@ -27,6 +27,7 @@ python -m ft lsp --stdio        # 同上（显式 stdio，便于编辑器配置�
 python -m ft repl               # 交互解释器（持久会话；:help :load :quit）
 python -m ft debug file.ft      # 行级调试器：断点/步进（-b LINE；(ft-debug) 提示符 c n s bt p l b d q h）
 python -m ft cover file.ft      # 行覆盖率：跑一次出报告（--min PCT 不达标退出 1；含 I 导入按文件分行号）
+python -m ft watch file.ft      # 源码变更自动重跑（轮询 entry + I 导入闭包 mtime/size；-i SEC 默认 0.3；程序报错不退出，Ctrl+C 停）
 python -m ft rename OLD NEW [paths...]   # 作用域感知改名（模块级跨文件；局部/字段/标签不误伤；--dry 预览）
 python -m ft rename --anchor a1 NEW [paths...]  # 按稳定锚点 #a1 定位再改名（锚点保留在定义上）
 python -m ft deps [entry] [--dir D]      # 本地路径导入锁定 + 重复依赖检测（--lock 写 ft.lock；默认校验 mismatch/stale/重复并 exit 1；--list 只列；--json）

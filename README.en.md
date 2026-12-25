@@ -57,6 +57,7 @@ python -m ft nativevm ft_examples/hello.ft # → native exe via ftvm
 python -m ft repl
 python -m ft debug ft_examples/fib.ft -b 1 # line debugger: breakpoints/step ((ft-debug) prompt)
 python -m ft cover ft_examples/fib.ft      # line coverage report (--min PCT gates CI)
+python -m ft watch ft_examples/fib.ft      # auto-rerun on source change (-i SEC poll interval)
 python -m ft index ft_examples --find sort  # retrieval index: summaries + inverted terms + symbols (--json / -o)
 python -m ft changelog --check               # changelog: list releases / --from-git release-notes draft / --check pre-release gate
 ```
