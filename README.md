@@ -58,6 +58,7 @@ python -m ft repl
 python -m ft debug ft_examples/fib.ft -b 1 # 行级调试：断点/步进（(ft-debug) 提示符）
 python -m ft cover ft_examples/fib.ft      # 行覆盖率报告（--min PCT 可作 CI 门）
 python -m ft index ft_examples --find sort  # 检索索引：摘要 + 倒排词 + 符号表（--json / -o）
+python -m ft changelog --check               # 变更日志：版本列表 / --from-git 起草发行说明 / --check 发版前门禁
 ```
 
 ## 1.4.6 能力一览

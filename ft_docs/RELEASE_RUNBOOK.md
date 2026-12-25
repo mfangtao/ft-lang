@@ -31,6 +31,8 @@
 1. **CHANGELOG**
    - 把 `## Unreleased`（或未归档条目）收成 `## X.Y.Z — YYYY-MM-DD (主题)`；
    - 与本轮交付一致（工具链 / 语言面 / 修复 / 文档），勿写空话。
+   - 起草可用 `python -m ft changelog --from-git [TAG..HEAD]`（按 conventional 提交自动分组出 Markdown 草稿，`--release X --date D`）；
+   - 改完用 `python -m ft changelog --check` 自检：顶部版本必须等于 `ft/version.py`、无重复版本、条目非空、顶部带日期（不满足 exit 1）。
 2. **版本号**
    ```powershell
    # 编辑 ft/version.py

@@ -1374,6 +1374,72 @@ def cmd_index(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_changelog(args: argparse.Namespace) -> int:
+    """Release history from CHANGELOG.md or a git-log notes draft."""
+    import json as _json
+    from .version import __version__ as _cur_version
+    from .changelog import build_draft, check_changelog, find_release, \
+        parse_changelog, releases_to_json, render_list
+
+    def emit(text: str) -> None:
+        try:
+            sys.stdout.write(text + "\n")
+        except UnicodeEncodeError:
+            sys.stdout.buffer.write((text + "\n").encode("utf-8"))
+
+    def finish(text: str) -> int:
+        if args.output:
+            Path(args.output).write_text(text if text.endswith("\n")
+                                         else text + "\n", encoding="utf-8")
+            print(f"wrote {args.output}")
+        else:
+            emit(text.rstrip("\n"))
+        return 0
+
+    if args.from_git is not None:
+        draft = build_draft(args.dir, args.from_git or None,
+                            release=args.release, date=args.date,
+                            title=args.title, bump=args.bump)
+        if args.json:
+            return finish(_json.dumps(draft, indent=2, sort_keys=True,
+                                      ensure_ascii=False))
+        return finish(draft["markdown"])
+
+    path = Path(args.file)
+    if not path.is_file():
+        raise FTError(f"changelog: no such file: {args.file}")
+    text = path.read_text(encoding="utf-8", errors="replace")
+    releases = parse_changelog(text)
+
+    if args.check:
+        issues = check_changelog(releases)
+        if args.json:
+            emit(_json.dumps({"ok": not issues, "issues": issues,
+                              "top": releases[0]["version"] if releases else None,
+                              "current": _cur_version},
+                             indent=2, sort_keys=True, ensure_ascii=False))
+        elif issues:
+            emit(f"changelog issues: {len(issues)}")
+            for msg in issues:
+                emit(f"  ! {msg}")
+        else:
+            emit(f"changelog ok: {len(releases)} release(s), top {releases[0]['version']}")
+        return 1 if issues else 0
+
+    if args.version is not None:
+        rel = find_release(releases, args.version)
+        if rel is None:
+            raise FTError(f"changelog: release not found: {args.version}")
+        if args.json:
+            return finish(_json.dumps(rel, indent=2, sort_keys=True,
+                                      ensure_ascii=False))
+        return finish(rel["notes"])
+
+    if args.json:
+        return finish(releases_to_json(releases))
+    return finish(render_list(releases, limit=args.limit))
+
+
 def main(argv=None) -> int:
     from .version import __version__
     ap = argparse.ArgumentParser(prog="ft", description="FT language toolchain")
@@ -1614,6 +1680,31 @@ def main(argv=None) -> int:
     p.add_argument("--limit", type=int, default=20,
                    help="max hits / files listed (default 20)")
     p.set_defaults(func=cmd_index)
+
+    p = sub.add_parser("changelog",
+                       help="release history from CHANGELOG.md / git notes draft")
+    p.add_argument("file", nargs="?", default="CHANGELOG.md",
+                   help="changelog file (default CHANGELOG.md)")
+    p.add_argument("--version", dest="version", default=None, metavar="VER",
+                   help="show one release section from FILE")
+    p.add_argument("--json", action="store_true", help="JSON output")
+    p.add_argument("--limit", type=int, default=20,
+                   help="max releases listed (default 20)")
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 if FILE is inconsistent with ft.version")
+    p.add_argument("--from-git", nargs="?", const="", default=None,
+                   metavar="RANGE",
+                   help="draft release notes from git log (default: last tag..HEAD)")
+    p.add_argument("--release", default=None, metavar="VER",
+                   help="draft version heading (default: next patch)")
+    p.add_argument("--date", default=None, metavar="YYYY-MM-DD",
+                   help="draft date (default: today)")
+    p.add_argument("--title", default="", help="draft title in parentheses")
+    p.add_argument("--bump", choices=["major", "minor", "patch"], default="patch",
+                   help="bump part for the default draft version (default patch)")
+    p.add_argument("--dir", default=".", help="git repo dir for --from-git")
+    p.add_argument("-o", "--output", metavar="FILE", help="write output to FILE")
+    p.set_defaults(func=cmd_changelog)
 
     args = ap.parse_args(argv)
     try:

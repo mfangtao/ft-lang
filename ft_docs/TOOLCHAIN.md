@@ -32,6 +32,9 @@ python -m ft rename --anchor a1 NEW [paths...]  # 按稳定锚点 #a1 定位再�
 python -m ft deps [entry] [--dir D]      # 本地路径导入锁定 + 重复依赖检测（--lock 写 ft.lock；默认校验 mismatch/stale/重复并 exit 1；--list 只列；--json）
 python -m ft index [paths...] [--json] [-o FILE]   # 检索用程序索引：逐文件摘要（行数/F·R 签名+文档注释）+ 倒排词表（标识符、下划线/驼峰子词、注释词，停用词剔除）+ 符号表（名→定义点）；确定性 JSON（sort_keys、无时间戳）
 python -m ft index [paths...] --find QUERY [--limit N]  # 检索：按命中词数 + 符号名加权（精确 6 > 子词 4 > 前缀 2 > 子串 1）排序，列出命中文件与符号（--json 出 hits 数组）
+python -m ft changelog [FILE]            # 变更日志汇总：解析 CHANGELOG.md 列版本（--version X 单节 / --json / --limit / -o）
+python -m ft changelog --check [FILE]    # 发版前门禁：顶部版本须等于 ft/version.py、无重复版本、条目非空、顶部带日期（不满足 exit 1）
+python -m ft changelog --from-git [RANGE]  # 从 git log 起草发行说明：默认最近 tag..HEAD，conventional 提交按类分组（--release/--date/--title/--bump/--dir/--json）
 python ft/dist/ft.pyz run file.ft   # zipapp，仅需 Python3
 ```
 

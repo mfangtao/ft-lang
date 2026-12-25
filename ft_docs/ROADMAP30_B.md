@@ -2,7 +2,7 @@
 
 与 `ROADMAP30.md`（语言核心+工具链）互补。统筹验收同前。
 
-> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。#33 于同日完成 → **19 ✅ / 11 待**；#34 于同日完成 → **20 ✅ / 10 待**；#39 于同日完成 → **21 ✅ / 9 待**；#40 于同日完成 → **22 ✅ / 8 待**；#41 于同日完成 → **23 ✅ / 7 待**；#42 于同日完成 → **24 ✅ / 6 待**；#44 于 2026-12-25 完成 → **25 ✅ / 5 待**；#45 于 2026-12-25 完成 → **26 ✅ / 4 待**；#50 于 2026-12-25 完成 → **27 ✅ / 3 待**；#53 于 2026-12-25 完成 → **28 ✅ / 2 待**；#54 于 2026-12-25 完成 → **29 ✅ / 1 待**。
+> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。#33 于同日完成 → **19 ✅ / 11 待**；#34 于同日完成 → **20 ✅ / 10 待**；#39 于同日完成 → **21 ✅ / 9 待**；#40 于同日完成 → **22 ✅ / 8 待**；#41 于同日完成 → **23 ✅ / 7 待**；#42 于同日完成 → **24 ✅ / 6 待**；#44 于 2026-12-25 完成 → **25 ✅ / 5 待**；#45 于 2026-12-25 完成 → **26 ✅ / 4 待**；#50 于 2026-12-25 完成 → **27 ✅ / 3 待**；#53 于 2026-12-25 完成 → **28 ✅ / 2 待**；#54 于 2026-12-25 完成 → **29 ✅ / 1 待**；#59 于 2026-12-25 完成 → **30 ✅ / 0 待**。
 
 ## 批次 C1 — 并发与性能（31–36）
 
@@ -56,8 +56,8 @@
 | 56 | 语言规格 PDF/MD 冻结版 | v1.2 规格 | ✅ `ft_docs/SPEC.md`（MD 现行规范 + BREAKING 版本化；PDF 未出） |
 | 57 | 发布单页官网 HTML | 可打开演示 | ✅ `site/` 文档站（index/docs/api 等） |
 | 58 | Windows 便携包 ft-portable.zip | 一键 run | ✅ `dist/ft-portable.zip` + `ft_bench/build_portable.py`（taps 追踪资产） |
-| 59 | 变更日志自动化 `ft changelog` | 从 git/文件汇总 | 待 |
-| 60 | 总验收 v2 `acceptance2.py` | 覆盖 31–59 关键项 | ✅ `ft_bench/acceptance2.py`（**72/72**） |
+| 59 | 变更日志自动化 `ft changelog` | 从 git/文件汇总 | ✅ `ft/changelog.py` + CLI `ft changelog [FILE]`（`CHANGELOG.md` 解析：版本/日期/主题/条目/续行/`[vX]` 与 `Unreleased` 标题/纯散文旧条目单条回退；`--version X` 单节、`--json` 确定性 JSON、`--limit`；`--check` 发版前门禁：顶部版本==`ft/version.py`、无重复版本、条目非空、顶部须带日期，本仓 `CHANGELOG.md` 实测通过）；`--from-git [RANGE]` 从 `git log` 汇总（默认最近 tag..HEAD、跳 merge；conventional `type(scope): desc` 分组 Features/Fixes/Performance/Refactor/Docs/Tests/Build & CI/Maintenance/Other，非 conventional 保整句进 Other；`--release/--date/--title/--bump/--dir`，`--json` 出 commits/groups/markdown）；`test_changelog` **38 项**挂 acceptance2 |
+| 60 | 总验收 v2 `acceptance2.py` | 覆盖 31–59 关键项 | ✅ `ft_bench/acceptance2.py`（**73/73**） |
 
 ## 执行约定
 
