@@ -58,7 +58,7 @@
 |---|---|---|---|
 | 28 | 官网式 README 快速开始（5 分钟） | 新人能跑通 | ✅ README「5 分钟上手」+ README.en Quick start |
 | 29 | 语言规范冻结 v1.2 + 变更日志 | SPEC 与实现一致 | ✅ `ft_docs/SPEC.md`（随实现同步至 1.4.7/FtVer）+ `CHANGELOG.md` |
-| 30 | `acceptance.py` 扩到覆盖以上新能力 | 全绿+报告 | ✅ `ft_bench/acceptance2.py` **69/69**（含 LSP/rename/pack/cover/debug 等全部新能力测试） |
+| 30 | `acceptance.py` 扩到覆盖以上新能力 | 全绿+报告 | ✅ `ft_bench/acceptance2.py` **70/70**（含 LSP/rename/pack/cover/debug 等全部新能力测试） |
 
 ## 统筹规则
 

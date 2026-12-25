@@ -2,7 +2,7 @@
 
 与 `ROADMAP30.md`（语言核心+工具链）互补。统筹验收同前。
 
-> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。#33 于同日完成 → **19 ✅ / 11 待**；#34 于同日完成 → **20 ✅ / 10 待**；#39 于同日完成 → **21 ✅ / 9 待**；#40 于同日完成 → **22 ✅ / 8 待**；#41 于同日完成 → **23 ✅ / 7 待**；#42 于同日完成 → **24 ✅ / 6 待**。
+> 状态批量核实：**2026-12-24**（30 行逐项对照 live CLI/测试/文档勾选，18 ✅ / 12 待；证据见各状态格）。#33 于同日完成 → **19 ✅ / 11 待**；#34 于同日完成 → **20 ✅ / 10 待**；#39 于同日完成 → **21 ✅ / 9 待**；#40 于同日完成 → **22 ✅ / 8 待**；#41 于同日完成 → **23 ✅ / 7 待**；#42 于同日完成 → **24 ✅ / 6 待**；#44 于 2026-12-25 完成 → **25 ✅ / 5 待**。
 
 ## 批次 C1 — 并发与性能（31–36）
 
@@ -31,7 +31,7 @@
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
 | 43 | 模糊测试（随机 expr 不崩溃） | 1e3 随机程序基线 | ✅ `ft_bench/fuzz_small.py` + `fuzz_report.md`（0 crashes） |
-| 44 | 属性测试：fmt/check/run 不变量 | 假设库脚本 | 待 |
+| 44 | 属性测试：fmt/check/run 不变量 | 假设库脚本 | ✅ `ft_bench/proptest.py`（零依赖 mini hypothesis：`for_all` 种子确定性用例 + 贪心收缩 int/str/list/tuple）+ `ft_tests/test_props.py` **20 项**（P1–P8 程序语料：fmt 幂等/parse 保持/run 保持/check 保持、run 确定性/无裸异常、lint 幂等/有效源 no-op；P9–P11 token soup：check 不抛 / fmt 只抛 FTError / lint 幂等；+ 7 项引擎自测，含收缩到 `[50]`/`[0,0,0,0]`）挂 acceptance2 |
 | 45 | 跨后端差分测试套件 | 50 用例 VM/JS/C 输出一致 | 待（`run_diff` 已 **41/41**，未达 50） |
 | 46 | 覆盖率：核心语句均有测试 | 统计表 | ✅ `ft cover`（LineMap 行归因 + `--min` 门） |
 | 47 | 崩溃可读性：内部错误不 traceback 裸奔 | CLI 统一错误 | ✅ `ft error:` 统一前缀 + 行列定位（实测语法/运行错误零 traceback，exit 1） |
@@ -57,7 +57,7 @@
 | 57 | 发布单页官网 HTML | 可打开演示 | ✅ `site/` 文档站（index/docs/api 等） |
 | 58 | Windows 便携包 ft-portable.zip | 一键 run | ✅ `dist/ft-portable.zip` + `ft_bench/build_portable.py`（taps 追踪资产） |
 | 59 | 变更日志自动化 `ft changelog` | 从 git/文件汇总 | 待 |
-| 60 | 总验收 v2 `acceptance2.py` | 覆盖 31–59 关键项 | ✅ `ft_bench/acceptance2.py`（**69/69**） |
+| 60 | 总验收 v2 `acceptance2.py` | 覆盖 31–59 关键项 | ✅ `ft_bench/acceptance2.py`（**70/70**） |
 
 ## 执行约定
 
