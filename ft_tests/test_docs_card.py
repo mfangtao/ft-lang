@@ -156,15 +156,26 @@ class TestDocsCard(unittest.TestCase):
         self.assertIn("ft doc", err.getvalue())
 
     def test_cli_subprocess_is_utf8_and_fits_page(self):
-        r = subprocess.run(
-            [sys.executable, "-m", "ft", "docs", "--card"],
-            cwd=str(ROOT), capture_output=True,
-        )
-        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
-        out = r.stdout.decode("utf-8")
-        self.assertLessEqual(len(out), 8000)
-        self.assertIn(f"v{__version__}", out)
-        self.assertIn("Guard(expr, fallback)", out)
+        # both the ambient encoding and a legacy Windows codepage (cp1252 can
+        # encode · and —, so a plain sys.stdout.write would leak cp1252 bytes)
+        import os
+        for ioenc in (None, "cp1252"):
+            env = dict(os.environ)
+            if ioenc is None:
+                env.pop("PYTHONIOENCODING", None)
+            else:
+                env["PYTHONIOENCODING"] = ioenc
+            r = subprocess.run(
+                [sys.executable, "-m", "ft", "docs", "--card"],
+                cwd=str(ROOT), capture_output=True, env=env,
+            )
+            self.assertEqual(r.returncode, 0,
+                             f"[{ioenc}] {r.stderr.decode('utf-8', 'replace')}")
+            out = r.stdout.decode("utf-8")
+            self.assertEqual(out, C.build_card(), f"[{ioenc}] bytes drifted")
+            self.assertLessEqual(len(out), 8000)
+            self.assertIn(f"v{__version__}", out)
+            self.assertIn("Guard(expr, fallback)", out)
 
 
 if __name__ == "__main__":

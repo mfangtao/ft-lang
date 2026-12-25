@@ -1171,10 +1171,15 @@ def cmd_docs(args: argparse.Namespace) -> int:
         Path(args.output).write_text(text, encoding="utf-8")
         print(f"wrote {args.output}")
     else:
+        # always UTF-8 on the wire: a legacy Windows codepage (cp1252) would
+        # otherwise emit cp1252 bytes for the card's · and — characters
         try:
+            buf = sys.stdout.buffer
+        except AttributeError:
             sys.stdout.write(text)
-        except UnicodeEncodeError:
-            sys.stdout.buffer.write(text.encode("utf-8"))
+        else:
+            buf.write(text.encode("utf-8"))
+            buf.flush()
     return 0
 
 
