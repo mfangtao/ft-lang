@@ -36,6 +36,8 @@ python -m ft index [paths...] --find QUERY [--limit N]  # 检索：按命中词�
 python -m ft changelog [FILE]            # 变更日志汇总：解析 CHANGELOG.md 列版本（--version X 单节 / --json / --limit / -o）
 python -m ft changelog --check [FILE]    # 发版前门禁：顶部版本须等于 ft/version.py、无重复版本、条目非空、顶部带日期（不满足 exit 1）
 python -m ft changelog --from-git [RANGE]  # 从 git log 起草发行说明：默认最近 tag..HEAD，conventional 提交按类分组（--release/--date/--title/--bump/--dir/--json）
+python -m ft completion bash               # 打印 bash 补全脚本（子命令/pkg 动词/逐命令 flag；重定向到 bash-completion 目录安装；检入副本 completions/ft.bash）
+python -m ft completion powershell         # 打印 PowerShell 补全脚本（-Native 注册；自动移除遮蔽的 ft→Format-Table 别名；flag 补全需 pwsh 7+，5.1 仍补子命令/文件；检入副本 completions/ft.ps1）
 python ft/dist/ft.pyz run file.ft   # zipapp，仅需 Python3
 ```
 

@@ -111,6 +111,7 @@ for _mod in (
     "ft_tests.test_index",
     "ft_tests.test_changelog",
     "ft_tests.test_watch",
+    "ft_tests.test_completion",
 ):
     add(_mod.replace("ft_tests.", ""), [PY, "-m", _mod])
 

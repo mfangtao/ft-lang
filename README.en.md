@@ -60,6 +60,7 @@ python -m ft cover ft_examples/fib.ft      # line coverage report (--min PCT gat
 python -m ft watch ft_examples/fib.ft      # auto-rerun on source change (-i SEC poll interval)
 python -m ft index ft_examples --find sort  # retrieval index: summaries + inverted terms + symbols (--json / -o)
 python -m ft changelog --check               # changelog: list releases / --from-git release-notes draft / --check pre-release gate
+python -m ft completion bash                 # print shell completion script (bash / powershell)
 ```
 
 ## 1.4.6 at a glance

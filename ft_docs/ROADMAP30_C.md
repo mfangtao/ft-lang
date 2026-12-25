@@ -22,7 +22,7 @@
 | 69 | `ft test` 断言运行器 | Assert 汇总 | ✅ |
 | 70 | 诊断码表（E001…） | 文档+稳定字符串 | ✅ DIAG_CODES |
 | 71 | `ft watch` 文件监听重跑 | 可选，超时可降级 | ✅ 2026-12-25 `ft/watch.py` 轮询 entry+I 导入闭包，test_watch 18 项 |
-| 72 | Shell 补全脚本（可选） | bash/ps 各一份 | 待 |
+| 72 | Shell 补全脚本（可选） | bash/ps 各一份 | ✅ 2026-12-25 `ft completion bash\|powershell`（生成器走 `build_parser()` 真源；`completions/ft.bash`+`ft.ps1` 检入 + 新鲜度测试；ps 处理 `ft`→Format-Table 别名冲突，`-Native` 注册；test_completion 29 项） |
 
 ## 批次 D3 — 库与 IO（73–78）
 

@@ -1488,7 +1488,19 @@ def cmd_changelog(args: argparse.Namespace) -> int:
     return finish(render_list(releases, limit=args.limit))
 
 
-def main(argv=None) -> int:
+def cmd_completion(args) -> int:
+    from .completion import emit
+    text = emit(args.shell, build_parser())
+    buf = getattr(sys.stdout, "buffer", None)
+    if buf is not None:
+        buf.write(text.encode("utf-8"))
+        buf.flush()
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
     from .version import __version__
     ap = argparse.ArgumentParser(prog="ft", description="FT language toolchain")
     ap.add_argument("-V", "--version", action="version", version=f"ft {__version__}")
@@ -1765,6 +1777,18 @@ def main(argv=None) -> int:
     p.add_argument("-o", "--output", metavar="FILE", help="write output to FILE")
     p.set_defaults(func=cmd_changelog)
 
+    p = sub.add_parser(
+        "completion",
+        help="print a shell completion script (bash / powershell)")
+    p.add_argument("shell", choices=("bash", "powershell"),
+                   help="shell dialect to emit")
+    p.set_defaults(func=cmd_completion)
+
+    return ap
+
+
+def main(argv=None) -> int:
+    ap = build_parser()
     args = ap.parse_args(argv)
     try:
         return args.func(args)
