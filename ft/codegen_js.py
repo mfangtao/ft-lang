@@ -605,7 +605,14 @@ function FT_cmp3(a,b){
   if(ta==="string"&&tb==="string") return a<b?-1:(a>b?1:0);
   if(Array.isArray(a)&&Array.isArray(b)){
     const n=a.length<b.length?a.length:b.length;
-    for(let i=0;i<n;i++){ const c=FT_cmp3(a[i],b[i]); if(c!==0) return c; }
+    for(let i=0;i<n;i++){
+      // equality first: equal map/record/null elements must not throw
+      // (VM/Python list cmp tests == before attempting <)
+      if(FT_eq(a[i],b[i])) continue;
+      const c=FT_cmp3(a[i],b[i]);
+      // cross-type numerics (1 vs true) order equal while FT_eq says unequal
+      if(c!==0) return c;
+    }
     return a.length<b.length?-1:(a.length>b.length?1:0);
   }
   throw new Error("cannot compare "+FT_tname(a)+" and "+FT_tname(b));

@@ -126,6 +126,17 @@ CASES = [
     ("closure_escape",
      "F mk(k){f=()=>k f}\nF main(){g=mk(5) h=mk(9) O(g()) O(h()) O(mk(7)()) O(g())}"),
     ("srtk", 'F main(){O(SrtK([3,1,2],(x)=>x)) O(SrtK(["bb","a","ccc"],(x)=>Z(x))) O(SrtK([1,2,3,4],(x)=>0))}'),
+    # deciding-operand &&/|| + list lexicographic compare (cmp_values list branch)
+    ("andor_decide",
+     'F land(a,b)=a&&b\nF lor(a,b)=a||b\n'
+     'F main(){O(land(0,5)) O(land(2,5)) O(lor(0,5)) O(lor(2,5)) '
+     'O(Y(land(2,5))) O(land("",5)) O(lor("x","y")) O(land(null,5))}'),
+    ("listcmp_runtime",
+     'F lt(a,b)=a<b\n'
+     'F main(){O(lt([1,2],[1,3])) O(lt([2],[1,3])) O(lt([1,2],[1,2])) '
+     'O(lt(["a"],["b"])) O(lt([[1]],[[2]])) O(lt([1],[1,0])) '
+     'O(lt([{"a":1}],[{"a":1}])) O(lt([null],[null])) O(lt([1],[true,0])) '
+     'O(Srt([[2],[1,0],[true]]))}'),
     ("match", 'F main(){O(Match("hello","h*o")) O(Match("hello","h?llo")) O(Match("abc","a?c")) O(Match("abc","b*")) O(Match("","*")) O(Match("","?"))}'),
     ("jsons", r'F main(){O(JsonS(1)) O(JsonS(1.5)) O(JsonS(3.0)) O(JsonS(true)) O(JsonS(null)) O(JsonS("a\"b")) O(JsonS([1,2,[3]])) O(JsonS({"b":1,"a":2}))}'),
     ("jsonp", r'F main(){O(Y(JsonP("1"))) O(Y(JsonP("1.5"))) O(JsonS(JsonP("{\"b\":1,\"a\":[1,2]}"))) O(JsonS(JsonP("[true,false,null,3.5]")))}'),

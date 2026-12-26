@@ -434,7 +434,12 @@ static int v_cmp3(Value a, Value b) {
         List* x = (List*)a.p; List* y = (List*)b.p;
         int64_t n = x->n < y->n ? x->n : y->n, i;
         for (i = 0; i < n; i++) {
+            /* equality first: equal map/record/null elements must not die
+               (VM/Python list cmp tests == before attempting <) */
+            if (v_eq(x->it[i], y->it[i])) continue;
             int c = v_cmp3(x->it[i], y->it[i]);
+            /* cross-type numerics (1 vs true, 1 vs 1.0) compare equal here
+               while v_eq says unequal — Python == treats them equal → continue */
             if (c != 0) return c;
         }
         return x->n < y->n ? -1 : (x->n > y->n ? 1 : 0);
@@ -3162,24 +3167,18 @@ class CGen:
         if isinstance(n, A.BinOp):
             op = n.op
             if op in ("&&", "||"):
-                # short-circuit (parity with VM)
+                # short-circuit returning the deciding operand (VM/Python and/or)
                 l = self.gen_expr(n.left)
+                self.w("Value %s;" % t)
                 if op == "&&":
-                    self.w("Value %s;" % t)
-                    self.w("if (!v_truthy(%s)) { %s = v_boo(0); } else {" % (l, t))
-                    self.indent += 1
-                    r = self.gen_expr(n.right)
-                    self.w("%s = v_boo(v_truthy(%s));" % (t, r))
-                    self.indent -= 1
-                    self.w("}")
+                    self.w("if (!v_truthy(%s)) { %s = %s; } else {" % (l, t, l))
                 else:
-                    self.w("Value %s;" % t)
-                    self.w("if (v_truthy(%s)) { %s = v_boo(1); } else {" % (l, t))
-                    self.indent += 1
-                    r = self.gen_expr(n.right)
-                    self.w("%s = v_boo(v_truthy(%s));" % (t, r))
-                    self.indent -= 1
-                    self.w("}")
+                    self.w("if (v_truthy(%s)) { %s = %s; } else {" % (l, t, l))
+                self.indent += 1
+                r = self.gen_expr(n.right)
+                self.w("%s = %s;" % (t, r))
+                self.indent -= 1
+                self.w("}")
                 return t
             l = self.gen_expr(n.left)
             r = self.gen_expr(n.right)

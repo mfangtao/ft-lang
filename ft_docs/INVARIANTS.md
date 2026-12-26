@@ -25,7 +25,7 @@ purpose, update this file and the listed tests in the same commit.
 | 17 | Every runtime error carries `line:col` (and checker diags carry a stable `E`/`W` code). | `test_stdlib.test_error_has_position`, `test_stdlib.test_div0_position` |
 | 18 | `ft fmt` is idempotent (`fmt(fmt(x))==fmt(x)`) and always re-parses to the same AST. | `test_fmt.check` helper, `test_fmt.test_one_liner`, `test_prec.test_semantics_unchanged` |
 | 19 | File/JSON/time builtins agree across backends: `Read` missing → `null`; `JsonS` key order is sorted; `Now` is Unix seconds. | `test_io_time.test_read_missing_null`, `test_io_time.test_jsons_stable_key_order`, `test_io_time.test_now_fmttime_since` |
-| 20 | The three backends (VM, JS, C) print identical stdout for the 50 differential programs. | `test_diff_backend.test_js_matches_vm`, `test_diff_backend.test_c_matches_vm`, `ft_bench/run_diff.py` |
+| 20 | The three backends (VM, JS, C) print identical stdout for the 52 differential programs. | `test_diff_backend.test_js_matches_vm`, `test_diff_backend.test_c_matches_vm`, `ft_bench/run_diff.py` |
 
 ## Quick semantic notes (not numbered)
 

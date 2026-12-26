@@ -546,6 +546,32 @@ def test_div_num_provenance_not_flagged():
     assert not codes('F f(a:n)=a/2\nF main(){O(f(1)*2)}')
 
 
+# ---- && / || deciding-operand result type ----------------------------------
+def test_and_or_operand_type():
+    # the result IS one of the operands (Python and/or), not always bool:
+    # both sides same known type → that type (feeds E201/E203/E204 like a value)
+    assert "E201" in codes('F main(){x=1&&2 O(x+"s")}')   # int+str policy
+    d = diags_with('F main(){x=1&&2 O(x(1))}', "E203")
+    assert len(d) == 1 and "int" in d[0].message           # accurate type, not bool
+    assert "E204" in codes('F main(){x=1&&2 O(x[0])}')
+    # str||str types as str (str+num is the E201 num/str family)
+    assert "E201" in codes('F main(){x="a"||"b" O(x+1)}')
+    # bool&&bool still types as bool — bool+str coerces at runtime, no diag
+    assert not codes('F main(){x=true&&false O(x+"s")}')
+    # mixed / unknown operand types stay unknown (never flagged)
+    assert not codes('F main(){x=1&&"a" O(x)}')
+    assert not codes('F g(v)=v\nF main(){O(g(1&&2))}')
+
+
+def test_and_or_no_w201_on_args():
+    # `1&&2` is int, so passing it to an n-annotated param is clean
+    # (typed as bool before, which produced a spurious W201)
+    assert "W201" not in codes('F g(x:n)=x\nF main(){O(g(1&&2))}')
+    # ... while a str-annotated param still warns, and bool&&bool stays bool
+    assert "W201" in codes('F g(x:s)=x\nF main(){O(g(1&&2))}')
+    assert "W201" in codes('F g(x:n)=x\nF main(){O(g(true&&false))}')
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")

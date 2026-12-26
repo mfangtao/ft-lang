@@ -22,10 +22,13 @@ stmt     := x=expr | a,b=expr | x[i]=expr | x[i][j]=expr
           | break | continue | return | return expr | expr
 stmts    := stmt*                        # juxtaposed (spaces/newlines); NO semicolons
 expr     := 1 | 1.5 | 1e-3 | 2.5E2 | "s" | true | false | null | [1,2] | {k:v} | Pt{x:1,y:2}
-          | f(a,b) | x.y | x[i] | c?a:b | (a,b)=>expr | (expr)
+          | f(a,b) | x.y | x[i] | c?a:b | a&&b | a||b | (a,b)=>expr | (expr)
 ```
 
 - One line may hold several statements: `dx=a.x-b.x dy=a.y-b.y`
+- `a&&b` / `a||b` short-circuit and return the **deciding operand**
+  (`0&&5`→`0`, `2&&5`→`5`, `2||5`→`2`, `""&&x`→`""`) — never coerced to bool;
+  same behavior on VM/JS/C/native.
 - Whitespace before `(` or `[` starts a **new statement** — write `f(x)` / `x[i]` tightly.
   `xs=[1,2,3]` then `[4,5,6]` is two statements (bare list literal is a valid stmt).
 - Multiple returns: return a list `[a,b]` or record `R`, then `a,b=f()` destructures

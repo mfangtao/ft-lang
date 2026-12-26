@@ -1,4 +1,4 @@
-"""VM-only runner for the 50 differential programs (no pytest required)."""
+"""VM-only runner for the 52 differential programs (no pytest required)."""
 from __future__ import annotations
 
 import contextlib

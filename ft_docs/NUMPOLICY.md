@@ -65,7 +65,7 @@ JSON 数字 `2.5` 往返无损；**仅整值 float 文本形式不保**（类型
 - ~~211 JS `FT_map`→`Map` 端到端~~ **FIXED**（LIMITS L2；`{1:0}` ≢ `{"1":0}` VM≡JS）
 - ~~212–213 JS float 装箱~~ **242 已实现**（`FT_fl`，见 §1；残差仅 JsonP("2.0") 文本形式）
 - ~~214 codegen 索引路由到 `FT_idx`~~ **FIXED**（缺键抛 `index get: key not found`，VM≡JS）
-- ~~216 差分全绿验证~~ **FIXED**（`run_diff` **50/50**）
+- ~~216 差分全绿验证~~ **FIXED**（`run_diff` **52/52**）
 
 C 后端在 211–214 上已是金标准；242 装箱后 JS float 标签/运算与 VM 对齐。JsonP("2.0") 文本残差见 §1。
 

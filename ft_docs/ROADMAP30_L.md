@@ -31,7 +31,7 @@
 | 343 | invariants 并入 acceptance2 | 一行 | ✅ acceptance2 行 `run_invariants`（`run_invariants.py` 20 invariants） |
 | 344 | fuzz 并入 acceptance2 | 一行 | ✅ acceptance2 行 `fuzz_small --seed 50 --n 200`（本轮升 200） |
 | 345 | CRLF 已在 acceptance 确认 | 勾 | ✅ `test_crlf_paths` 挂 acceptance2（K 表 #314 同源） |
-| 346 | `doctor` 加 gate 摘要 | 输出 | ✅ `ft doctor` gates 段：run_diff 50 / invariants 20 / fuzz n=200 / acceptance2 full（`cmd_doctor`） |
+| 346 | `doctor` 加 gate 摘要 | 输出 | ✅ `ft doctor` gates 段：run_diff（动态计数，现 52） / invariants 20 / fuzz n=200 / acceptance2 full（`cmd_doctor`） |
 | 347 | 便携包/zipapp 重建 | 可 run | ✅ `ft/dist/ft.pyz` + `dist/ft-portable.zip`；`test_dist_artifacts_fresh` 防过期（K 表 #316/#317） |
 | 348 | CONTRIBUTING 装箱分发点 | 文档 | ✅ CONTRIBUTING 装箱/分发点 + Numeric/boxing policy 节（K 表 #328） |
 

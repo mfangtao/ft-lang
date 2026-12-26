@@ -817,6 +817,24 @@ static int cmp_values(Value a, Value b, int *ok) {
         if (a.u.s->n > b.u.s->n) return 1;
         return 0;
     }
+    if (a.t == VT_LST && b.t == VT_LST) {
+        /* lexicographic, mirroring Python list < : equality first so equal
+           map/record/null elements don't die; first unequal pair orders */
+        int64_t n = a.u.l->n < b.u.l->n ? a.u.l->n : b.u.l->n;
+        for (int64_t i = 0; i < n; i++) {
+            Value xi = a.u.l->it[i], yi = b.u.l->it[i];
+            if (ft_eq(xi, yi)) continue;
+            int ok2 = 1;
+            int c = cmp_values(xi, yi, &ok2);
+            /* cross-type numerics (1 vs true, 1 vs 1.0) order equal here
+               while ft_eq says unequal — Python == treats them equal */
+            if (!ok2) { *ok = 0; return 0; }
+            if (c) return c;
+        }
+        if (a.u.l->n < b.u.l->n) return -1;
+        if (a.u.l->n > b.u.l->n) return 1;
+        return 0;
+    }
     *ok = 0;
     return 0;
 }
@@ -984,8 +1002,10 @@ static Value binop(int32_t code, Value a, Value b) {
         if (code == B_LE) return make_bool(c <= 0);
         return make_bool(c >= 0);
     }
-    case B_AND: return make_bool(ft_truthy(a) && ft_truthy(b));
-    case B_OR:  return make_bool(ft_truthy(a) || ft_truthy(b));
+    /* deciding-operand semantics (VM/Python and/or); unreachable from the
+       current compiler (jump-lowered) but kept aligned as a safety net */
+    case B_AND: return ft_truthy(a) ? b : a;
+    case B_OR:  return ft_truthy(a) ? a : b;
     case B_IN: {
         if (b.t == VT_STR) {
             int64_t la;

@@ -86,8 +86,15 @@ def infer_type(n: A.Node) -> Optional[str]:
 
 
 def _binop_result_type(op: str, lt: Optional[str], rt: Optional[str]) -> Optional[str]:
-    if op in ("==", "!=", "<", ">", "<=", ">=", "&&", "||", "in"):
+    if op in ("==", "!=", "<", ">", "<=", ">=", "in"):
         return "bool"
+    if op in ("&&", "||"):
+        # deciding-operand (Python and/or): the result IS one of the operands —
+        # both sides known and equal → that type; anything else unknown
+        # (bool&&bool still types as bool)
+        if lt is not None and lt == rt:
+            return lt
+        return None
     if op == "+":
         if lt == "str" or rt == "str":
             return "str"

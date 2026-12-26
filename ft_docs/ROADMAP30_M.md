@@ -43,7 +43,7 @@
 | 380 | 陷阱卡 76–85 | 补 10 | ✅ PITFALLS **85 条**（K 表 #309 补 76–80 + L 表 #341 补 81–85） |
 | 381 | AGENT_CARD 复核 ≤8k | 长度 | ✅ `build_card()` 实测 **6751 字符**（预算 8000，超则 FTError）；`test_docs_card` 断言 |
 | 382 | CONTRIBUTING 装箱/解析分发点 | 文档 | ✅ CONTRIBUTING 装箱/分发点 + Numeric/boxing policy 节（K 表 #328 同源） |
-| 383 | `ft doctor` 全 gate | 输出 | ✅ `ft doctor` gates 段：run_diff 50 / invariants 20 / fuzz n=200 / acceptance2 full（`cmd_doctor`）（L 表 #346 同源） |
+| 383 | `ft doctor` 全 gate | 输出 | ✅ `ft doctor` gates 段：run_diff（动态计数，现 52） / invariants 20 / fuzz n=200 / acceptance2 full（`cmd_doctor`）（L 表 #346 同源） |
 | 384 | WASM 评估一页 | 文档 | ✅ `ft_docs/WASM.md`（评估/子集/9 程序）（L 表 #353 同源） |
 
 ## 批次 P5 — 生成与归档（385–390）

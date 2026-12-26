@@ -218,7 +218,7 @@ def _buildc_unknown_builtin() -> None:
 
 add_fn("buildc unknown builtin", _buildc_unknown_builtin)
 
-# ---- run_diff (50 differential programs on VM) ----------------------------
+# ---- run_diff (52 differential programs on VM) ----------------------------
 add("run_diff", [PY, str(ROOT / "ft_bench" / "run_diff.py")])
 
 # ---- invariants + quick fuzz ---------------------------------------------

@@ -1,4 +1,4 @@
-"""Differential tests: 50 tiny programs must print identical stdout on VM, JS, and C.
+"""Differential tests: 52 tiny programs must print identical stdout on VM, JS, and C.
 
 - VM: ft.api.run_file (always available)
 - JS: `python -m ft build` + node (skipped if node missing)
@@ -47,7 +47,7 @@ except ImportError:  # allow non-pytest runners
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-# (name, source) — 50 tiny deterministic programs
+# (name, source) — 52 tiny deterministic programs
 PROGRAMS = [
     ("arith", 'F main(){O(2+3*4) O(1+2)}'),
     ("floordiv", 'F main(){O(7/2) O((0-7)/2) O(7/2.0)}'),
@@ -109,6 +109,17 @@ PROGRAMS = [
     ("for_sugar", 'F main(){t=0 for i in 0..5{t=t+i} O(t) O(Rg(2,6)) '
                   's="" for x in ["a","b"]{s=C(s,x)} O(s)}'),
     ("closure", 'F mk(n){(x)=>x+n}\nF main(){f=mk(3) g=mk(10) O(f(4)) O(g(4))}'),
+    # --- deciding-operand logic + list compare vs VM (diff 51-52) ---
+    # &&/|| return the deciding operand (Python and/or), not bool; list < is
+    # lexicographic incl. equal map/null elements (equality-first, VM parity)
+    ("andor", 'F land(a,b)=a&&b\nF lor(a,b)=a||b\n'
+              'F main(){O(land(0,5)) O(land(2,5)) O(lor(0,5)) O(lor(2,5)) '
+              'O(Y(land(2,5))) O(land("",5)) O(lor("x","y")) O(land(null,5))}'),
+    ("listcmp", 'F lt(a,b)=a<b\n'
+                'F main(){O(lt([1,2],[1,3])) O(lt([2],[1,3])) O(lt([1,2],[1,2])) '
+                'O(lt(["a"],["b"])) O(lt([[1]],[[2]])) O(lt([1],[1,0])) '
+                'O(lt([{"a":1}],[{"a":1}])) O(lt([null],[null])) '
+                'O(lt([1],[true,0]))}'),
 ]
 
 
@@ -196,4 +207,4 @@ def test_c_matches_vm(name: str, src: str, tmp_path: Path, c_ok: bool) -> None:
 
 
 def test_program_count() -> None:
-    assert len(PROGRAMS) == 50
+    assert len(PROGRAMS) == 52

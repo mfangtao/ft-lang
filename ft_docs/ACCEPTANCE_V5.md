@@ -24,7 +24,7 @@
 | acceptance2 (unit + cookbook + examples + toolchain + diff) | `python ft_bench/acceptance2.py` | **26/26** |
 | Sugar tests (`for` range, `Or`, `fmt --diff`) | `python -m pytest ft_tests/test_sugar_131.py -q` | **22/22** |
 | Cookbook | `python ft_bench/run_cookbook.py` | 30/30 |
-| Differential (VM) | `python ft_bench/run_diff.py` | 30/30（归档时；现 50/50） |
+| Differential (VM) | `python ft_bench/run_diff.py` | 30/30（归档时；现 52/52） |
 | Invariants | `python ft_bench/run_invariants.py` | green |
 | Golden | `python ft_bench/run_golden.py` | green |
 | Unit suites | `python -m pytest ft_tests -q` | green (486 passed) |

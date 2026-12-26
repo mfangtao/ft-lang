@@ -740,9 +740,16 @@ class WasmMinGen:
             if op == ">=":
                 return f"ft_ge({l}, {r})"
             if op == "&&":
-                return f"(ft_truthy({l}) ? ({r}) : ft_vb(0))"
+                # deciding-operand (VM/Python and/or); GNU statement expr binds
+                # the left value once (clang/emcc/wasi all accept it); the temp
+                # carries '$' so no FT identifier can collide with it
+                t = self.fresh("ft$t")
+                return (f"({{ V {t} = ({l}); "
+                        f"ft_truthy({t}) ? ({r}) : {t}; }})")
             if op == "||":
-                return f"(ft_truthy({l}) ? ft_vb(1) : ({r}))"
+                t = self.fresh("ft$t")
+                return (f"({{ V {t} = ({l}); "
+                        f"ft_truthy({t}) ? {t} : ({r}); }})")
             raise WasmMinError(f"op {op} not in freestanding subset")
         if isinstance(n, A.UnOp):
             if n.op == "-":
