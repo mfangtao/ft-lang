@@ -727,6 +727,39 @@ def test_roadmap30_g_status_column_fully_labeled():
     )
 
 
+def test_roadmap30_h_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_H.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-25; J1–J5 blanks
+    were stale — semantic decisions / generation / C-lib / sweeteners /
+    release-1.3 batches all landed long ago; #220 ft stats, #221 gen --fix
+    and #225 JsonP nested re-verified against live CLI/tests this round).
+    All 30 rows are done as of this round — the pending allowlist must stay
+    empty; re-opening a row requires updating it here."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_H.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_H rows missing status: {unlabeled}"
+    # anchor rows verified done against live CLI/tests this round
+    anchors = {"211", "217", "220", "221", "225", "234", "240"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_H anchor rows must stay ✅: {not_done}"
+    pending = {n for n, st in rows if st.startswith("待")}
+    assert pending == set(), (
+        f"ROADMAP30_H pending rows must be empty (all 30 done), "
+        f"got {sorted(pending)}"
+    )
+
+
 # ---- SPEC 15-semantics spot-check (ROADMAP30_G #206) -----------------------
 
 def test_spec_15_semantics_spotcheck():
