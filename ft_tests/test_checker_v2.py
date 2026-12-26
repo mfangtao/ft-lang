@@ -513,6 +513,39 @@ def test_e206_not_flagged():
     assert "E003" in codes(src) and "E206" not in codes(src)
 
 
+def test_div_num_provenance_param_path():
+    # `/` with a num operand (param `a:n`) yields num, not unknown — so the
+    # result feeds E201/E203/E204/E206 like any other known type (ROADMAP30_F #159)
+    assert "E201" in codes('F f(a:n)=a/2\nF main(){O(f(1)+"x")}')
+    assert "E201" in codes('F f(a:n){O(a/2+"x")}\nF main(){f(1)}')
+    assert "E203" in codes('F f(a:n)=a/2\nF main(){O(f(1)())}')
+    assert "E204" in codes('F f(a:n)=a/2\nF main(){O(f(1)[0])}')
+    assert "E206" in codes('F f(a:n)=a/2\nF main(){O(f(1).x)}')
+    d = diags_with('F f(a:n)=a/2\nF main(){O(f(1)+"x")}', "E201")
+    assert len(d) == 1 and "num" in d[0].message
+
+
+def test_div_num_provenance_container_path():
+    # container element types (list literal / foreach) feed `/` provenance too
+    assert "E201" in codes('F main(){xs=[1.5,2.5] V x xs{O(x/2+"x")}}')
+    assert "E201" in codes('F main(){xs=[1,2] V x xs{O(x/2+"x")}}')
+    # int/int still floors to int (v5 rule unchanged)
+    assert "E201" in codes('F main(){a=1 O(a/2+"x")}')
+    # float operand → float
+    assert "E201" in codes('F main(){O(1.5/2+"x")}')
+
+
+def test_div_num_provenance_not_flagged():
+    # num as an index key is not always-fail (may be int) — never E205
+    assert "E205" not in codes('F f(a:n)=a/2\nF main(){xs=[1] O(xs[f(1)])}')
+    # annotated return matching num → no W201
+    assert "W201" not in codes('F f(a:n) n = a/2\nF main(){O(f(1))}')
+    # annotation contradiction is a real W201
+    assert "W201" in codes('F f(a:n) s = a/2\nF main(){O(f(1))}')
+    # pure numeric use stays clean
+    assert not codes('F f(a:n)=a/2\nF main(){O(f(1)*2)}')
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")

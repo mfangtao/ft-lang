@@ -107,7 +107,7 @@ def _binop_result_type(op: str, lt: Optional[str], rt: Optional[str]) -> Optiona
         if _is_num(lt) and _is_num(rt):
             if lt == "float" or rt == "float":
                 return "float"
-            return None  # num involved: runtime int or float → unknown
+            return "num"  # num involved: runtime int or float → num (both numeric)
         return None
     if op == "%":
         if _is_num(lt) and _is_num(rt):
