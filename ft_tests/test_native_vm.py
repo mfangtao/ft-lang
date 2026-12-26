@@ -137,6 +137,12 @@ CASES = [
      'O(lt(["a"],["b"])) O(lt([[1]],[[2]])) O(lt([1],[1,0])) '
      'O(lt([{"a":1}],[{"a":1}])) O(lt([null],[null])) O(lt([1],[true,0])) '
      'O(Srt([[2],[1,0],[true]]))}'),
+    # seq index int/bool only (float → not indexable) + Rg string/bool coercion
+    ("idx_bool_float",
+     'F main(){O([1,2,3][true]) O([1,2,3][false]) xs=[1,2,3] xs[true]=9 O(xs) '
+     'O("abc"[true])}'),
+    ("rg_coerce",
+     'F main(){O(Rg("3")) O(Rg(true)) O(Rg(2.5)) O(Rg(" 7 "))}'),
     ("match", 'F main(){O(Match("hello","h*o")) O(Match("hello","h?llo")) O(Match("abc","a?c")) O(Match("abc","b*")) O(Match("","*")) O(Match("","?"))}'),
     ("jsons", r'F main(){O(JsonS(1)) O(JsonS(1.5)) O(JsonS(3.0)) O(JsonS(true)) O(JsonS(null)) O(JsonS("a\"b")) O(JsonS([1,2,[3]])) O(JsonS({"b":1,"a":2}))}'),
     ("jsonp", r'F main(){O(Y(JsonP("1"))) O(Y(JsonP("1.5"))) O(JsonS(JsonP("{\"b\":1,\"a\":[1,2]}"))) O(JsonS(JsonP("[true,false,null,3.5]")))}'),

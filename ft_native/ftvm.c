@@ -768,6 +768,43 @@ static int64_t as_int(Value v) {
     return 0;
 }
 
+/* list/str sequence index: int or bool only (VM: float index is
+   "not indexable"; bool follows Python list[True]==list[1]). */
+static int seq_index(Value ix, int64_t *out) {
+    if (ix.t == VT_INT) { *out = ix.u.i; return 1; }
+    if (ix.t == VT_BOL) { *out = ix.u.b ? 1 : 0; return 1; }
+    return 0;
+}
+
+/* Rg argument coercion: int / bool / finite float (trunc) / integer string
+   (VM int(); JS FT_range cv; C try_int_trunc). Returns 0 on failure. */
+static int rg_to_int(Value v, int64_t *out) {
+    if (v.t == VT_INT) { *out = v.u.i; return 1; }
+    if (v.t == VT_BOL) { *out = v.u.b ? 1 : 0; return 1; }
+    if (v.t == VT_FLT) {
+        double f = v.u.d;
+        if (!(f >= -9.22e18 && f < 9.22e18)) return 0;
+        *out = (int64_t)f;
+        return 1;
+    }
+    if (v.t == VT_STR) {
+        const char *p = (const char *)v.u.s->b;
+        int64_t n = v.u.s->n;
+        int64_t i = 0, sign = 1, val = 0, digits = 0;
+        while (i < n && (p[i] == ' ' || p[i] == '\t' || p[i] == '\n' || p[i] == '\r')) i++;
+        if (i < n && (p[i] == '+' || p[i] == '-')) { sign = (p[i] == '-') ? -1 : 1; i++; }
+        while (i < n && p[i] >= '0' && p[i] <= '9') {
+            val = val * 10 + (p[i] - '0');
+            i++; digits++;
+        }
+        while (i < n && (p[i] == ' ' || p[i] == '\t' || p[i] == '\n' || p[i] == '\r')) i++;
+        if (!digits || i != n) return 0;
+        *out = sign * val;
+        return 1;
+    }
+    return 0;
+}
+
 /* Python floor-div for ints */
 static int64_t floordiv_i(int64_t a, int64_t b) {
     if (b == 0) ft_error("div0");
@@ -863,15 +900,15 @@ static Value index_get(Value obj, Value ix) {
         return obj.u.m->vs[i];
     }
     if (obj.t == VT_LST) {
-        if (ix.t != VT_INT && ix.t != VT_FLT) ft_error("index get: not indexable");
-        int64_t i = as_int(ix);
+        int64_t i;
+        if (!seq_index(ix, &i)) ft_error("index get: not indexable");
         if (i < 0) i += obj.u.l->n;
         if (i < 0 || i >= obj.u.l->n) ft_error("index get: out of range");
         return obj.u.l->it[i];
     }
     if (obj.t == VT_STR) {
-        if (ix.t != VT_INT && ix.t != VT_FLT) ft_error("index get: not indexable");
-        int64_t i = as_int(ix);
+        int64_t i;
+        if (!seq_index(ix, &i)) ft_error("index get: not indexable");
         int64_t clen = utf8_len(obj.u.s->b, obj.u.s->n);
         if (i < 0) i += clen;
         if (i < 0 || i >= clen) ft_error("index get: out of range");
@@ -899,8 +936,8 @@ static void index_set(Value obj, Value ix, Value val) {
         return;
     }
     if (obj.t == VT_LST) {
-        if (ix.t != VT_INT && ix.t != VT_FLT) ft_error("index set: not assignable");
-        int64_t i = as_int(ix);
+        int64_t i;
+        if (!seq_index(ix, &i)) ft_error("index set: not assignable");
         if (i < 0) i += obj.u.l->n;
         if (i < 0 || i >= obj.u.l->n) ft_error("index set: out of range");
         obj.u.l->it[i] = val;
@@ -1422,8 +1459,11 @@ static Value bif_C(Value *a, int32_t n) {
 
 static Value bif_Rg(Value *a, int32_t n) {
     int64_t lo, hi;
-    if (n == 1) { lo = 0; hi = as_int(a[0]); }
-    else { lo = as_int(a[0]); hi = as_int(a[1]); }
+    if (n == 1) { lo = 0; if (!rg_to_int(a[0], &hi)) ft_error("bad arguments for Rg"); }
+    else {
+        if (!rg_to_int(a[0], &lo) || !rg_to_int(a[1], &hi))
+            ft_error("bad arguments for Rg");
+    }
     Value r = make_list(hi > lo ? hi - lo : 0);
     for (int64_t i = lo; i < hi; i++) list_push(r.u.l, make_int(i));
     return r;

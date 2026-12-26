@@ -1,13 +1,13 @@
-"""Cross-backend property tests: VM vs JS vs C (ROADMAP30_K #327).
+"""Cross-backend property tests: VM vs JS vs C vs native ftvm.
 
 Random FT programs (the ``test_props`` corpus generator: fuzz + fmt-oriented
 templates) plus two targeted generators (comparison operand matrix, Z/Rg/Srt
-edge operands) must behave identically on all three backends:
+edge operands) must behave identically on all backends:
 
   clean  - VM ok   => backend ok with byte-identical stdout
   error  - VM err  => backend also errors (kind parity; messages may differ)
 
-JS/C outcomes are cached per source so the ten properties share one
+JS/C/native outcomes are cached per source so the properties share one
 node/compile pass per program. A backend whose toolchain is missing degrades
 to the VM-side assertions only (same policy as test_floatbox /
 test_diff_backend): the property still runs, the missing backend is not
@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT / "ft_bench"))
 from ft.api import run  # noqa: E402
 from ft.codegen_c import compile_c_to_exe, emit_c, find_c_compiler  # noqa: E402
 from ft.codegen_js import emit_js  # noqa: E402
+from ft.codegen_native import buildx  # noqa: E402
 from ft.errors import FTError  # noqa: E402
 from ft.fmt import fmt_source  # noqa: E402
 from ft_tests.test_props import _gen_program  # noqa: E402
@@ -76,6 +77,7 @@ def _compiler():
 _VM_CACHE: dict[str, tuple] = {}
 _JS_CACHE: dict[str, tuple | None] = {}
 _C_CACHE: dict[str, tuple | None] = {}
+_NATIVE_CACHE: dict[str, tuple | None] = {}
 
 
 def vm_outcome(src: str) -> tuple:
@@ -139,6 +141,32 @@ def c_outcome(src: str) -> tuple | None:
     except Exception as e:  # noqa: BLE001
         out = ("crash", f"{type(e).__name__}: {e}")
     _C_CACHE[src] = out
+    return out
+
+
+def native_outcome(src: str) -> tuple | None:
+    """("ok", stdout) / ("err", "") / ("crash", ...) / None without a compiler."""
+    if src in _NATIVE_CACHE:
+        return _NATIVE_CACHE[src]
+    if _compiler() is None:
+        _NATIVE_CACHE[src] = None
+        return None
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            ft = tmp / "t.ft"
+            exe = tmp / "t.exe"
+            ft.write_text(src, encoding="utf-8")
+            code, exe_s = buildx(str(ft), str(exe))
+            if code != 0:
+                _NATIVE_CACHE[src] = ("crash", f"buildx failed: {code}")
+                return _NATIVE_CACHE[src]
+            r = subprocess.run([exe_s], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", cwd=d, timeout=60)
+        out = ("ok", r.stdout) if r.returncode == 0 else ("err", "")
+    except Exception as e:  # noqa: BLE001
+        out = ("crash", f"{type(e).__name__}: {e}")
+    _NATIVE_CACHE[src] = out
     return out
 
 
@@ -296,6 +324,69 @@ def test_prop_be_c_error_kind_matches_vm() -> None:
     assert checked >= 1, "no VM-error cases checked"
 
 
+# ---- native ftvm corpus parity ---------------------------------------------
+
+
+def test_prop_be_native_clean_stdout_matches_vm() -> None:
+    if _compiler() is None:
+        print("skip: no C compiler")
+        return
+    checked = 0
+    for src in CORPUS:
+        vm = vm_outcome(src)
+        if vm[0] != "ok":
+            continue
+        nat = native_outcome(src)
+        assert nat is not None
+        if nat[0] != "ok" or nat[1] != vm[1]:
+            raise AssertionError(_where("native", src, vm, nat))
+        checked += 1
+    assert checked >= max(1, N // 5), f"too few clean cases checked: {checked}"
+
+
+def test_prop_be_native_error_kind_matches_vm() -> None:
+    if _compiler() is None:
+        print("skip: no C compiler")
+        return
+    checked = 0
+    for src in CORPUS:
+        vm = vm_outcome(src)
+        if vm[0] != "err":
+            continue
+        nat = native_outcome(src)
+        assert nat is not None
+        if nat[0] != "err":
+            raise AssertionError(_where("native", src, vm, nat))
+        checked += 1
+    assert checked >= 1, "no VM-error cases checked"
+
+
+def test_prop_be_native_idx_rg_regression() -> None:
+    """Fixed native divergences: float seq index, bool seq index, Rg coerce."""
+    if _compiler() is None:
+        print("skip: no C compiler")
+        return
+    cases = [
+        "F main(){O([1,2,3][1.5])}",
+        "F main(){O([1,2,3][1.0])}",
+        "F main(){xs=[1,2,3] xs[1.5]=9 O(xs)}",
+        'F main(){O("abc"[1.5])}',
+        "F main(){O([1,2,3][true])}",
+        "F main(){xs=[1,2,3] xs[true]=9 O(xs)}",
+        'F main(){O(Rg("3"))}',
+        "F main(){O(Rg(true))}",
+        'F main(){O(Rg(" 7 "))}',
+        'F main(){O(Rg("0x10"))}',
+    ]
+    for src in cases:
+        vm = vm_outcome(src)
+        assert vm[0] != "crash", f"VM crash: {src!r}"
+        nat = native_outcome(src)
+        assert nat is not None
+        if _kind(vm) != _kind(nat) or (vm[0] == "ok" and nat[1] != vm[1]):
+            raise AssertionError(_where("native", src, vm, nat))
+
+
 # ---- P17/P18 comparison operand matrix -------------------------------------
 
 
@@ -327,6 +418,10 @@ def test_prop_be_cmp_matrix_js() -> None:
 
 def test_prop_be_cmp_matrix_c() -> None:
     _check_matrix("C", c_outcome)
+
+
+def test_prop_be_cmp_matrix_native() -> None:
+    _check_matrix("native", native_outcome)
 
 
 # ---- P19/P20 Z/Rg/Srt/index edge matrix ------------------------------------
@@ -361,6 +456,10 @@ def test_prop_be_edge_matrix_c() -> None:
     _check_edges("C", c_outcome)
 
 
+def test_prop_be_edge_matrix_native() -> None:
+    _check_edges("native", native_outcome)
+
+
 # ---- P21 fmt round-trip on the JS backend ----------------------------------
 
 
@@ -378,6 +477,24 @@ def test_prop_be_fmt_js_matches_vm() -> None:
         if _kind(vm) != _kind(js) or (vm[0] == "ok" and js[1] != vm[1]):
             raise AssertionError(
                 _where("JS(fmt)", formatted, vm, js) + f"\n  raw={src!r}")
+        checked += 1
+    assert checked == N
+
+
+def test_prop_be_fmt_native_matches_vm() -> None:
+    """fmt(s) compiled to native ftvm must keep the VM outcome of the raw source."""
+    if _compiler() is None:
+        print("skip: no C compiler")
+        return
+    checked = 0
+    for src in CORPUS:
+        vm = vm_outcome(src)
+        formatted = fmt_source(src)
+        nat = native_outcome(formatted)
+        assert nat is not None
+        if _kind(vm) != _kind(nat) or (vm[0] == "ok" and nat[1] != vm[1]):
+            raise AssertionError(
+                _where("native(fmt)", formatted, vm, nat) + f"\n  raw={src!r}")
         checked += 1
     assert checked == N
 

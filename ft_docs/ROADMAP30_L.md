@@ -18,7 +18,7 @@
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
 | 337 | 差分 30→40 | 全绿 | ✅ `test_diff_backend`/`run_diff` **50 例**（超额；`run_c` vcvars 感知 0 skip） |
-| 338 | 属性测试 10 条 | 测试 | ✅ `ft_tests/test_props_backends.py` **10 项**（#327 收口，acceptance2 挂载） |
+| 338 | 属性测试 10 条 | 测试 | ✅ `ft_tests/test_props_backends.py` **16 项**（#327 收口后扩至 native，acceptance2 挂载） |
 | 339 | med6 完整报告+token | 报告 | ✅ `ft_bench/med6_report.md` + `med6_tokens.json` + `run_med6.py`；`ft stats` 自动发现 |
 | 340 | med7：3 题解析/嵌套结构 | 首稿 | ✅ `ft_bench/med7_report.md` + `med7_results.json` + `run_med7.py` |
 | 341 | 陷阱卡 76–85 | 补 10 | ✅ PITFALLS **85 条**（本轮补 81–85：别名共享存储 / `F f(x)=?:{` 解析陷阱 / 禁嵌套 F / `for` 糖非 `V in` / Guard fb 急切求值；76–80 已在 K 表 #309 落） |

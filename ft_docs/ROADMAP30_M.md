@@ -39,7 +39,7 @@
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 379 | 属性测试 10 条 | 测试 | ✅ `ft_tests/test_props_backends.py` **10 项**（#327 收口，acceptance2 挂载）（L 表 #338 同源） |
+| 379 | 属性测试 10 条 | 测试 | ✅ `ft_tests/test_props_backends.py` **16 项**（#327 收口后扩至 native，acceptance2 挂载）（L 表 #338 同源） |
 | 380 | 陷阱卡 76–85 | 补 10 | ✅ PITFALLS **85 条**（K 表 #309 补 76–80 + L 表 #341 补 81–85） |
 | 381 | AGENT_CARD 复核 ≤8k | 长度 | ✅ `build_card()` 实测 **6751 字符**（预算 8000，超则 FTError）；`test_docs_card` 断言 |
 | 382 | CONTRIBUTING 装箱/解析分发点 | 文档 | ✅ CONTRIBUTING 装箱/分发点 + Numeric/boxing policy 节（K 表 #328 同源） |

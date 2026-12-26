@@ -50,7 +50,7 @@
 |---|---|---|---|
 | 325 | 差分扩到 40 例 | 全绿 | ✅ 差分 **50 例**（超 40；run_diff 50/50） |
 | 326 | 模糊 100 随机程序不崩 | 报告 | ✅ `fuzz_report.md` 100 随机程序 0 crash（seed 20261218） |
-| 327 | 跨后端属性测试 10 条 | 测试 | ✅ `ft_tests/test_props_backends.py` **10 项**（随机语料 VM↔JS↔C clean stdout/error kind 对拍 + 比较操作数矩阵 10 层 + Z/Rg/Srt/Mn/索引边界矩阵 + fmt 往返 JS 对拍；`test_props` 语料生成器复用，JS/C 结果按源缓存共享一趟 node/编译）挂 acceptance2；落地时揪出并修复三类真分歧：JS 比较强转不抛错（`FT_cmp3` 严格化）、C 比较拒 bool/list（`v_cmp3`）、C `Rg` 拒非整浮点（`try_int_trunc`）、C 字符串索引 `idx==len` 越界读（`v_index_get` 守卫）、JS `Z(非尺寸)` 返 null（`FT_len` 抛错） |
+| 327 | 跨后端属性测试 10 条 | 测试 | ✅ `ft_tests/test_props_backends.py` **16 项**（随机语料 VM↔JS↔C↔native clean stdout/error kind 对拍 + 比较操作数矩阵 10 层 + Z/Rg/Srt/Mn/索引边界矩阵 + fmt 往返 JS/native 对拍 + native 索引·Rg 回归；`test_props` 语料生成器复用，后端结果按源缓存共享一趟 node/编译）挂 acceptance2；落地时揪出并修复三类真分歧：JS 比较强转不抛错（`FT_cmp3` 严格化）、C 比较拒 bool/list（`v_cmp3`）、C `Rg` 拒非整浮点（`try_int_trunc`）、C 字符串索引 `idx==len` 越界读（`v_index_get` 守卫）、JS `Z(非尺寸)` 返 null（`FT_len` 抛错）；后续 native 对拍面扩展再揪出浮点索引/bool 索引/`Rg` 字符串强转三类 native 分歧并修复（`seq_index`/`rg_to_int`） |
 | 328 | CONTRIBUTING 更新（含装箱） | 文档 | ✅ 本轮 CONTRIBUTING 增「Numeric / boxing policy」节（指 NUMPOLICY + 对拍测试） |
 | 329 | AGENT_CARD 精简复核 | ≤8k | ✅ `ft docs --card` 6712 ≤ 8000 预算硬门（test_docs_card）；prompt_card 3052 / PROMPT 5592 均 ≤8k |
 | 330 | 总验收 ACCEPTANCE_V4 | 全绿 | ✅ `ACCEPTANCE_V4.md` 归档在（ECOSYSTEM 口径已刷 50/50） |
