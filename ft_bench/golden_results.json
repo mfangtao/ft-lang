@@ -1,0 +1,190 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 30,
+      "total": 30
+    }
+  },
+  "rows": [
+    {
+      "id": "g01_hello",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g02_arith",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g03_concat",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g04_list",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g05_map",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g06_if",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g07_ternary",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g08_while",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g09_foreach",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g10_break",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g11_func",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g12_ttail",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g13_lambda",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g14_sort",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g15_fmt",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g16_guard",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g17_recur",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g18_string",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g19_json",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g20_multi",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g21_go_wait",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g22_chan_par",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g23_result_flow",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g24_result_fields",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g25_map_float",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g26_float_ops",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g27_l8_cond",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g28_l8_shapes",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g29_import",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "g30_import_rec",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    }
+  ]
+}

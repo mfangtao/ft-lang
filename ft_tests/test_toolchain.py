@@ -29,6 +29,9 @@ def test_ft_stats():
     assert "suite" in out
     assert "ft pass" in out or "ft o200k" in out
     assert "ALL" in out
+    # ROADMAP30_I #252: golden + med4 must both appear as discovered suites.
+    assert "med4" in out, f"ft stats missing med4 suite:\n{out}"
+    assert "golden" in out, f"ft stats missing golden suite:\n{out}"
 
 
 # ---- check --json ----------------------------------------------------------
@@ -524,6 +527,24 @@ def test_no_stale_backend_gap_claims():
         assert needle in lim, f"LIMITS.md missing {needle!r}"
 
 
+# ---- C builtin whitelist sync (ROADMAP30_I #257) ---------------------------
+
+def test_c_builtin_whitelist_sync():
+    """C_BUILTIN_NAMES must stay in lockstep with VM BUILTINS (142/142).
+
+    A new VM builtin without a C registration would otherwise ship silently
+    and only fail later inside find_unsupported_builtins on user code.
+    """
+    from ft.builtins import BUILTINS
+    from ft.codegen_c import C_BUILTIN_NAMES
+    vm, c = set(BUILTINS), set(C_BUILTIN_NAMES)
+    assert vm == c, (
+        f"builtin whitelist drift — VM-only: {sorted(vm - c)}; "
+        f"C-only: {sorted(c - vm)}"
+    )
+    assert len(vm) == 142, f"expected 142 builtins, got {len(vm)}"
+
+
 # ---- ROADMAP30 status column (batch verify) --------------------------------
 
 def test_roadmap30_status_column_fully_checked():
@@ -756,6 +777,39 @@ def test_roadmap30_h_status_column_fully_labeled():
     pending = {n for n, st in rows if st.startswith("待")}
     assert pending == set(), (
         f"ROADMAP30_H pending rows must be empty (all 30 done), "
+        f"got {sorted(pending)}"
+    )
+
+
+def test_roadmap30_i_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_I.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-25; K1–K5 blanks
+    were stale — JS alignment / generation / engineering / sweeteners /
+    release-1.3 batches all landed long ago; #252 ft stats golden and #257
+    C whitelist sync solidified as tests this round).
+    All 30 rows are done as of this round — the pending allowlist must stay
+    empty; re-opening a row requires updating it here."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_I.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_I rows missing status: {unlabeled}"
+    # anchor rows verified done against live CLI/tests this round
+    anchors = {"241", "246", "249", "252", "257", "263", "270"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_I anchor rows must stay ✅: {not_done}"
+    pending = {n for n, st in rows if st.startswith("待")}
+    assert pending == set(), (
+        f"ROADMAP30_I pending rows must be empty (all 30 done), "
         f"got {sorted(pending)}"
     )
 

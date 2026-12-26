@@ -60,6 +60,19 @@ def main() -> int:
         print(f"{name:16} {status}  {note}")
     total = len(cases)
     print(f"\ngolden: {passed}/{total}")
+    # Persist a results file so `ft stats` (and any *results*.json consumer)
+    # can surface the golden suite alongside gen/med*/… (ROADMAP30_I #252).
+    import json
+    results = {
+        "summary": {"ft": {"ok": passed, "total": total}},
+        "rows": [
+            {"id": name, "lang": "ft", "ok": status == "PASS", "error": note}
+            for name, status, note in rows
+        ],
+    }
+    (ROOT / "ft_bench" / "golden_results.json").write_text(
+        json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     return 0 if passed == total else 1
 
 
