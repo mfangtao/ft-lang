@@ -631,6 +631,37 @@ def test_roadmap30_d_status_column_fully_labeled():
     )
 
 
+def test_roadmap30_e_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_E.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-25; F2/F3/F4 blanks
+    were stale — language polish / engineering / gen-standard batches all
+    landed long ago). All 30 rows are done as of this round — the pending
+    allowlist must stay empty; re-opening a row requires updating it here."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_E.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_E rows missing status: {unlabeled}"
+    # anchor rows verified done against live CLI/tests this round
+    anchors = {"127", "128", "131", "133", "139", "141", "144"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_E anchor rows must stay ✅: {not_done}"
+    pending = {n for n, st in rows if st.startswith("待")}
+    assert pending == set(), (
+        f"ROADMAP30_E pending rows must be empty (all 30 done), "
+        f"got {sorted(pending)}"
+    )
+
+
 # ---- ft build --release (ROADMAP30_B #40) ----------------------------------
 
 def test_build_release_three_backends(tmp_path):
