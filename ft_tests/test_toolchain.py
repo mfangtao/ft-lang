@@ -694,6 +694,108 @@ def test_roadmap30_f_status_column_fully_labeled():
     )
 
 
+def test_roadmap30_g_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_G.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-25; H1–H5 blanks
+    were stale — semantic closeout/generation/lib-C/engineering/release-1.3
+    batches all landed long ago; #206 SPEC 15-semantics spot-check solidified
+    as test_spec_15_semantics_spotcheck this round).
+    All 30 rows are done as of this round — the pending allowlist must stay
+    empty; re-opening a row requires updating it here."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_G.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_G rows missing status: {unlabeled}"
+    # anchor rows verified done against live tests/docs this round
+    anchors = {"181", "183", "186", "189", "190", "198", "204", "206", "210"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_G anchor rows must stay ✅: {not_done}"
+    pending = {n for n, st in rows if st.startswith("待")}
+    assert pending == set(), (
+        f"ROADMAP30_G pending rows must be empty (all 30 done), "
+        f"got {sorted(pending)}"
+    )
+
+
+# ---- SPEC 15-semantics spot-check (ROADMAP30_G #206) -----------------------
+
+def test_spec_15_semantics_spotcheck():
+    """ROADMAP30_G #206: 15 SPEC semantics spot-checked against live VM.
+
+    Covers: floor-div negatives, % sign, type-strict ==, C(1,"x"),
+    hex/scientific literals, Rg, return-inside-loop, trailing-T value,
+    multi-value destructure, Guard div0/undefined, Ok/Err records,
+    Srt, Match glob, Lines, string escapes.
+    """
+    from ft import api
+
+    def run(src):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ret = api.run(src)
+        return buf.getvalue(), ret
+
+    # 1 floor division keeps Python semantics on negatives
+    assert run("F main() = (0-7)/2")[1] == -4
+    # 2 % sign follows the divisor (Python)
+    out, _ = run("F main(){O((0-7)%3) O(7%(0-3))}")
+    assert out == "2\n-2\n", out
+    # 3 == is type-strict: int never equals bool
+    out, _ = run("F main(){O(1==true) O(1==1) O(true==true)}")
+    assert out == "false\ntrue\ntrue\n", out
+    # 4 C stringifies one side: C(1,"x") -> "1x"
+    out, _ = run('F main(){O(C(1,"x"))}')
+    assert out == "1x\n", out
+    # 5 hex + scientific literals
+    out, _ = run("F main(){O(0x1f) O(1e-3) O(2.5E2)}")
+    assert out == "31\n0.001\n250\n", out
+    # 6 Rg(n) / Rg(a,b) half-open ranges
+    out, _ = run("F main(){O(Rg(3)) O(Rg(2,5))}")
+    assert out == "[0,1,2]\n[2,3,4]\n", out
+    # 7 return inside V loop exits the whole function (not just the loop)
+    out, _ = run("F f(){V x [1,2,3]{return x} 99} F main(){O(f())}")
+    assert out == "1\n", out
+    # 8 trailing T statement yields the selected branch value
+    out, _ = run("F f(c){T c{1}:{2}} F main(){O(f(true)) O(f(false))}")
+    assert out == "1\n2\n", out
+    # 9 multi-value return via list + destructure
+    out, _ = run("F f() = [1,2] F main(){a,b=f() O(a+b)}")
+    assert out == "3\n", out
+    # 10 Guard catches div-by-zero
+    out, _ = run("F main(){O(Guard(1/0,-1))}")
+    assert out == "-1\n", out
+    # 11 Guard catches undefined name
+    out, _ = run("F main(){O(Guard(Z(no_such),-2))}")
+    assert out == "-2\n", out
+    # 12 Ok/Err records: Y tag, .v field, IsErr
+    out, _ = run('F main(){r=Ok(5) O(Y(r)) O(r.v) e=Err("x") O(Y(e))'
+                 ' O(IsErr(e)) O(IsErr(r))}')
+    assert out == "Ok\n5\nErr\ntrue\nfalse\n", out
+    # 13 Srt stable ascending (numbers and strings)
+    out, _ = run('F main(){O(Srt([3,1,2])) O(Srt(["b","a"]))}')
+    assert out == "[1,2,3]\n[a,b]\n", out
+    # 14 Match glob: * any run, ? one char, whole-string match
+    out, _ = run('F main(){O(Match("abc","a*")) O(Match("abc","?bc"))'
+                 ' O(Match("abc","*"))}')
+    assert out == "true\ntrue\ntrue\n", out
+    # 15 Lines: trailing newline yields no empty row; empty string -> []
+    out, _ = run('F main(){O(Lines("a\\nb\\n")) O(Lines(""))}')
+    assert out == "[a,b]\n[]\n", out
+    # bonus: string escapes \t survive to output
+    out, _ = run('F main(){O("a\\tb")}')
+    assert out == "a\tb\n", out
+
+
 # ---- ft build --release (ROADMAP30_B #40) ----------------------------------
 
 def test_build_release_three_backends(tmp_path):
