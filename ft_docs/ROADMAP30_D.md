@@ -32,7 +32,7 @@ E1 已做：92 `+=`/`-=`, 93 `in`（list/str/map）
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 103 | `acceptance2.py` 总验收 | 覆盖 B1–D2 | ✅ `ft_bench/acceptance2.py` 现行 **76/76** 全绿（三平台 CI 硬门禁） |
+| 103 | `acceptance2.py` 总验收 | 覆盖 B1–D2 | ✅ `ft_bench/acceptance2.py` 现行 **77/77** 全绿（三平台 CI 硬门禁） |
 | 104 | `ft new` 脚手架 | 生成可跑项目 | ✅ CLI `ft new`（build_parser 子命令在；ROADMAP30_B #37 实测核过） |
 | 105 | `ft.json` 项目清单 | entry/name | ✅ `ft.json` + `ft.lock`（ROADMAP30_B #38） |
 | 106 | CONTRIBUTING 六处分发点 | 文档 | ✅ `ft_docs/CONTRIBUTING.md`（ROADMAP30_C #89 核过六处） |

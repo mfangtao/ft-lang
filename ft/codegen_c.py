@@ -409,24 +409,43 @@ static double num_f(Value v, const char* what) {
 }
 static int both_int(Value a, Value b) { return a.tag == T_INT && b.tag == T_INT; }
 
-static int v_lt(Value a, Value b) {
+/* three-way compare mirroring the VM: num/bool (bool via v.i), str/str,
+   list/list lexicographic (recursive); anything else dies. NaN floats fall
+   through x<y / x>y both false -> 0 (unordered treated as equal, matching
+   the pre-existing scalar v_lt behaviour). */
+static int v_cmp3(Value a, Value b) {
     if (is_num_tag(a.tag) && is_num_tag(b.tag)) {
-        if (both_int(a, b)) return a.i < b.i;
-        return num_f(a, "lt") < num_f(b, "lt");
+        if ((a.tag == T_INT || a.tag == T_BOO) && (b.tag == T_INT || b.tag == T_BOO))
+            return a.i < b.i ? -1 : (a.i > b.i ? 1 : 0);
+        {
+            double x = (a.tag == T_FLT) ? a.f : (double)a.i;
+            double y = (b.tag == T_FLT) ? b.f : (double)b.i;
+            return x < y ? -1 : (x > y ? 1 : 0);
+        }
     }
     if (a.tag == T_STR && b.tag == T_STR) {
         Str* x = (Str*)a.p; Str* y = (Str*)b.p;
         int64_t n = x->n < y->n ? x->n : y->n;
         int c = memcmp(x->b, y->b, (size_t)n);
-        if (c != 0) return c < 0;
-        return x->n < y->n;
+        if (c != 0) return c < 0 ? -1 : 1;
+        return x->n < y->n ? -1 : (x->n > y->n ? 1 : 0);
+    }
+    if (a.tag == T_LST && b.tag == T_LST) {
+        List* x = (List*)a.p; List* y = (List*)b.p;
+        int64_t n = x->n < y->n ? x->n : y->n, i;
+        for (i = 0; i < n; i++) {
+            int c = v_cmp3(x->it[i], y->it[i]);
+            if (c != 0) return c;
+        }
+        return x->n < y->n ? -1 : (x->n > y->n ? 1 : 0);
     }
     ft_die("not comparable");
     return 0;
 }
-static int v_gt(Value a, Value b) { return v_lt(b, a); }
-static int v_le(Value a, Value b) { return !v_lt(b, a); }
-static int v_ge(Value a, Value b) { return !v_lt(a, b); }
+static int v_lt(Value a, Value b) { return v_cmp3(a, b) < 0; }
+static int v_gt(Value a, Value b) { return v_cmp3(b, a) < 0; }
+static int v_le(Value a, Value b) { return v_cmp3(b, a) >= 0; }
+static int v_ge(Value a, Value b) { return v_cmp3(a, b) >= 0; }
 
 static int v_truthy(Value v) {
     switch (v.tag) {
@@ -684,12 +703,14 @@ static Value v_neg(Value a) {
 static Value v_index_get(Value obj, Value ix) {
     if (obj.tag == T_STR) {
         Str* s = (Str*)obj.p;
-        int64_t i, off;
+        int64_t i, off, cnt;
         if (ix.tag != T_INT && ix.tag != T_BOO) ft_die("index get: bad index");
         i = ix.i;
-        if (i < 0) i += u8_count(s->b, s->n);
+        cnt = u8_count(s->b, s->n);
+        if (i < 0) i += cnt;
+        /* idx == char count is a valid slice END (u8_off) but not a char */
+        if (i < 0 || i >= cnt) ft_die("index get: out of range");
         off = u8_off(s->b, s->n, i);
-        if (off < 0) ft_die("index get: out of range");
         {
             int64_t adv = u8_cp_len((unsigned char)s->b[off]);
             return v_str_n(s->b + off, adv);
@@ -820,6 +841,17 @@ static int try_int(Value v, int64_t* out) {
     }
     return 0;
 }
+/* like try_int but truncates finite floats toward zero (VM int(7.1)==7);
+   NaN / inf / out-of-int64-range floats are rejected. */
+static int try_int_trunc(Value v, int64_t* out) {
+    if (v.tag == T_FLT) {
+        double f = v.f;
+        if (!(f >= -9.22e18 && f < 9.22e18)) return 0;
+        *out = (int64_t)f;
+        return 1;
+    }
+    return try_int(v, out);
+}
 
 typedef struct { const char* name; FnCode code; } BDef;
 static FnCode bi_find(const char* name);
@@ -925,11 +957,11 @@ static Value bi_Rg(Value* a, int64_t n, Env* e) {
     List* r;
     (void)e;
     if (n >= 2) {
-        if (!try_int(need(a, n, 0, "Rg"), &lo)) arg_err("Rg");
-        if (!try_int(need(a, n, 1, "Rg"), &hi)) arg_err("Rg");
+        if (!try_int_trunc(need(a, n, 0, "Rg"), &lo)) arg_err("Rg");
+        if (!try_int_trunc(need(a, n, 1, "Rg"), &hi)) arg_err("Rg");
     } else {
         lo = 0;
-        if (!try_int(need(a, n, 0, "Rg"), &hi)) arg_err("Rg");
+        if (!try_int_trunc(need(a, n, 0, "Rg"), &hi)) arg_err("Rg");
     }
     cnt = hi > lo ? hi - lo : 0;
     r = list_new(cnt > 0 ? cnt : 0);

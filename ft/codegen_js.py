@@ -85,7 +85,12 @@ function FT_num(x){
   if (typeof x!=="number") throw new Error("not a number: "+FT_str(x));
   return x;
 }
-function FT_len(x){ return (x instanceof Map) ? x.size : x.length; }
+function FT_len(x){
+  if (typeof x==="string") return x.length;
+  if (Array.isArray(x)) return x.length;
+  if (x instanceof Map) return x.size;
+  throw new Error("bad arguments for Z");
+}
 function FT_push(xs,x){ xs.push(x); return xs; }
 function FT_mlookup(m,k){
   if (m.has(k)) return {k:k, v:m.get(k)};
@@ -169,7 +174,18 @@ function FT_cat(a,b){
   if (typeof a==="string"||typeof b==="string") return FT_str(a)+FT_str(b);
   return a.concat(b);
 }
-function FT_range(a,b){ a=FT_un(a); b=FT_un(b); const lo=(b===undefined)?0:Math.trunc(+a), hi=(b===undefined)?Math.trunc(+a):Math.trunc(+b); const o=[]; for(let i=lo;i<hi;i++) o.push(i); return o; }
+function FT_range(a,b){
+  const cv=function(v){
+    v=FT_un(v);
+    if(typeof v==="number"){ if(!Number.isFinite(v)) throw new Error("bad arguments for Rg"); return Math.trunc(v); }
+    if(typeof v==="boolean") return v?1:0;
+    if(typeof v==="string"){ const t=v.trim(); if(/^[+-]?\d+$/.test(t)) return parseInt(t,10); }
+    throw new Error("bad arguments for Rg");
+  };
+  const one=(b===undefined);
+  const lo=one?0:cv(a), hi=one?cv(a):cv(b);
+  const o=[]; for(let i=lo;i<hi;i++) o.push(i); return o;
+}
 function FT_split(s,sep){ return String(s).split(sep===undefined?" ":String(sep)); }
 function FT_join(xs,sep){ return xs.map(FT_str).join(sep===undefined?"":String(sep)); }
 function FT_keys(d){ return (d instanceof Map) ? Array.from(d.keys()) : Object.keys(d); }
@@ -250,7 +266,7 @@ function FT_seq(x,w){
   if (x&&typeof x==="object") return Object.keys(x).map(k=>[k,x[k]]);
   throw new Error(w+": not a sequence");
 }
-function FT_cmp(a,b){ a=FT_un(a); b=FT_un(b); return a<b?-1:(a>b?1:0); }
+function FT_cmp(a,b){ const c=FT_cmp3(a,b); return c===c?c:0; }
 function FT_srt(xs){ return FT_seq(xs,"Srt").sort(FT_cmp); }
 function FT_srtk(xs,f){ return FT_seq(xs,"SrtK").map(x=>[f(x),x]).sort((p,q)=>FT_cmp(p[0],q[0])).map(p=>p[1]); }
 function FT_flt(xs,f){ return FT_seq(xs,"Flt").filter(x=>FT_truthy(f(x))); }
@@ -561,10 +577,43 @@ function FT_add(a,b){
   return FT_wr(a,b,FT_num(a)+FT_num(b));
 }
 function FT_neg(a){ return FT_wr(a,null,-FT_num(a)); }
-function FT_lt(a,b){ return FT_boxed(a)||FT_boxed(b) ? FT_num(a)<FT_num(b) : a<b; }
-function FT_gt(a,b){ return FT_boxed(a)||FT_boxed(b) ? FT_num(a)>FT_num(b) : a>b; }
-function FT_le(a,b){ return FT_boxed(a)||FT_boxed(b) ? FT_num(a)<=FT_num(b) : a<=b; }
-function FT_ge(a,b){ return FT_boxed(a)||FT_boxed(b) ? FT_num(a)>=FT_num(b) : a>=b; }
+function FT_tname(x){
+  if(x===null||x===undefined) return "null";
+  if(Array.isArray(x)) return "list";
+  if(x instanceof Map) return "map";
+  if(FT_boxed(x)) return "num";
+  const t=typeof x;
+  if(t==="number") return "num";
+  if(t==="boolean") return "bool";
+  if(t==="string") return "str";
+  if(t==="function") return "func";
+  if(x&&typeof x==="object"&&x.__rec) return "record";
+  return t;
+}
+// three-way compare mirroring the VM: num/bool (bool as 0/1), str/str,
+// list/list lexicographic (recursive); anything else throws. NaN is
+// unordered: returns NaN (callers must reject it via c===c).
+function FT_cmp3(a,b){
+  a=FT_un(a); b=FT_un(b);
+  const ta=typeof a, tb=typeof b;
+  const na=ta==="number"||ta==="boolean", nb=tb==="number"||tb==="boolean";
+  if(na&&nb){
+    const x=ta==="boolean"?(a?1:0):a, y=tb==="boolean"?(b?1:0):b;
+    if(Number.isNaN(x)||Number.isNaN(y)) return NaN;
+    return x<y?-1:(x>y?1:0);
+  }
+  if(ta==="string"&&tb==="string") return a<b?-1:(a>b?1:0);
+  if(Array.isArray(a)&&Array.isArray(b)){
+    const n=a.length<b.length?a.length:b.length;
+    for(let i=0;i<n;i++){ const c=FT_cmp3(a[i],b[i]); if(c!==0) return c; }
+    return a.length<b.length?-1:(a.length>b.length?1:0);
+  }
+  throw new Error("cannot compare "+FT_tname(a)+" and "+FT_tname(b));
+}
+function FT_lt(a,b){ const c=FT_cmp3(a,b); return c===c&&c<0; }
+function FT_gt(a,b){ const c=FT_cmp3(a,b); return c===c&&c>0; }
+function FT_le(a,b){ const c=FT_cmp3(a,b); return c===c&&c<=0; }
+function FT_ge(a,b){ const c=FT_cmp3(a,b); return c===c&&c>=0; }
 function FT_mset(m,k,v){
   // first-key-wins: an ft_eq-equal existing key keeps its slot; value is overwritten
   const e=FT_mlookup(m,k);

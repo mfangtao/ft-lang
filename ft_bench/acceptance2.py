@@ -107,6 +107,7 @@ for _mod in (
     "ft_tests.test_deps",
     "ft_tests.test_conf",
     "ft_tests.test_props",
+    "ft_tests.test_props_backends",
     "ft_tests.test_docs_card",
     "ft_tests.test_index",
     "ft_tests.test_changelog",

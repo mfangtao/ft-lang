@@ -30,7 +30,7 @@
 
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
-| 133 | `acceptance2.py` | B1–E4 覆盖 | ✅ `ft_bench/acceptance2.py` 现行 **76/76** 全绿（三平台 CI 硬门禁） |
+| 133 | `acceptance2.py` | B1–E4 覆盖 | ✅ `ft_bench/acceptance2.py` 现行 **77/77** 全绿（三平台 CI 硬门禁） |
 | 134 | `ft new` 脚手架 | 可跑项目 | ✅ CLI `ft new`（build_parser 子命令在；ROADMAP30_B #37 实测核过） |
 | 135 | `ft.json` + entry | 文档 | ✅ `ft.json` + `ft.lock`（ROADMAP30_B #38） |
 | 136 | `ft pack` 多文件单包 | run | ✅ CLI `ft pack`（ROADMAP30 #21 核过 ftpack 可 run） |

@@ -904,9 +904,9 @@ def test_roadmap30_k_status_column_fully_labeled():
     were stale — archive/packaging/generation/language/QC batches all landed
     long ago; #305 literal-collapse test, #309 pitfall cards 78–80, #311
     gen --stats, #315 COVERAGE float row, #316/#317 pyz+zip rebuild and
-    #328 CONTRIBUTING boxing section solidified as docs/tests this round).
-    Only #327 (cross-backend property tests) stays pending — next-round
-    candidate; re-opening any other row requires updating it here."""
+    #328 CONTRIBUTING boxing section solidified as docs/tests; #327
+    cross-backend property tests landed as test_props_backends 10 items).
+    All 30 rows are ✅ — re-opening any row requires updating it here."""
     text = (ROOT / "ft_docs" / "ROADMAP30_K.md").read_text(encoding="utf-8")
     rows = []
     for line in text.splitlines():
@@ -922,13 +922,13 @@ def test_roadmap30_k_status_column_fully_labeled():
                  if not (st.startswith("✅") or st.startswith("待"))]
     assert not unlabeled, f"ROADMAP30_K rows missing status: {unlabeled}"
     # anchor rows verified done against live CLI/tests this round
-    anchors = {"301", "305", "309", "311", "315", "316", "328"}
+    anchors = {"301", "305", "309", "311", "315", "316", "327", "328"}
     not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
     assert not not_done, f"ROADMAP30_K anchor rows must stay ✅: {not_done}"
     pending = {n for n, st in rows if st.startswith("待")}
-    assert pending == {"327"}, (
-        f"ROADMAP30_K pending rows must be exactly {{'327'}} "
-        f"(cross-backend property tests), got {sorted(pending)}"
+    assert pending == set(), (
+        f"ROADMAP30_K pending rows must be empty (batch fully closed), "
+        f"got {sorted(pending)}"
     )
 
 

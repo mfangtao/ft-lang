@@ -44,7 +44,7 @@ clean `FTError` / divergence between backends.
 | # | Was | Now |
 |---|---|---|
 | F1 | `x % 0` leaked raw `ZeroDivisionError` | raises `FTError("mod0")`, matching `/`→`div0` (`ft/vm.py` `binop`) |
-| F2 | cross-type compare `"a"<1` leaked raw `TypeError` | raises `FTError("cannot compare …")` (`ft/vm.py` `binop`) |
+| F2 | cross-type compare `"a"<1` leaked raw `TypeError` | raises `FTError("cannot compare …")` (`ft/vm.py` `binop`); **JS/C now raise too** — JS `FT_cmp3` / C `v_cmp3` mirror the VM matrix (num/bool, str/str, list/list lexicographic; everything else errors), locked by `ft_tests/test_props_backends.py` |
 | F3 | L8: map literal before a `{` block mis-parsed | `ft/parser.py` `parse_primary`: bare `{k:v,…}` is a map literal in **all** expression positions (`no_record` no longer blocks it); `no_record` still gates only `Name{…}` record literals so `T x{…}` stays "name + block". Tests: `ft_tests/test_parse_maps.py` (20 cases). |
 
 These two fixes are why `ft_bench/fuzz_small.py` reports **0 crashes** (all
