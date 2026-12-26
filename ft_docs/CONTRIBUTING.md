@@ -70,6 +70,15 @@ Follow `ft_docs/SPEC.md` §8: one-liners `F name(args)=expr`, `?:` over nested
 `T`, short builtin codes (`O G P C Sp Rg`), no comments, no blank lines. The
 formatter (`ft fmt`) is the canonical shape — do not hand-fight it.
 
+## Numeric / boxing policy
+
+VM is the reference semantics. JS boxes non-integer numerics (`FT_fl`, so
+`Y(2.0)=="f"` on every backend) and map keys are type-strict (`1` ≠ `"1"` ≠
+`true`); the VM-only literal-insert collapse of `1`/`true` keys is a documented
+quirk (LIMITS L1). Before touching equality, division, or map code, read
+`ft_docs/NUMPOLICY.md` and run `python -m pytest ft_tests/test_semdec_j1.py
+ft_tests/test_floatbox.py -q` — those suites pin the cross-backend behavior.
+
 ## Error messages
 
 Runtime and checker diagnostics carry `line:col` and a stable code

@@ -36,7 +36,7 @@ _ft_complete() {
         native) flags="-h --help -o --out" ;;
         buildw) flags="-h --help -o --out" ;;
         check) flags="-h --help --json" ;;
-        gen) flags="-h --help --fix" ;;
+        gen) flags="-h --help --fix --stats" ;;
         translate) flags="-h --help -o --out" ;;
         disasm) flags="-h --help" ;;
         parse) flags="-h --help" ;;

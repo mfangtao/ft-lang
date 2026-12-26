@@ -120,6 +120,19 @@ def test_241_first_key_wins():
     _parity('F main(){O(Z({1:0,1:5})) O(G({1:0,1:5},1))}', "1\n5")
 
 
+def test_241_literal_collapse_quirk():
+    """LIMITS L1 / PITFALLS #65: VM dict collapses mixed-type literal keys at
+    insert (1/true → one entry, last value wins); JS/C Map keeps 1/true apart
+    (SameValueZero / typed keys) but also collapses 1/1.0. Runtime lookup on
+    the VM stays ft_eq-strict — G(d,true) misses the collapsed key 1."""
+    src = ('F main(){d={1:true,true:9} O(Z(d)) O(G(d,1)) '
+           'O(G(d,true,"MISS")) O(Z({1:0,1.0:5}))}')
+    vm = run_capture(src)
+    assert vm.strip().splitlines() == ["1", "9", "MISS", "1"], vm
+    js = _run_js(src)
+    assert js.strip().splitlines() == ["2", "true", "9", "1"], js
+
+
 def test_241_jsons_jsonp_map():
     _parity('F main(){O(JsonS({"b":1,"a":2})) O(JsonS([1,"a",null]))}',
             '{"a":2,"b":1}\n[1,"a",null]')

@@ -32,13 +32,14 @@ for the six AST dispatch points each new form must touch).
 | 23 | Lambda expression (not a stmt) | `(x)=>e` | `test_ft`, `test_guard`, `test_prec` | covered |
 | 24 | Assert / Exit statements | `Assert(e)`, `Exit(1)` | `test_guard.test_guard_sys_exit_not_caught`, `test_toolchain.test_gen_run_fail` | covered |
 | 25 | Guard special form (expression) | `Guard(e,fb)` | `test_guard` (whole file), `INVARIANTS` #12–13 | covered |
+| 26 | Float / scientific literal (expression) | `2.0`, `1e-3`, `2.5E2` | `test_floatbox` (boxing/arith/div group), `test_spec_15_semantics_spotcheck` (hex·scientific), `test_diff_backend` `rounding` | covered |
 
 ## Cross-cutting (not statement forms, but pinned alongside)
 
 | Concern | Tests |
 |---|---|
 | fmt idempotence over all statement forms | `test_fmt.check` helper, `test_prec.test_semantics_unchanged`, `INVARIANTS` #18 |
-| VM≡JS≡C stdout over 30 programs | `test_diff_backend.test_js_matches_vm`, `test_diff_backend.test_c_matches_vm`, `INVARIANTS` #20 |
+| VM≡JS≡C stdout over 50 programs | `test_diff_backend.test_js_matches_vm`, `test_diff_backend.test_c_matches_vm`, `INVARIANTS` #20 |
 | CRLF / paths IO | `test_io_time.test_write_read_exist_app` (LF); CRLF cases see `ft_tests/test_crlf_paths.py` (if present) |
 | Python→FT translate surface | `test_translate` (def/return/if/for/print/map/filter + 5 samples parse, run and match Python stdout) |
 

@@ -32,7 +32,7 @@
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
 | 253 | Invariants 一键脚本 | 跑通 | ✅ `ft_bench/run_invariants.py` 挂 acceptance2（`run_invariants` 门） |
-| 254 | 语句级覆盖清单 | 表 | ✅ `ft_docs/COVERAGE.md`（25 个语句形态全 covered + 交叉项） |
+| 254 | 语句级覆盖清单 | 表 | ✅ `ft_docs/COVERAGE.md`（26 个语句形态全 covered + 交叉项） |
 | 255 | CRLF/路径测试 | 测试 | ✅ `ft_tests/test_crlf_paths.py`（三平台 CI 跑 acceptance2） |
 | 256 | fmt 顶层保源形 | 幂等 | ✅ ROADMAP30_C #65：顶层脚本+多返回 `test_fmt` 3 项 + props P1 幂等 |
 | 257 | C 内置白名单同步检查 | 测试 | ✅ 本轮新增 `test_toolchain::test_c_builtin_whitelist_sync`（`set(BUILTINS)==set(C_BUILTIN_NAMES)` 142/142，漂移即红） |

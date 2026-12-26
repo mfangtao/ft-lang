@@ -375,6 +375,55 @@ def test_gen_fix_still_reports_check_fail(tmp_path):
     assert "[gen] FAIL check" in r.stderr
 
 
+# ---- gen --stats (ROADMAP30_K #311) ----------------------------------------
+
+def test_gen_stats_ok(tmp_path):
+    f = tmp_path / "ok.ft"
+    f.write_text('F main() = O("hi")\n', encoding="utf-8")
+    r = ft_cli("gen", "--stats", str(f))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "[gen] stats" in r.stdout, r.stdout
+    # per-step timings + total + rc are all present
+    for needle in ("check=", "fmt=", "run=", "total=", "rc=0"):
+        assert needle in r.stdout, (needle, r.stdout)
+    assert "hi" in r.stdout
+
+
+def test_gen_stats_fail_still_reports(tmp_path):
+    f = tmp_path / "bad.ft"
+    f.write_text("F main(){O(nope)}\n", encoding="utf-8")
+    r = ft_cli("gen", "--stats", str(f))
+    assert r.returncode == 1
+    assert "[gen] FAIL check" in r.stderr
+    # stats line still printed (partial steps + rc=1)
+    assert "[gen] stats" in r.stdout, r.stdout
+    assert "rc=1" in r.stdout, r.stdout
+
+
+def test_gen_stats_flag_in_help():
+    r = ft_cli("gen", "--help")
+    assert r.returncode == 0
+    assert "--stats" in r.stdout
+
+
+# ---- dist artifacts freshness (ROADMAP30_K #316/#317) ----------------------
+
+def test_dist_artifacts_fresh():
+    """Committed ft/dist/ft.pyz and dist/ft-portable.zip must ship a cli.py
+    containing the recent command set — rebuild with
+    `python ft_bench/build_dist.py` / `python ft_bench/build_portable.py`
+    after adding CLI commands (guards against the 12-command staleness found
+    2026-12-25)."""
+    import zipfile
+    for path in (ROOT / "ft" / "dist" / "ft.pyz",
+                 ROOT / "dist" / "ft-portable.zip"):
+        assert path.is_file(), f"missing dist artifact {path}"
+        with zipfile.ZipFile(path) as z:
+            cli = z.read("ft/cli.py").decode("utf-8", "replace")
+        for cmd in ("changelog", "completion", "watch", "cover"):
+            assert cmd in cli, f"{path.name} stale: missing {cmd!r}"
+
+
 # ---- release O2 path -------------------------------------------------------
 
 def test_release_o2_flags():
@@ -846,6 +895,40 @@ def test_roadmap30_j_status_column_fully_labeled():
     assert pending == set(), (
         f"ROADMAP30_J pending rows must be empty (all 30 done), "
         f"got {sorted(pending)}"
+    )
+
+
+def test_roadmap30_k_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_K.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-25; M1–M5 blanks
+    were stale — archive/packaging/generation/language/QC batches all landed
+    long ago; #305 literal-collapse test, #309 pitfall cards 78–80, #311
+    gen --stats, #315 COVERAGE float row, #316/#317 pyz+zip rebuild and
+    #328 CONTRIBUTING boxing section solidified as docs/tests this round).
+    Only #327 (cross-backend property tests) stays pending — next-round
+    candidate; re-opening any other row requires updating it here."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_K.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_K rows missing status: {unlabeled}"
+    # anchor rows verified done against live CLI/tests this round
+    anchors = {"301", "305", "309", "311", "315", "316", "328"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_K anchor rows must stay ✅: {not_done}"
+    pending = {n for n, st in rows if st.startswith("待")}
+    assert pending == {"327"}, (
+        f"ROADMAP30_K pending rows must be exactly {{'327'}} "
+        f"(cross-backend property tests), got {sorted(pending)}"
     )
 
 

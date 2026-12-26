@@ -39,7 +39,7 @@ Register-ArgumentCompleter -Native -CommandName ft -ScriptBlock {
             'native' { $candidates = @('-h', '--help', '-o', '--out') }
             'buildw' { $candidates = @('-h', '--help', '-o', '--out') }
             'check' { $candidates = @('-h', '--help', '--json') }
-            'gen' { $candidates = @('-h', '--help', '--fix') }
+            'gen' { $candidates = @('-h', '--help', '--fix', '--stats') }
             'translate' { $candidates = @('-h', '--help', '-o', '--out') }
             'disasm' { $candidates = @('-h', '--help') }
             'parse' { $candidates = @('-h', '--help') }

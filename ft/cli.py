@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 from .errors import FTError
@@ -497,7 +498,20 @@ def cmd_gen(args: argparse.Namespace) -> int:
     """Generation pipeline: check → fmt --check → run. Non-zero on first failure.
 
     With --fix, run `fmt -w` first so the fmt --check step passes.
+    With --stats, print per-step timings and the total after the pipeline.
     """
+    stats_on = getattr(args, "stats", False)
+    t0 = time.perf_counter()
+    durations: dict = {}
+    code = _gen_pipeline(args, durations)
+    if stats_on:
+        total = (time.perf_counter() - t0) * 1000.0
+        parts = " ".join(f"{k}={v:.1f}ms" for k, v in durations.items())
+        print(f"[gen] stats {parts} total={total:.1f}ms rc={code}")
+    return code
+
+
+def _gen_pipeline(args: argparse.Namespace, durations: dict) -> int:
     p = Path(args.file)
     if not p.is_file():
         print(f"ft error: no such file: {p}", file=sys.stderr)
@@ -507,7 +521,9 @@ def cmd_gen(args: argparse.Namespace) -> int:
     if getattr(args, "fix", False):
         print(f"[gen] fmt -w {p}")
         ns = argparse.Namespace(file=str(p), check=False, write=True)
+        t = time.perf_counter()
         code = cmd_fmt(ns)
+        durations["fmt -w"] = (time.perf_counter() - t) * 1000.0
         if code != 0:
             print("[gen] FAIL fmt -w", file=sys.stderr)
             return code
@@ -515,7 +531,9 @@ def cmd_gen(args: argparse.Namespace) -> int:
     # 1) static check
     print(f"[gen] check {p}")
     ns = argparse.Namespace(file=str(p), json=False)
+    t = time.perf_counter()
     code = cmd_check(ns)
+    durations["check"] = (time.perf_counter() - t) * 1000.0
     if code != 0:
         print("[gen] FAIL check", file=sys.stderr)
         return code
@@ -523,13 +541,16 @@ def cmd_gen(args: argparse.Namespace) -> int:
     # 2) fmt --check (canonical source only)
     print(f"[gen] fmt --check {p}")
     ns = argparse.Namespace(file=str(p), check=True, write=False)
+    t = time.perf_counter()
     code = cmd_fmt(ns)
+    durations["fmt"] = (time.perf_counter() - t) * 1000.0
     if code != 0:
         print("[gen] FAIL fmt --check", file=sys.stderr)
         return code
 
     # 3) run
     print(f"[gen] run {p}")
+    t = time.perf_counter()
     try:
         from .api import run_file
         from . import builtins as B
@@ -540,13 +561,16 @@ def cmd_gen(args: argparse.Namespace) -> int:
         else:
             run_file(str(p))
     except FTError as e:
+        durations["run"] = (time.perf_counter() - t) * 1000.0
         print("ft error: " + e.format(str(p)), file=sys.stderr)
         print("[gen] FAIL run", file=sys.stderr)
         return 1
     except Exception as e:
+        durations["run"] = (time.perf_counter() - t) * 1000.0
         print(f"ft error: {e}", file=sys.stderr)
         print("[gen] FAIL run", file=sys.stderr)
         return 1
+    durations["run"] = (time.perf_counter() - t) * 1000.0
     print("[gen] ok")
     return 0
 
@@ -1569,6 +1593,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file")
     p.add_argument("--fix", action="store_true",
                    help="fmt -w the file before the pipeline")
+    p.add_argument("--stats", action="store_true",
+                   help="print per-step timings and the total after the pipeline")
     p.add_argument("args", nargs=argparse.REMAINDER,
                    help="arguments exposed to the program as Argv()")
     p.set_defaults(func=cmd_gen)

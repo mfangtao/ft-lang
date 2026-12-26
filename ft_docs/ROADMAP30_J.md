@@ -30,7 +30,7 @@
 | 284 | fmt 顶层脚本保源形 | 幂等 | ✅ `test_fmt` 脚本幂等 3 项（#65）+ props P1 随机不变量 |
 | 285 | VM `{1,true}` 键合并说明/修 | 文档或修 | ✅ 文档化（LIMITS 不修）：PITFALLS #65 + AGENT_CARD Numeric policy 注 |
 | 286 | C 内置白名单自动同步 | 测试 | ✅ `test_c_builtin_whitelist_sync` 锁 BUILTINS==C_BUILTIN_NAMES 142/142（I 表 #257） |
-| 287 | 覆盖清单更新（含 return） | 表 | ✅ `ft_docs/COVERAGE.md` 25 行全 covered（含 return 路径） |
+| 287 | 覆盖清单更新（含 return） | 表 | ✅ `ft_docs/COVERAGE.md` 26 行全 covered（含 return 路径） |
 | 288 | 陷阱卡 61–70 | 补 10 | ✅ PITFALLS 已 **77 条**（超 61–70；#65 键合并在列） |
 
 ## 批次 L4 — 工程与生成（289–294）

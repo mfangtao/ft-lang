@@ -1,4 +1,4 @@
-# FT Pitfalls → Fix (77)
+# FT Pitfalls → Fix (80)
 
 Cheat sheet of traps when writing `.ft`. Each item: the trap, then the fix.
 Sources: `ft_docs/AGENT_CARD.md`, `ft_bench/med_report.md`, `ft_bench/med_report_v2.md`,
@@ -81,3 +81,6 @@ Sources: `ft_docs/AGENT_CARD.md`, `ft_bench/med_report.md`, `ft_bench/med_report
 75. **`JsonP("2.0")` keeps the float tag but drops the `.0` text** — `Y(JsonP("2.0"))=="f"` yet `JsonS`/`Sv`/`O` render `2`; round-trip `JsonS(JsonP("{\"a\":2.0}"))` is `{"a":2}`. Value `==2` is still `true`. Compare types/values, or normalize integral floats before text compare (NUMPOLICY §1).
 76. **`Flt(xs,f)` / `Mp(xs,f)` / `SrtK(xs,f)` take the sequence FIRST** — `Flt(f,xs)` errors `Flt: not a sequence` (same for `Mp`/`SrtK`). `Fd(xs,x)` is **index-of** (first match, else `-1`): `Fd([1,2,3],2)`→`1`, `Fd([1,2,3],9)`→`-1` — it is NOT predicate-find; `Fd(xs,(x)=>…)` just looks the lambda object up and returns `-1`.
 77. **map-then-else: a bare `{…}` is a MAP LITERAL — never an else or a block** — `T c{…}` followed by `{…}` (newline **or** space) is `FTParseError: expected :, got '}'`, because `{` at statement start builds a map (`{v=…}` reads `v` as a key). Else must be introduced by `:` — `T c{…}:{…}` / `:expr` (`:` may wrap lines; see #15/#43). Map literals self-delimit, so a map in a header is fine: `T G({"a":1},"a",0)>0{…}:{…}`.
+78. **`Or(a,b)` falls back only on `null`** — `Or(0,5)`→`0`, `Or(false,"x")`→`false`, `Or("","b")`→`""`; only `Or(null,7)`→`7`. It is NOT a falsy-default (`??`-style): for `0`/`false`/`""` the first value wins. Use `T x==null{y=…}:{y=x}` when you need a falsy fallback.
+79. **`Conf(path)` values are strings** — the kv file yields `map<str,str>`: convert with `Iv`/`Fv`/`Bv` before arithmetic. Missing file → `null` (like `Read`); a line without `=` throws `Conf: line N: expected key=value` (Guard-cappable). `#` whole-line comments; first `=` splits (`b=2=3` keeps `"2=3"`).
+80. **`Log(level,msg)` writes to stderr, threshold `FT_LOG_LEVEL`** — format `[level] msg` on stderr (stdout stays clean for pipes); default `info` hides `debug`; `off` silences everything; unknown level (`verbose`) throws `Log: unknown level …`.

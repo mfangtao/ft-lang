@@ -42,7 +42,7 @@
 | # | 事项 | 验收 | 状态 |
 |---|---|---|---|
 | 169 | `ft translate` 3 题 | 可跑 | ✅ 现行 **5 题**（`test_translate` 26 项，5/5 逐字节同 Python stdout + 新鲜度守卫） |
-| 170 | 语句级覆盖清单 | 表 | ✅ `ft_docs/COVERAGE.md` 语句级清单（25 行全 covered） |
+| 170 | 语句级覆盖清单 | 表 | ✅ `ft_docs/COVERAGE.md` 语句级清单（26 行全 covered） |
 | 171 | 标准库 API 一页 | 附录 | ✅ SPEC 附录 A 一页表（142 内建） |
 | 172 | 裸 traceback 清零 | CLI 抽查 | ✅ `ft error:` 零 traceback（ROADMAP30_E #144 核过 + `test_cli` 错误路径） |
 | 173 | 路径/换行测试 | 测试 | ✅ `test_crlf_paths` 8 项 + CI 三平台（Win/Linux/macOS） |

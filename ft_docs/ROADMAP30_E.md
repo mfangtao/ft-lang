@@ -43,7 +43,7 @@
 |---|---|---|---|
 | 139 | `ft translate` 3 题 | 可跑 | ✅ 现行 **5 题**（test_translate 26 项，逐字节同 Python stdout；ROADMAP30_B #50） |
 | 140 | 陷阱卡嵌入 Prompt 引用 | AGENT_CARD 链 | ✅ AGENT_CARD「## Pitfalls (read twice)」58 行嵌入卡体；sample_eval/pipeline 以 `--card` 把 AGENT_CARD 注入 system prompt；卡内交叉引 PITFALLS #65 |
-| 141 | 覆盖率：语句级测试清单 | 表 | ✅ `ft_docs/COVERAGE.md`「FT Statement-Level Coverage Checklist」**25 行全 covered**（语句形式→钉住测试文件） |
+| 141 | 覆盖率：语句级测试清单 | 表 | ✅ `ft_docs/COVERAGE.md`「FT Statement-Level Coverage Checklist」**26 行全 covered**（语句形式→钉住测试文件） |
 | 142 | 标准库 API 一页表 | SPEC 附录 | ✅ SPEC「## 附录 A — stdlib API 一览（一页）」 |
 | 143 | 跨路径/换行兼容测试 | Win 测试 | ✅ `test_crlf_paths` 8 项（CRLF 往返/保留/strips/带空格路径）+ `test_rename` CRLF 字节往返 + CI `unit-windows` 三平台 |
 | 144 | 崩溃信息统一（无裸 traceback） | CLI | ✅ live `ft run 缺文件` → `ft error: …` rc=1 无 traceback（ROADMAP30_B #47 核过） |
