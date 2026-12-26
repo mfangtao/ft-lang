@@ -932,6 +932,39 @@ def test_roadmap30_k_status_column_fully_labeled():
     )
 
 
+def test_roadmap30_l_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_L.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-25; N1–N5 blanks
+    were stale — L8 parse/map tests, L7/JsonP pins, diff 50, props backends,
+    med6/med7, doctor gates, dist artifacts, language sugar, and the 1.3.1
+    release archive all landed long ago; #336 fuzz n bumped to 200 and
+    #341 pitfall cards 81–85 solidified this round).
+    All 30 rows are ✅ — re-opening any row requires updating it here."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_L.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_L rows missing status: {unlabeled}"
+    # anchor rows verified done against live CLI/tests this round
+    anchors = {"331", "333", "336", "337", "341", "346", "354", "360"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_L anchor rows must stay ✅: {not_done}"
+    pending = {n for n, st in rows if st.startswith("待")}
+    assert pending == set(), (
+        f"ROADMAP30_L pending rows must be empty (batch fully closed), "
+        f"got {sorted(pending)}"
+    )
+
+
 def test_prompt_cards_semantics_sync():
     """ROADMAP30_J #297: prompt_card.txt / PROMPT.md must teach the same
     semantics as the live language (they are the in-context cards for the

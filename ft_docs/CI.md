@@ -100,7 +100,7 @@ jobs:
       - name: VM/JS differential
         run: python ft_bench/run_diff.py
       - name: Fuzz smoke
-        run: python ft_bench/fuzz_small.py --seed 50 --n 50
+        run: python ft_bench/fuzz_small.py --seed 50 --n 200
 ```
 
 ## 本地等价命令 · Local equivalents
@@ -111,7 +111,7 @@ python ft_bench/acceptance2.py            # full acceptance gate
 python ft_bench/run_cookbook.py           # Cookbook 45
 python -m pytest ft_tests/test_pkg.py -q  # pkg
 python ft_bench/run_diff.py               # differential
-python ft_bench/fuzz_small.py --seed 50 --n 50
+python ft_bench/fuzz_small.py --seed 50 --n 200
 ```
 
 本机（Windows）验证状态见 `ft_docs/ACCEPTANCE_ECOSYSTEM.md` E1 行。

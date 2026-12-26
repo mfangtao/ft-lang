@@ -1049,7 +1049,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print("  gates:")
     print(f"    run_diff.py         {n_diff} programs")
     print(f"    run_invariants.py   {n_inv} invariants")
-    print(f"    fuzz_small.py       --seed 50 --n 50")
+    print(f"    fuzz_small.py       --seed 50 --n 200")
     print(f"    acceptance2.py      full suite")
     return 0
 

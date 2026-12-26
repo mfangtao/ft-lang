@@ -2,7 +2,7 @@
 
 Covers every release gate: unit suites, cookbook (30), examples, toolchain
 flags, gen_pipeline smoke, the 50-program differential runner, invariants,
-and a quick fuzz (seed 50, n 50).
+and a quick fuzz (seed 50, n 200).
 
 Usage:
     python ft_bench/acceptance2.py
@@ -224,7 +224,7 @@ add("run_diff", [PY, str(ROOT / "ft_bench" / "run_diff.py")])
 # ---- invariants + quick fuzz ---------------------------------------------
 add("run_invariants", [PY, str(ROOT / "ft_bench" / "run_invariants.py")])
 add("fuzz_small", [PY, str(ROOT / "ft_bench" / "fuzz_small.py"),
-                   "--seed", "50", "--n", "50"])
+                   "--seed", "50", "--n", "200"])
 
 
 # ---- executors ------------------------------------------------------------

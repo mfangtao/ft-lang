@@ -1,4 +1,4 @@
-# FT Pitfalls → Fix (80)
+# FT Pitfalls → Fix (85)
 
 Cheat sheet of traps when writing `.ft`. Each item: the trap, then the fix.
 Sources: `ft_docs/AGENT_CARD.md`, `ft_bench/med_report.md`, `ft_bench/med_report_v2.md`,
@@ -84,3 +84,8 @@ Sources: `ft_docs/AGENT_CARD.md`, `ft_bench/med_report.md`, `ft_bench/med_report
 78. **`Or(a,b)` falls back only on `null`** — `Or(0,5)`→`0`, `Or(false,"x")`→`false`, `Or("","b")`→`""`; only `Or(null,7)`→`7`. It is NOT a falsy-default (`??`-style): for `0`/`false`/`""` the first value wins. Use `T x==null{y=…}:{y=x}` when you need a falsy fallback.
 79. **`Conf(path)` values are strings** — the kv file yields `map<str,str>`: convert with `Iv`/`Fv`/`Bv` before arithmetic. Missing file → `null` (like `Read`); a line without `=` throws `Conf: line N: expected key=value` (Guard-cappable). `#` whole-line comments; first `=` splits (`b=2=3` keeps `"2=3"`).
 80. **`Log(level,msg)` writes to stderr, threshold `FT_LOG_LEVEL`** — format `[level] msg` on stderr (stdout stays clean for pipes); default `info` hides `debug`; `off` silences everything; unknown level (`verbose`) throws `Log: unknown level …`.
+81. **Map/list assignment shares storage** — `b=a` (map or list) aliases `a`: `S(b,k,v)` / `P(b,x)` / `b[i]=v` through `b` also mutates `a`. Copy first if you need independence: maps `c={}` + `V k K(a){S(c,k,a[k])}`; lists `c=Sl(a,0,Z(a))` (or `V x a{P(c,x)}`). Snapshot counts (`Z(K(a))`) BEFORE mutating through an alias.
+82. **`F f(x)=cond?"y":{…}` is a parse error** — the `{` after `?` is a MAP literal, not a block: `expected :, got '}'`. Branching bodies need a block form `F f(x){T cond{"y"}:{…}}` (or `?:` with expression arms only — never `{` there).
+83. **No nested `F`** — `F` is top-level only; `F main(){F g(){1}…}` is `unexpected keyword F`. Use a lambda `(x)=>e` inside a function, or hoist `g` to top level.
+84. **`for i in 0..n` sugar is `for`, not `V`** — `for i in 0..3{…}` works; `V i in 0..3{…}` / `V i in Rg(3){…}` is `expected {, got …`. Foreach is `V i Rg(3){…}` (no `in`); range sugar only after `for`.
+85. **`Guard(expr, fb)` evaluates `fb` eagerly** — even when `expr` succeeds, `fb` still runs: `Guard(42, badname)` throws `undefined name 'badname'`. Keep the fallback pure (literal / already-safe expr); put risky work only inside `expr`.

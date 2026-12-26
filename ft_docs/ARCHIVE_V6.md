@@ -10,7 +10,7 @@
 | 总验收 | `python ft_bench/acceptance2.py` | **37/37 PASS**（含 golden 行） |
 | Golden 30 | `python ft_bench/run_golden.py` | **30/30**（g01–g30，含并发/Result/map-float/L8/pkg 导入） |
 | Cookbook | `python ft_bench/run_cookbook.py` | 40/40 |
-| 差分 / 不变量 / fuzz | `run_diff.py` / `run_invariants.py` / `fuzz_small.py --seed 50 --n 50` | green / green / 0 crash |
+| 差分 / 不变量 / fuzz | `run_diff.py` / `run_invariants.py` / `fuzz_small.py --seed 50 --n 200` | green / green / 0 crash |
 | 全量单测 | `python -m pytest ft_tests -q` | green（637 collected，见 E9 缺口） |
 | 生成基准 | `python -m ft stats` | FT 46/54 首稿；o200k 12000 vs Py 14228（0.84×）→ [`MED_INDEX.md`](../ft_bench/MED_INDEX.md) |
 
