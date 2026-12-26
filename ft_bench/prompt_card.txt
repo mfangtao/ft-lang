@@ -8,12 +8,14 @@ PROGRAM
   F main(){...}           # REQUIRED entry for `python -m ft run`
 
 STATEMENTS
-  x=expr  x[i]=expr       # bind / index assign (no +=; write x=x+1)
+  x=expr  x[i]=expr       # bind / index assign; x+=expr x-=expr x*=expr work
   ~cond{body}             # while
   V x xs{body}            # for-each; dict yields pairs kv[0]=key kv[1]=val
+  for i in 0..n{body}     # sugar → V i Rg(n); for i in a..b → V i Rg(a,b)
   T cond{then}:{else}     # if/else; else optional, {stmts} or expr
   expr                    # expression statement
-  NO return/let/var/break/continue. Flags + last expr replace them.
+  return e | return       # early exit from the FUNCTION (null if bare)
+  break | continue        # only inside the innermost ~ / V / for loop
 
 EXPRESSIONS
   1  1.5  "s"  true  false  null  [1,2]  {"k":1}
@@ -27,7 +29,10 @@ BUILTINS (prefer short)
   H has(d,k) | D del(d,k) | Y type n/f/s/b/l/m/u
   Iv Fv Sv Bv  int/float/str/bool | Sm Mn Mx Ab Rv  sum/min/max/abs/rev
   Cn contains | Fd find | Sl slice(xs,a,b) | Od Ch  ord/chr
-  NO sort/filter/map builtins — implement locally.
+  Srt sort | SrtK sortBy(f) | Flt filter | Mp map | Enum zip | Uniq Flatten
+  Guard(expr,fallback)   # any runtime error → fallback
+  JsonP JsonS Read Write Exist  # JSON + file IO
+  Full list: AGENT_CARD.md / `ft docs --card`
 
 PITFALLS (must obey)
   1. Last expr = return. In branches assign r=... then end with r.
@@ -36,11 +41,14 @@ PITFALLS (must obey)
   4. && and || DO NOT SHORT-CIRCUIT. i<n&&s[i]=="x" CRASHES at end.
      Always nest: T i<n{ T s[i]=="x"{...} }
   5. Dict iterates (k,v) pairs. Membership = H(d,k), not a loop.
-  6. 1==true is true. Dispatch on Y(v)=="b" before treating as bool.
-  7. Dict keys must be strings: {"a":1}. Bare {a:1} uses variable a.
+  6. 1==true is FALSE (type-strict ==; a number never equals a bool).
+     Dispatch on Y(v)=="b" before treating a value as bool.
+  7. Map keys are type-strict: {"a":1} and {1:0} are different keys.
+     Bare {a:1} uses variable a as the key.
   8. Guard every s[i] / xs[i] before indexing (see #4).
   9. C(a,b) is 2-arg. For labeled output use a+":"+Sv(n).
- 10. All F are top-level. Mutable cursor: st=[0] then st[0]=st[0]+1.
+ 10. All F are top-level (no nested F). Closures work: F mk(n){f=()=>n+1 f}.
+     Mutable cursor alternative: st=[0] then st[0]=st[0]+1.
 
 STYLE
   No comments. Short builtins. F f(x)=expr when one line.
@@ -52,8 +60,7 @@ GOLD 1 — last-expr + ternary
   F main(){O(add(2,3)) O(abs(0-7))}
 
 GOLD 2 — dict aggregate + sorted keys
-  F skeys(d){w=K(d) out=[] ~Z(w)>0{b=0 i=1 ~i<Z(w){T w[i]<w[b]{b=i} i=i+1} P(out,w[b]) nw=[] j=0 ~j<Z(w){T j!=b{P(nw,w[j])} j=j+1} w=nw} out}
-  F main(){d={} V w Sp("a b a c"," "){d[w]=G(d,w,0)+1} V k skeys(d){O(k+"="+Sv(d[k]))}}
+  F main(){d={} V w Sp("a b a c"," "){d[w]=G(d,w,0)+1} V k Srt(K(d)){O(k+"="+Sv(d[k]))}}
 
 GOLD 3 — safe char scan (no &&)
   F count(s,ch){n=0 i=0 ~i<Z(s){T s[i]==ch{n=n+1} i=i+1} n}

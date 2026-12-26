@@ -32,6 +32,8 @@ def test_ft_stats():
     # ROADMAP30_I #252: golden + med4 must both appear as discovered suites.
     assert "med4" in out, f"ft stats missing med4 suite:\n{out}"
     assert "golden" in out, f"ft stats missing golden suite:\n{out}"
+    # ROADMAP30_J #290: translate results file makes stats surface the suite.
+    assert "translate" in out, f"ft stats missing translate suite:\n{out}"
 
 
 # ---- check --json ----------------------------------------------------------
@@ -812,6 +814,86 @@ def test_roadmap30_i_status_column_fully_labeled():
         f"ROADMAP30_I pending rows must be empty (all 30 done), "
         f"got {sorted(pending)}"
     )
+
+
+def test_roadmap30_j_status_column_fully_labeled():
+    """ft_docs/ROADMAP30_J.md: every numbered row must be explicitly labeled
+    ✅ (with live evidence) or 待 (batch-verified 2026-12-25; L1–L5 blanks
+    were stale — float boxing / sweeteners / QC / engineering / release-1.3
+    batches all landed long ago; #290 ft stats translate and #297
+    PROMPT-card semantics sync solidified as tests this round).
+    All 30 rows are done as of this round — the pending allowlist must stay
+    empty; re-opening a row requires updating it here."""
+    text = (ROOT / "ft_docs" / "ROADMAP30_J.md").read_text(encoding="utf-8")
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        if cells[0].isdigit():
+            rows.append((cells[0], cells[3]))
+    assert len(rows) == 30, f"expected 30 numbered rows, got {len(rows)}"
+    unlabeled = [n for n, st in rows
+                 if not (st.startswith("✅") or st.startswith("待"))]
+    assert not unlabeled, f"ROADMAP30_J rows missing status: {unlabeled}"
+    # anchor rows verified done against live CLI/tests this round
+    anchors = {"271", "276", "281", "286", "290", "296", "297"}
+    not_done = [n for n, st in rows if n in anchors and not st.startswith("✅")]
+    assert not not_done, f"ROADMAP30_J anchor rows must stay ✅: {not_done}"
+    pending = {n for n, st in rows if st.startswith("待")}
+    assert pending == set(), (
+        f"ROADMAP30_J pending rows must be empty (all 30 done), "
+        f"got {sorted(pending)}"
+    )
+
+
+def test_prompt_cards_semantics_sync():
+    """ROADMAP30_J #297: prompt_card.txt / PROMPT.md must teach the same
+    semantics as the live language (they are the in-context cards for the
+    generation pipeline). Banned: reversed claims that were true pre-1.2
+    (1==true, no return/break/continue, no +=, no sort builtins, string-only
+    dict keys, state-list-instead-of-closures)."""
+    card = (ROOT / "ft_bench" / "prompt_card.txt").read_text(encoding="utf-8")
+    prompt = (ROOT / "ft_docs" / "PROMPT.md").read_text(encoding="utf-8")
+    banned = [
+        "1==true is true",
+        "NO return",
+        "No `return`",
+        "No `break`",
+        "not x+=1",
+        "No compound assign",
+        "NO sort/filter/map",
+        "No `sort`",
+        "Dict keys must be strings",
+        "bool is numeric",
+        "instead of closures",
+    ]
+    for text, label in ((card, "prompt_card.txt"), (prompt, "PROMPT.md")):
+        hits = [b for b in banned if b in text]
+        assert not hits, f"{label} teaches stale/reversed semantics: {hits}"
+    # required corrected claims present
+    assert "1==true is FALSE" in card, "card must state 1==true is FALSE"
+    assert "1==true` is false" in prompt, "PROMPT.md must state 1==true is false"
+    assert "return e | return" in card and "return e | return" in prompt
+    assert "Srt" in card and "Srt" in prompt
+    assert "x+=expr" in card and "x+=expr" in prompt
+    # gold examples must still be runnable and match expected output
+    import contextlib
+    import io as _io
+    from ft.api import run as _run
+
+    def _out(src):
+        buf = _io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            _run(src)
+        return buf.getvalue()
+
+    assert _out("F add(a,b)=a+b\nF main(){O(add(2,3))}") == "5\n"
+    gold2 = ('F main(){d={} V w Sp("a b a c"," "){d[w]=G(d,w,0)+1} '
+             'V k Srt(K(d)){O(k+"="+Sv(d[k]))}}')
+    assert _out(gold2) == "a=2\nb=1\nc=1\n", "GOLD 2 (Srt) output drifted"
 
 
 # ---- SPEC 15-semantics spot-check (ROADMAP30_G #206) -----------------------

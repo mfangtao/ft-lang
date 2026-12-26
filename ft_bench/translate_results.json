@@ -1,0 +1,40 @@
+{
+  "summary": {
+    "ft": {
+      "ok": 5,
+      "total": 5
+    }
+  },
+  "rows": [
+    {
+      "id": "s1",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "s2",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "s3",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "s4",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    },
+    {
+      "id": "s5",
+      "lang": "ft",
+      "ok": true,
+      "error": ""
+    }
+  ]
+}
