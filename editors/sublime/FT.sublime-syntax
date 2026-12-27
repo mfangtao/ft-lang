@@ -1,0 +1,82 @@
+%YAML 1.2
+---
+# FT syntax for Sublime Text
+# Mirrors editors/vscode/syntaxes/ft.tmLanguage.json — keep in sync
+# (locked by ft_tests/test_sublime_ext.py against ft.builtins.BUILTINS).
+name: FT
+file_extensions:
+  - ft
+scope: source.ft
+
+contexts:
+  main:
+    # Order matters for same-start ties (earliest match wins; ties go to
+    # the earlier rule): comments must precede operators (`//` vs `/`),
+    # function/record defs must precede keywords (`F name` vs `F`).
+    - include: comments
+    - include: strings
+    - include: numbers
+    - include: function-defs
+    - include: record-defs
+    - include: keywords
+    - include: builtins
+    - include: operators
+    - include: identifiers
+
+  comments:
+    - match: '//.*$'
+      scope: comment.line.double-slash.ft
+    # A # glued to a word (name#anchor) is an anchor, not a comment: the
+    # identifiers rule starts earlier at the word, so it wins the tie.
+    - match: '#.*$'
+      scope: comment.line.number-sign.ft
+
+  strings:
+    - match: '"'
+      scope: punctuation.definition.string.begin.ft
+      push:
+        - meta_scope: string.quoted.double.ft
+        - match: '\\[ntr\\"0]'
+          scope: constant.character.escape.ft
+        - match: '"'
+          scope: punctuation.definition.string.end.ft
+          pop: true
+
+  numbers:
+    - match: '\b0[xX][0-9a-fA-F]+\b'
+      scope: constant.numeric.hex.ft
+    - match: '\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b'
+      scope: constant.numeric.ft
+
+  function-defs:
+    - match: '(\bF\s+)([A-Za-z_][A-Za-z0-9_]*)'
+      captures:
+        1: keyword.ft
+        2: entity.name.function.ft
+
+  record-defs:
+    - match: '(\bR\s+)([A-Za-z_][A-Za-z0-9_]*)'
+      captures:
+        1: keyword.ft
+        2: entity.name.type.ft
+
+  keywords:
+    - match: '\b(?:break|continue|return)\b'
+      scope: keyword.control.ft
+    - match: '\b(?:true|false|null)\b'
+      scope: constant.language.ft
+    - match: '(?<![A-Za-z0-9_])[FRVTI](?![A-Za-z0-9_])'
+      scope: keyword.ft
+
+  builtins:
+    - match: '\b(?:Ab|App|Argv|Assert|Bv|C|Ceil|Ch|Chan|Chunk|Clamp|Cn|Conf|D|Ends|Enum|Env|Err|Exist|Exit|Fd|Flatten|Floor|Flt|Fmt|FmtTime|FtVer|Fv|G|Go|Guard|H|Head|IsErr|Iv|J|JsonP|JsonS|K|Lines|Log|Lwr|Match|Mn|Mp|Mx|Now|O|Od|Ok|Or|P|Pad|Par|Pow|Put|Read|Rep|Rev|Rg|Round|Rv|S|Since|Sl|Sleep|Sm|Sp|Sqrt|Srt|SrtK|Starts|Sv|Take|Trim|Uniq|Unwrap|Upr|Vls|Wait|Wc|Write|Y|Z|Zip|abs|argv|assert|bool|ccall|ceil|chr|chunk|clamp|concat|contains|del|ends|enumerate|env|exit|filter|find|flatten|float|floor|get|go|has|int|join|keys|len|lower|map|max|min|ord|pow|print|push|range|replace|rev|round|set|sleep|slice|sort|sortBy|split|sqrt|starts|str|sum|trim|type|uniq|upper|values|wait|zip)\b'
+      scope: support.function.builtin.ft
+
+  operators:
+    - match: '==|!=|<=|>=|=>|->|&&|\|\||:=|\+=|-=|\*=|/=|\.\.|[+\-*/%<>=!.,:{}()\[\]?&|~;]'
+      scope: keyword.operator.ft
+
+  identifiers:
+    # Trailing #anchor stays code (glued # + alnum follows, lexer rule).
+    - match: '\b[A-Za-z_][A-Za-z0-9_]*(?:#[A-Za-z0-9_]+)?\b'
+      scope: variable.other.ft

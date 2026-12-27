@@ -38,9 +38,10 @@ npx @vscode/vsce package --no-dependencies
 code --install-extension ft-lang-0.1.0.vsix
 ```
 
-装好后重新加载 VS Code，打开任意 `.ft` 即有高亮与 LSP 功能。也可用任何
-支持 TextMate 语法的编辑器（Sublime Text / Zed 等）引用同一
-`ft.tmLanguage.json`（LSP 需按 `LSP.md` 手动接入）。
+装好后重新加载 VS Code，打开任意 `.ft` 即有高亮与 LSP 功能。Sublime Text
+另有原生语法包 [`editors/sublime/`](../sublime/)；其它支持 TextMate 语法的
+编辑器（Zed 等）也可引用同一 `ft.tmLanguage.json`（LSP 需按 `LSP.md`
+手动接入）。
 
 ## 验证
 

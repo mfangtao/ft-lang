@@ -25,7 +25,7 @@
 | 9 | 诊断 JSON 输出 `ft check --json` | 机器可读 | ✅ `ft check --json`（JSON 诊断数组含 `file`，DIAG_CODES） |
 | 10 | `ft test` 轻量断言运行器 | 跑 `Assert` 用例汇总 | ✅ `ft test [path]`（`ft test ft_packages_examples` → 8 passed 0 failed） |
 | 11 | LSP 雏形（补全+诊断）`ft lsp` | stdio JSON-RPC 最小实现 | ✅ `ft lsp` 完整实现（formatting/references/rename/signatureHelp/definition 跨文件/documentSymbol/codeAction/hover，test_lsp 107） |
-| 12 | 语法高亮/TextMate 或 VSCode 配置 | 打开 .ft 有高亮 | ✅ editors/vscode + editors/nvim（test_vscode_ext + test_nvim_ext；headless 真高亮 test_syntax_hl）+ VS Code 内置 LSP 客户端（test_vscode_lsp_client 7 项含环回） |
+| 12 | 语法高亮/TextMate 或 VSCode 配置 | 打开 .ft 有高亮 | ✅ editors/vscode + editors/nvim + editors/sublime（test_vscode_ext + test_nvim_ext + test_sublime_ext；headless 真高亮 test_syntax_hl）+ VS Code 内置 LSP 客户端（test_vscode_lsp_client 7 项含环回） |
 | 13 | `ft fmt --check` CI 模式 | 与格式不一致则退出码 1 | ✅ `ft fmt --check`（脏则退出 1 + diff；另有 `--diff`） |
 | 14 | 性能微基准 `ft_bench/perf` | fib/sum/扫描 三后端耗时表 | ✅ `ft_bench/perf_quick.py` + `perf_deep.py`（fib/sum/str × VM/JS/native/wasm 表，写 `ft_docs/PERF.md`） |
 | 15 | 内存/递归深度限制文档与可选栈深 | 栈溢出可读错误 | ✅ `recursion limit: 256` 可读 FTError（vm.py MAX_CALL_DEPTH；AGENT_CARD/NATIVE_VM 文档） |
@@ -58,7 +58,7 @@
 |---|---|---|---|
 | 28 | 官网式 README 快速开始（5 分钟） | 新人能跑通 | ✅ README「5 分钟上手」+ README.en Quick start |
 | 29 | 语言规范冻结 v1.2 + 变更日志 | SPEC 与实现一致 | ✅ `ft_docs/SPEC.md`（随实现同步至 1.4.7/FtVer）+ `CHANGELOG.md` |
-| 30 | `acceptance.py` 扩到覆盖以上新能力 | 全绿+报告 | ✅ `ft_bench/acceptance2.py` **79/79**（含 LSP/rename/pack/cover/debug 等全部新能力测试） |
+| 30 | `acceptance.py` 扩到覆盖以上新能力 | 全绿+报告 | ✅ `ft_bench/acceptance2.py` **80/80**（含 LSP/rename/pack/cover/debug 等全部新能力测试） |
 
 ## 统筹规则
 

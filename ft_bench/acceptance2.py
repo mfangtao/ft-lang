@@ -102,6 +102,7 @@ for _mod in (
     "ft_tests.test_vscode_ext",
     "ft_tests.test_vscode_lsp_client",
     "ft_tests.test_nvim_ext",
+    "ft_tests.test_sublime_ext",
     "ft_tests.test_syntax_hl",
     "ft_tests.test_rename",
     "ft_tests.test_ftc_cache",
