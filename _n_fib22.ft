@@ -1,4 +1,0 @@
-F fib(n)=n<2?n:fib(n-1)+fib(n-2)
-F main(){
-  O(fib(22))
-}
