@@ -53,6 +53,23 @@ def test_readme_links_contributing_and_security() -> None:
     assert (ROOT / "SECURITY.md").is_file()
 
 
+def test_readme_links_cli_examples_and_cookbook() -> None:
+    for name in ("README.md", "README.en.md"):
+        text = _read(name)
+        assert "ft_examples/cli/" in text, f"{name}: missing CLI five-shape link"
+        assert "ft_docs/cookbook/" in text, f"{name}: missing cookbook link"
+
+
+def test_legacy_docs_spec_points_to_ft_spec() -> None:
+    # docs/SPEC.md is the abandoned Mint draft; it must not look like live FT spec
+    text = _read("docs/SPEC.md")
+    assert "ft_docs/SPEC.md" in text, "docs/SPEC.md must point at live FT spec"
+    assert "非现行" in text or "废弃" in text or "历史" in text, (
+        "docs/SPEC.md must mark itself historical/non-current"
+    )
+    assert (ROOT / "ft_docs" / "SPEC.md").is_file()
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

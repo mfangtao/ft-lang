@@ -141,6 +141,7 @@ prompt.md ──generate──▶ first .ft ──lint --fix──▶ grade ─�
 - Site: https://mfangtao.github.io/ft-lang/ · tutorial [docs/tutorial/](docs/tutorial/) (8 lessons)
 - API / migrate: [site/api.html](site/api.html) · [site/migrate.html](site/migrate.html)
 - Showcase / adoption: [docs/SHOWCASE.md](docs/SHOWCASE.md) · [docs/ADOPTION.md](docs/ADOPTION.md)
+- **Real CLI examples (five shapes)**: [ft_examples/cli/](ft_examples/cli/) (todo · inv · notes · logs · wc) · cookbook recipes [ft_docs/cookbook/](ft_docs/cookbook/)
 - Public roadmap (done vs next): [docs/ROADMAP.md](docs/ROADMAP.md)
 - Give [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) to an LLM to generate FT
 - **Official generation protocol** (generate→grade→repair): [docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · entry [scripts/gen_pipeline.py](scripts/gen_pipeline.py)

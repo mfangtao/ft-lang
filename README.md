@@ -132,6 +132,7 @@ prompt.md ──generate──▶ 首稿 .ft ──lint --fix──▶ 评分 �
 - 站点 https://mfangtao.github.io/ft-lang/ · 教程 [docs/tutorial/](docs/tutorial/)（8 课）
 - API / 迁移：[site/api.html](site/api.html) · [site/migrate.html](site/migrate.html)
 - 亮点 / 采用：[docs/SHOWCASE.md](docs/SHOWCASE.md) · [docs/ADOPTION.md](docs/ADOPTION.md)
+- **真实 CLI 示例（五形态）**：[ft_examples/cli/](ft_examples/cli/)（todo · inv · notes · logs · wc）· Cookbook 配方 [ft_docs/cookbook/](ft_docs/cookbook/)
 - 公开路线图（已完成 vs 下一步）：[docs/ROADMAP.md](docs/ROADMAP.md)
 - 把 [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) 交给 LLM 即可生成正确的 FT
 - **官方生成协议**（generate→grade→repair）：[docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · 入口 [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
