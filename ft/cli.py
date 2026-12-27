@@ -16,6 +16,18 @@ def cmd_run(args: argparse.Namespace) -> int:
     if getattr(args, "no_cache", False):
         cache.set_disabled()
     B.ARGS = list(getattr(args, "args", []) or [])
+    if args.file == "-":
+        src = _read_stdin_text()
+        if src is None:
+            return 1
+        from .api import run
+        from .errors import FTError
+        try:
+            run(src)  # no path → no .ftc cache; imports resolve against cwd
+        except FTError as e:
+            print("ft error: " + e.format("<stdin>"), file=sys.stderr)
+            return 1
+        return 0
     path = Path(args.file)
     if _is_pack(path):
         with _open_pack(path) as (tmp, entry):
@@ -575,6 +587,28 @@ def _gen_pipeline(args: argparse.Namespace, durations: dict) -> int:
     return 0
 
 
+def _read_stdin_text() -> Optional[str]:
+    """Read all of stdin as UTF-8 text (`-` path marker for run/fmt/check/lint).
+
+    Uses the binary buffer so Windows console codepages never reinterpret the
+    bytes; non-UTF-8 input prints `ft error:` and returns None.
+    """
+    try:
+        buf = getattr(sys.stdin, "buffer", None)
+        data = buf.read() if buf is not None else sys.stdin.read()
+    except OSError as e:
+        print(f"ft error: cannot read stdin: {e}", file=sys.stderr)
+        return None
+    if isinstance(data, str):
+        return data
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        print(f"ft error: stdin is not valid UTF-8 (byte {e.start}: {e.reason})",
+              file=sys.stderr)
+        return None
+
+
 def _multi_targets(args) -> Optional[list]:
     """Resolve fmt/lint/check positionals to a concrete file list.
 
@@ -615,13 +649,17 @@ def _multi_targets(args) -> Optional[list]:
 
 def _check_one(entry: str) -> list:
     """Static-check one entry file; diags carry absolute ``file`` + source line."""
+    import os
+    raw = Path(entry).read_text(encoding="utf-8")
+    return _check_text(raw, os.path.abspath(entry),
+                       os.path.dirname(os.path.abspath(entry)) or ".")
+
+
+def _check_text(raw: str, entry: str, base: str) -> list:
+    """Check raw source; ``entry`` labels diagnostics, ``base`` resolves imports."""
     from .checker import check_source, Diag
     from .api import _expand_text, LineMap
     from .errors import FTParseError
-    import os
-    raw = Path(entry).read_text(encoding="utf-8")
-    base = os.path.dirname(os.path.abspath(entry)) or "."
-    entry = os.path.abspath(entry)
     lmap = LineMap()
     try:
         src = _expand_text(raw, base, set(), root=entry, line_map=lmap,
@@ -649,6 +687,17 @@ def _check_one(entry: str) -> list:
 
 def cmd_check(args: argparse.Namespace) -> int:
     import os
+    paths = list(getattr(args, "paths", None) or [])
+    if "-" in paths:
+        if paths != ["-"]:
+            print("ft error: '-' (stdin) cannot be combined with other paths",
+                  file=sys.stderr)
+            return 2
+        raw = _read_stdin_text()
+        if raw is None:
+            return 1
+        diags = _check_text(raw, "<stdin>", os.getcwd())
+        return _emit_diags(diags, args, entry="<stdin>")
     files = _multi_targets(args)
     if files is None:
         return 2
@@ -746,9 +795,21 @@ def cmd_parse(args: argparse.Namespace) -> int:
 
 def cmd_fmt(args: argparse.Namespace) -> int:
     from .fmt import fmt_source
-    files = _multi_targets(args)
-    if files is None:
-        return 2
+    paths = list(getattr(args, "paths", None) or [])
+    if "-" in paths:
+        if paths != ["-"]:
+            print("ft error: '-' (stdin) cannot be combined with other paths",
+                  file=sys.stderr)
+            return 2
+        if getattr(args, "write", False):
+            print("ft error: -w cannot be used with stdin ('-')",
+                  file=sys.stderr)
+            return 2
+        files = ["-"]
+    else:
+        files = _multi_targets(args)
+        if files is None:
+            return 2
     check = getattr(args, "check", False)
     diff = getattr(args, "diff", False)
     write = getattr(args, "write", False)
@@ -758,8 +819,15 @@ def cmd_fmt(args: argparse.Namespace) -> int:
         return 2
     dirty = 0
     for fp in files:
-        p = Path(fp)
-        src = p.read_text(encoding="utf-8")
+        if fp == "-":
+            src = _read_stdin_text()
+            if src is None:
+                return 1
+            label = "<stdin>"
+        else:
+            p = Path(fp)
+            src = p.read_text(encoding="utf-8")
+            label = fp
         out = fmt_source(src)
         if diff:
             if out == src:
@@ -768,14 +836,14 @@ def cmd_fmt(args: argparse.Namespace) -> int:
             import difflib
             dlines = difflib.unified_diff(
                 src.splitlines(keepends=True), out.splitlines(keepends=True),
-                fromfile=str(p), tofile=f"{p} (formatted)",
+                fromfile=label, tofile=f"{label} (formatted)",
             )
             sys.stdout.writelines(dlines)
         elif check:
             if out == src:
                 continue
             dirty += 1
-            print(f"would reformat {p}", file=sys.stderr)
+            print(f"would reformat {label}", file=sys.stderr)
             a = src.splitlines()
             b = out.splitlines()
             shown = 0
@@ -897,9 +965,21 @@ def _collect_test_files(root: Path):
 
 def cmd_lint(args: argparse.Namespace) -> int:
     from .lint import lint_source
-    files = _multi_targets(args)
-    if files is None:
-        return 2
+    paths = list(getattr(args, "paths", None) or [])
+    if "-" in paths:
+        if paths != ["-"]:
+            print("ft error: '-' (stdin) cannot be combined with other paths",
+                  file=sys.stderr)
+            return 2
+        if getattr(args, "write", False):
+            print("ft error: -w cannot be used with stdin ('-')",
+                  file=sys.stderr)
+            return 2
+        files = ["-"]
+    else:
+        files = _multi_targets(args)
+        if files is None:
+            return 2
     fix = getattr(args, "fix", False)
     write = getattr(args, "write", False)
     if fix and not write and len(files) > 1:
@@ -909,18 +989,31 @@ def cmd_lint(args: argparse.Namespace) -> int:
     if not fix:
         total = 0
         for fp in files:
-            p = Path(fp)
-            src = p.read_text(encoding="utf-8")
+            if fp == "-":
+                src = _read_stdin_text()
+                if src is None:
+                    return 1
+                label = "<stdin>"
+            else:
+                p = Path(fp)
+                src = p.read_text(encoding="utf-8")
+                label = fp
             _out, fixes = lint_source(src)
             for f in fixes:
-                print(f"{p}:{f.line}:{f.col}: {f.rule}: {f.message}")
+                print(f"{label}:{f.line}:{f.col}: {f.rule}: {f.message}")
             total += len(fixes)
         if total == 0:
             print("ok")
         return 0
     for fp in files:
-        p = Path(fp)
-        src = p.read_text(encoding="utf-8")
+        if fp == "-":
+            src = _read_stdin_text()
+            if src is None:
+                return 1
+            p = None
+        else:
+            p = Path(fp)
+            src = p.read_text(encoding="utf-8")
         out, fixes = lint_source(src)
         if write:
             if out != src:
@@ -1531,7 +1624,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("run", help="run .ft with the stack VM")
-    p.add_argument("file")
+    p.add_argument("file", help=".ft file path, or '-' to read source from stdin")
     p.add_argument("--no-cache", action="store_true",
                    help="skip the .ftc bytecode cache (also FT_NOCACHE=1)")
     p.add_argument("args", nargs=argparse.REMAINDER,
@@ -1584,7 +1677,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("check", help="static check")
     p.add_argument("paths", nargs="+", metavar="path",
-                   help=".ft file(s) or directories (each file checked as an entry)")
+                   help=".ft file(s) or directories (each file checked as an "
+                        "entry); '-' reads source from stdin")
     p.add_argument("--json", action="store_true",
                    help="machine-readable diagnostics as a JSON array")
     p.set_defaults(func=cmd_check)
@@ -1616,7 +1710,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("fmt", help="pretty-print .ft source")
     p.add_argument("paths", nargs="+", metavar="path",
-                   help=".ft file(s) or directories")
+                   help=".ft file(s) or directories; '-' reads source from stdin")
     p.add_argument("-w", "--write", action="store_true",
                    help="write the formatted source back to the file(s)")
     p.add_argument("--check", action="store_true",
@@ -1643,7 +1737,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("lint", help="report / fix common authoring mistakes")
     p.add_argument("paths", nargs="+", metavar="path",
-                   help=".ft file(s) or directories")
+                   help=".ft file(s) or directories; '-' reads source from stdin")
     p.add_argument("--fix", action="store_true", help="apply safe rewrites")
     p.add_argument("-w", "--write", action="store_true",
                    help="with --fix, write the result back to the file(s)")
