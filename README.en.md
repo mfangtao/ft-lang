@@ -11,7 +11,7 @@
 - Compact glyph surface (`F R V T ~ ? :`) aimed at LLM token economy
 - Stack VM + standalone **JS** + **native C99** backends (plus freestanding **WASM**)
 - Stdlib, `ft check` / `ft fmt`, LSP / REPL / **VS Code highlighting** / pkg / **concurrency** / Result API
-- **1.4.6**: C backend builtins **137/137** vs VM · `run_all_evals` **97/97** · acceptance2 **46/46**
+- **1.4.7**: C backend builtins **142/142** vs VM · `run_all_evals` **97/97** · acceptance2 **81/81**
 - Ecosystem gates E1–E10 green · site: https://mfangtao.github.io/ft-lang/
 
 ## Install
@@ -35,7 +35,7 @@ ft --help
 ### Any platform (zipapp) / Linux from source
 
 ```bash
-curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/download/v1.4.6/ft.pyz
+curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/download/v1.4.7/ft.pyz
 python3 ft.pyz run ft_examples/hello.ft
 
 # or: git clone https://github.com/mfangtao/ft-lang.git && cd ft-lang
@@ -63,7 +63,7 @@ python -m ft changelog --check               # changelog: list releases / --from
 python -m ft completion bash                 # print shell completion script (bash / powershell)
 ```
 
-## 1.4.6 at a glance
+## 1.4.7 at a glance
 
 | Capability | Detail |
 |---|---|
@@ -148,6 +148,13 @@ prompt.md ──generate──▶ first .ft ──lint --fix──▶ grade ─�
 - Full toolchain: [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · spec: [ft_docs/SPEC.md](ft_docs/SPEC.md) · breaking-change policy: [ft_docs/BREAKING.md](ft_docs/BREAKING.md) · release runbook: [ft_docs/RELEASE_RUNBOOK.md](ft_docs/RELEASE_RUNBOOK.md)
 - Editor support: VS Code extension (syntax highlighting + **built-in LSP client**, diagnostics/completion/jump out of the box) [editors/vscode/](editors/vscode/) · Neovim/Vim syntax plugin [editors/nvim/](editors/nvim/) · Sublime Text syntax package [editors/sublime/](editors/sublime/) · LSP [ft_docs/LSP.md](ft_docs/LSP.md)
 - Performance benchmarks: [ft_docs/PERF.md](ft_docs/PERF.md) (fib/sum/string: VM vs Node vs native C)
+
+## Contributing & security
+
+- **Contributing / PR checklist**: [CONTRIBUTING.md](CONTRIBUTING.md) (full language-change checklist in [ft_docs/CONTRIBUTING.md](ft_docs/CONTRIBUTING.md))
+- **Bugs / features**: use the [issue templates](https://github.com/mfangtao/ft-lang/issues/new/choose)
+- **Security vulnerabilities**: do not open a public issue — see [SECURITY.md](SECURITY.md)
+- Code of conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ## License
 

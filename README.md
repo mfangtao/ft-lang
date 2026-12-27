@@ -11,7 +11,7 @@
 - 抽象符号表面（`F R V T ~ ? :`），面向 Token 经济
 - 自研栈式 VM + **独立 JS** + **原生 C99/MSVC** 三后端（另有 freestanding **WASM**）
 - 标准库、`ft check` / `ft fmt`、LSP / REPL / **VS Code 高亮** / 包管理 / **并发** / Result API
-- **1.4.6**：C 后端内置 **137/137** 对齐 VM · `run_all_evals` **97/97** · acceptance2 **46/46**
+- **1.4.7**：C 后端内置 **142/142** 对齐 VM · `run_all_evals` **97/97** · acceptance2 **81/81**
 - 生态门禁 E1–E10 全绿 · 站点 https://mfangtao.github.io/ft-lang/
 
 ## 安装
@@ -35,7 +35,7 @@ ft --help
 ### 任意平台（zipapp）/ Linux 源码
 
 ```bash
-curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/download/v1.4.6/ft.pyz
+curl -L -o ft.pyz https://github.com/mfangtao/ft-lang/releases/download/v1.4.7/ft.pyz
 python3 ft.pyz run ft_examples/hello.ft
 
 # 或：git clone https://github.com/mfangtao/ft-lang.git && cd ft-lang
@@ -63,7 +63,7 @@ python -m ft changelog --check               # 变更日志：版本列表 / --f
 python -m ft completion bash                 # 打印 shell 补全脚本（bash / powershell）
 ```
 
-## 1.4.6 能力一览
+## 1.4.7 能力一览
 
 | 能力 | 说明 |
 |---|---|
@@ -139,6 +139,13 @@ prompt.md ──generate──▶ 首稿 .ft ──lint --fix──▶ 评分 �
 - 工具链 [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · 规范 [ft_docs/SPEC.md](ft_docs/SPEC.md) · 破坏性变更政策 [ft_docs/BREAKING.md](ft_docs/BREAKING.md) · 发布流程 [ft_docs/RELEASE_RUNBOOK.md](ft_docs/RELEASE_RUNBOOK.md)
 - 编辑器支持：VS Code 扩展（语法高亮 + **内置 LSP 客户端**，开箱诊断/补全/跳转）[editors/vscode/](editors/vscode/) · Neovim/Vim 语法插件 [editors/nvim/](editors/nvim/) · Sublime Text 语法包 [editors/sublime/](editors/sublime/) · LSP [ft_docs/LSP.md](ft_docs/LSP.md)
 - 性能基准 [ft_docs/PERF.md](ft_docs/PERF.md)（fib/sum/string：VM vs Node vs 原生 C）
+
+## 参与与安全
+
+- **贡献 / PR 清单**：[CONTRIBUTING.md](CONTRIBUTING.md)（完整语言改动 checklist 在 [ft_docs/CONTRIBUTING.md](ft_docs/CONTRIBUTING.md)）
+- **报 bug / 提需求**：用 [Issue 模板](https://github.com/mfangtao/ft-lang/issues/new/choose)（bug 需 version·复现·期望·实际）
+- **安全漏洞**：请勿开公开 issue，见 [SECURITY.md](SECURITY.md)
+- 行为准则：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ## License
 
