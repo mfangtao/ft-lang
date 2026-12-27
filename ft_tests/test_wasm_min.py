@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from ft.wasm_min import emit_freestanding_c, find_clang, compile_wasm
 
-FIB = "F fib(n)=n<2?n:fib(n-1)+fib(n-2)\nF main(){O(fib(10)) fib(20)}\n"
+FIB = "F fib(n)=n<2?n:fib(n-1)+fib(n-2)\nF main(){O(fib(10)) O(fib(20))}\n"
 
 
 def test_freestanding_emits_c():

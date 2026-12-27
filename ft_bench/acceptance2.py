@@ -84,6 +84,7 @@ for _mod in (
     "ft_tests.test_backends_more",
     "ft_tests.test_wasm_min",
     "ft_tests.test_wasm_more",
+    "ft_tests.test_wasm_parity",
     "ft_tests.test_native_vm",
     "ft_tests.test_cli_todo",
     "ft_tests.test_cli_inv",

@@ -2478,7 +2478,17 @@ class VM:
             elif o == ITER_NEW:
                 it = stack.pop()
                 # maps yield [k,v] lists (parity with JS and C v_iter_list)
-                seq = [[k, v] for k, v in it.items()] if isinstance(it, dict) else list(it)
+                if isinstance(it, dict):
+                    seq = [[k, v] for k, v in it.items()]
+                else:
+                    try:
+                        seq = list(it)
+                    except TypeError:
+                        # zero-traceback principle: raw Python TypeError
+                        # must surface as FTError like every other runtime error
+                        raise FTError(
+                            f"'{type(it).__name__}' object is not iterable"
+                        ) from None
                 if iters is None:
                     iters = []
                     iter_idx = []

@@ -82,10 +82,15 @@ static V ft_vb(int b) { V r; r.t = T_BOO; r.v = b ? 1 : 0; return r; }
 static V ft_vl(int p) { V r; r.t = T_LST; r.v = p; return r; }
 static V ft_vs(int p) { V r; r.t = T_STR; r.v = p; return r; }
 
-static int ft_as_int(V x) {
-  if (x.t == T_INT) return x.v;
-  if (x.t == T_BOO) return x.v;
-  return x.v;
+/* runtime error: print message then trap (node runner exits non-zero,
+   parity with VM FTError kind — message text differs, same policy as
+   the C backend) */
+__attribute__((noreturn))
+static void ft_die(const char* msg) {
+  int n = 0;
+  while (msg[n]) n++;
+  ft_print_str(msg, n);
+  __builtin_trap();
 }
 
 static int ft_alloc(int n) {
@@ -309,53 +314,62 @@ static V ft_join(V xs, V sep) {
 }
 
 /* ---- numeric helpers ---- */
+/* VM num() accepts int only (bool rejected) for - * / % and unary -;
+   + additionally fast-paths str concat / list concat first. */
+static int ft_num_int(V x) {
+  if (x.t == T_INT) return x.v;
+  ft_die("not a number");
+  return 0;
+}
 static V ft_add(V a, V b) {
   if (a.t == T_STR || b.t == T_STR) return ft_str_cat2(a, b);
-  if (a.t == T_LST || b.t == T_LST) {
-    /* list concat */
-    if (a.t != T_LST || b.t != T_LST) return ft_vn();
+  if (a.t == T_LST && b.t == T_LST) {
     int la = ft_list_len(a.v), lb = ft_list_len(b.v);
     int out = ft_list_new(la + lb + 1);
     for (int i = 0; i < la; i++) ft_list_push(out, ft_list_get(a.v, i));
     for (int i = 0; i < lb; i++) ft_list_push(out, ft_list_get(b.v, i));
     return ft_vl(out);
   }
-  return ft_vi(ft_as_int(a) + ft_as_int(b));
+  return ft_vi(ft_num_int(a) + ft_num_int(b));
 }
 static V ft_cat(V a, V b) {
   if (a.t == T_STR || b.t == T_STR) return ft_str_cat2(a, b);
-  if (a.t == T_LST || b.t == T_LST) {
-    if (a.t != T_LST || b.t != T_LST) return ft_vn();
+  if (a.t == T_LST && b.t == T_LST) {
     int la = ft_list_len(a.v), lb = ft_list_len(b.v);
     int out = ft_list_new(la + lb + 1);
     for (int i = 0; i < la; i++) ft_list_push(out, ft_list_get(a.v, i));
     for (int i = 0; i < lb; i++) ft_list_push(out, ft_list_get(b.v, i));
     return ft_vl(out);
   }
+  ft_die("not iterable");
   return ft_vn();
 }
 static V ft_len(V x) {
   if (x.t == T_STR) return ft_vi(ft_str_len(x.v));
-  return ft_vi(ft_list_len(x.v));
+  if (x.t == T_LST) return ft_vi(ft_list_len(x.v));
+  ft_die("bad arguments for Z");
+  return ft_vn();
 }
-static V ft_sub(V a, V b) { return ft_vi(ft_as_int(a) - ft_as_int(b)); }
-static V ft_mul(V a, V b) { return ft_vi(ft_as_int(a) * ft_as_int(b)); }
+static V ft_sub(V a, V b) { return ft_vi(ft_num_int(a) - ft_num_int(b)); }
+static V ft_mul(V a, V b) { return ft_vi(ft_num_int(a) * ft_num_int(b)); }
 static V ft_div(V a, V b) {
-  int x = ft_as_int(a), y = ft_as_int(b);
-  if (y == 0) return ft_vi(0);
+  int y = ft_num_int(b);
+  if (y == 0) ft_die("div0");
+  int x = ft_num_int(a);
   /* floor div (Python-style) */
   int q = x / y;
   if ((x % y != 0) && ((x < 0) != (y < 0))) q--;
   return ft_vi(q);
 }
 static V ft_mod(V a, V b) {
-  int x = ft_as_int(a), y = ft_as_int(b);
-  if (y == 0) return ft_vi(0);
+  int y = ft_num_int(b);
+  if (y == 0) ft_die("mod0");
+  int x = ft_num_int(a);
   int r = x % y;
   if (r != 0 && ((r < 0) != (y < 0))) r += y;
   return ft_vi(r);
 }
-static V ft_neg(V a) { return ft_vi(-ft_as_int(a)); }
+static V ft_neg(V a) { return ft_vi(-ft_num_int(a)); }
 
 static int ft_truthy(V a) {
   if (a.t == T_BOO) return a.v;
@@ -388,10 +402,44 @@ static V ft_eq(V a, V b) {
   return ft_vb(a.v == b.v);
 }
 
-static V ft_lt(V a, V b) { return ft_vb(ft_as_int(a) < ft_as_int(b)); }
-static V ft_gt(V a, V b) { return ft_vb(ft_as_int(a) > ft_as_int(b)); }
-static V ft_le(V a, V b) { return ft_vb(ft_as_int(a) <= ft_as_int(b)); }
-static V ft_ge(V a, V b) { return ft_vb(ft_as_int(a) >= ft_as_int(b)); }
+/* three-way compare mirroring the VM / C backend v_cmp3: num/bool (bool via
+   value), str/str byte-lex with length tiebreak, list/list equality-first
+   recursive lexicographic; anything else dies ("cannot compare" kind parity).
+   bools compare by value (VM `1<true` is false, `true<2` is true). */
+static int ft_cmp3(V a, V b) {
+  if ((a.t == T_INT || a.t == T_BOO) && (b.t == T_INT || b.t == T_BOO)) {
+    return a.v < b.v ? -1 : (a.v > b.v ? 1 : 0);
+  }
+  if (a.t == T_STR && b.t == T_STR) {
+    int la = ft_str_len(a.v), lb = ft_str_len(b.v);
+    int n = la < lb ? la : lb;
+    const char* pa = ft_str_ptr(a.v);
+    const char* pb = ft_str_ptr(b.v);
+    for (int i = 0; i < n; i++) {
+      unsigned char ca = (unsigned char)pa[i], cb = (unsigned char)pb[i];
+      if (ca != cb) return ca < cb ? -1 : 1;
+    }
+    return la < lb ? -1 : (la > lb ? 1 : 0);
+  }
+  if (a.t == T_LST && b.t == T_LST) {
+    int la = ft_list_len(a.v), lb = ft_list_len(b.v);
+    int n = la < lb ? la : lb;
+    for (int i = 0; i < n; i++) {
+      V x = ft_list_get(a.v, i), y = ft_list_get(b.v, i);
+      /* equality first: Python list cmp tests == before attempting < */
+      if (ft_truthy(ft_eq(x, y))) continue;
+      int c = ft_cmp3(x, y);
+      if (c != 0) return c;
+    }
+    return la < lb ? -1 : (la > lb ? 1 : 0);
+  }
+  ft_die("cannot compare");
+  return 0;
+}
+static V ft_lt(V a, V b) { return ft_vb(ft_cmp3(a, b) < 0); }
+static V ft_gt(V a, V b) { return ft_vb(ft_cmp3(b, a) < 0); }
+static V ft_le(V a, V b) { return ft_vb(ft_cmp3(b, a) >= 0); }
+static V ft_ge(V a, V b) { return ft_vb(ft_cmp3(a, b) >= 0); }
 
 static V ft_mklist(int n, V* items) {
   int p = ft_list_new(n + 1);
@@ -413,67 +461,264 @@ static V ft_lit7(V a, V b, V c, V d, V e, V f, V g) {
 static V ft_lit8(V a, V b, V c, V d, V e, V f, V g, V h) {
   V xs[8]; xs[0]=a; xs[1]=b; xs[2]=c; xs[3]=d; xs[4]=e; xs[5]=f; xs[6]=g; xs[7]=h; return ft_mklist(8, xs); }
 
-static V ft_sum(int p) {
-  int s = 0, n = ft_list_len(p), d = ft_heap[p + 2];
+/* ---- sequence / builtin helpers (VM semantics, error-kind parity) ---- */
+static V ft_sum_v(V xs) {
+  if (xs.t != T_LST) ft_die("not iterable");
+  int s = 0, n = ft_list_len(xs.v), d = ft_heap[xs.v + 2];
   for (int i = 0; i < n; i++) {
     V e; e.t = ft_heap[d + 2 * i]; e.v = ft_heap[d + 2 * i + 1];
-    s += ft_as_int(e);
+    if (e.t != T_INT && e.t != T_BOO) ft_die("not a number");
+    s += e.v;
   }
   return ft_vi(s);
 }
-static V ft_min_list(int p) {
-  int n = ft_list_len(p);
-  if (n <= 0) return ft_vn();
-  V m = ft_list_get(p, 0);
-  for (int i = 1; i < n; i++) {
-    V e = ft_list_get(p, i);
-    if (ft_as_int(e) < ft_as_int(m)) m = e;
+static V ft_min1(V x) {
+  if (x.t == T_LST) {
+    int n = ft_list_len(x.v);
+    if (n == 0) ft_die("min: empty sequence");
+    V m = ft_list_get(x.v, 0);
+    for (int i = 1; i < n; i++) {
+      V e = ft_list_get(x.v, i);
+      if (ft_cmp3(e, m) < 0) m = e;
+    }
+    return m;
   }
-  return m;
+  return x; /* Mn(5) → 5 (min of the 1-tuple) */
 }
-static V ft_max_list(int p) {
-  int n = ft_list_len(p);
-  if (n <= 0) return ft_vn();
-  V m = ft_list_get(p, 0);
-  for (int i = 1; i < n; i++) {
-    V e = ft_list_get(p, i);
-    if (ft_as_int(e) > ft_as_int(m)) m = e;
+static V ft_max1(V x) {
+  if (x.t == T_LST) {
+    int n = ft_list_len(x.v);
+    if (n == 0) ft_die("max: empty sequence");
+    V m = ft_list_get(x.v, 0);
+    for (int i = 1; i < n; i++) {
+      V e = ft_list_get(x.v, i);
+      if (ft_cmp3(e, m) > 0) m = e;
+    }
+    return m;
   }
-  return m;
+  return x;
 }
 static V ft_abs(V a) {
-  int x = ft_as_int(a);
+  if (a.t != T_INT && a.t != T_BOO) ft_die("Ab: bad operand");
+  int x = a.v;
   return ft_vi(x < 0 ? -x : x);
 }
-static V ft_srt(int p) {
-  int n = ft_list_len(p);
-  int out = ft_list_new(n + 1);
-  for (int i = 0; i < n; i++) ft_list_push(out, ft_list_get(p, i));
-  /* insertion sort on ints (stable) */
+static V ft_srt(V xs) {
+  int src, n;
+  if (xs.t == T_LST) {
+    n = ft_list_len(xs.v);
+    src = ft_list_new(n + 1);
+    for (int i = 0; i < n; i++) ft_list_push(src, ft_list_get(xs.v, i));
+  } else if (xs.t == T_STR) {
+    n = ft_str_len(xs.v);
+    int base = ft_heap[xs.v + 1];
+    src = ft_list_new(n + 1);
+    for (int i = 0; i < n; i++) ft_list_push(src, ft_substr(base + i, 1));
+  } else {
+    ft_die("Srt: not a sequence");
+    return ft_vn();
+  }
+  /* stable insertion sort on ft_cmp3 (strict > shift keeps equals put) */
   for (int i = 1; i < n; i++) {
-    V key = ft_list_get(out, i);
+    V key = ft_list_get(src, i);
     int j = i - 1;
-    while (j >= 0 && ft_as_int(ft_list_get(out, j)) > ft_as_int(key)) {
-      ft_list_set(out, j + 1, ft_list_get(out, j));
+    while (j >= 0 && ft_cmp3(ft_list_get(src, j), key) > 0) {
+      ft_list_set(src, j + 1, ft_list_get(src, j));
       j--;
     }
-    ft_list_set(out, j + 1, key);
+    ft_list_set(src, j + 1, key);
   }
+  return ft_vl(src);
+}
+static V ft_rv(V xs) {
+  if (xs.t == T_LST) {
+    int n = ft_list_len(xs.v);
+    int out = ft_list_new(n + 1);
+    for (int i = n - 1; i >= 0; i--) ft_list_push(out, ft_list_get(xs.v, i));
+    return ft_vl(out);
+  }
+  if (xs.t == T_STR) {
+    int n = ft_str_len(xs.v);
+    int base = ft_heap[xs.v + 1];
+    int out = ft_list_new(n + 1);
+    for (int i = n - 1; i >= 0; i--) ft_list_push(out, ft_substr(base + i, 1));
+    return ft_vl(out);
+  }
+  ft_die("Rv: not reversible");
+  return ft_vn();
+}
+/* Python slice index normalisation (neg wrap, clamp, lo>hi → empty) */
+static int ft_norm_idx(int i, int n) {
+  if (i < 0) i += n;
+  if (i < 0) i = 0;
+  if (i > n) i = n;
+  return i;
+}
+/* Sl(xs, a[, b]) — list/str slices with Python s[a:b] semantics; null b
+   = to-the-end (VM default / explicit null both mean None). */
+static V ft_sl(V xs, V a, V b) {
+  if (xs.t != T_LST && xs.t != T_STR) ft_die("Sl: not subscriptable");
+  if ((a.t != T_INT && a.t != T_BOO) ||
+      (b.t != T_NUL && b.t != T_INT && b.t != T_BOO))
+    ft_die("Sl: not subscriptable");
+  int n = xs.t == T_LST ? ft_list_len(xs.v) : ft_str_len(xs.v);
+  int lo = ft_norm_idx(a.v, n);
+  int hi = b.t == T_NUL ? n : ft_norm_idx(b.v, n);
+  if (hi < lo) hi = lo;
+  if (xs.t == T_STR) return ft_substr(ft_heap[xs.v + 1] + lo, hi - lo);
+  int out = ft_list_new(hi - lo + 1);
+  for (int i = lo; i < hi; i++) ft_list_push(out, ft_list_get(xs.v, i));
   return ft_vl(out);
 }
-static V ft_rv(int p) {
-  int n = ft_list_len(p);
-  int out = ft_list_new(n + 1);
-  for (int i = n - 1; i >= 0; i--) ft_list_push(out, ft_list_get(p, i));
-  return ft_vl(out);
+/* index get: list/str with int/bool key, Python list/str negative wrap;
+   else "not indexable" / "out of range" (VM index_get kind parity). */
+static V ft_index(V o, V k) {
+  if (o.t != T_LST && o.t != T_STR) ft_die("index get: not indexable");
+  if (k.t != T_INT && k.t != T_BOO) ft_die("index get: not indexable");
+  int i = k.v;
+  int n = o.t == T_LST ? ft_list_len(o.v) : ft_str_len(o.v);
+  if (i < 0) i += n;
+  if (i < 0 || i >= n) ft_die("index get: out of range");
+  if (o.t == T_LST) return ft_list_get(o.v, i);
+  return ft_substr(ft_heap[o.v + 1] + i, 1);
 }
-static V ft_sl(int p, int a, int b) {
-  int n = ft_list_len(p);
-  if (a < 0) a = 0;
-  if (b > n) b = n;
-  int out = ft_list_new((b > a ? b - a : 0) + 1);
-  for (int i = a; i < b; i++) ft_list_push(out, ft_list_get(p, i));
-  return ft_vl(out);
+static void ft_index_set(V o, V k, V val) {
+  if (o.t != T_LST) ft_die("index set: not assignable");
+  if (k.t != T_INT && k.t != T_BOO) ft_die("index set: not assignable");
+  int i = k.v;
+  int n = ft_list_len(o.v);
+  if (i < 0) i += n;
+  if (i < 0 || i >= n) ft_die("index set: out of range");
+  ft_list_set(o.v, i, val);
+}
+/* Python int(str) decimal subset: [ws][+-]digits (underscores only between
+   digits), full consume; returns 1 and stores on success.  No 0x/float. */
+static int ft_parse_dec(const char* p, int n, int* out) {
+  int i = 0;
+  while (i < n && (p[i]==' '||p[i]=='\t'||p[i]=='\n'||p[i]=='\r'||p[i]=='\f'||p[i]=='\v')) i++;
+  int sign = 1;
+  if (i < n && (p[i]=='+'||p[i]=='-')) { if (p[i]=='-') sign = -1; i++; }
+  int acc = 0, digits = 0;
+  int j = i;
+  while (j < n) {
+    char c = p[j];
+    if (c >= '0' && c <= '9') { acc = acc * 10 + (c - '0'); digits++; j++; continue; }
+    if (c == '_') {
+      if (digits == 0) return 0;
+      int k = j;
+      while (k < n && p[k] == '_') k++;
+      if (k >= n || p[k] < '0' || p[k] > '9') return 0;
+      j = k;
+      continue;
+    }
+    break;
+  }
+  if (digits == 0) return 0;
+  while (j < n && (p[j]==' '||p[j]=='\t'||p[j]=='\n'||p[j]=='\r'||p[j]=='\f'||p[j]=='\v')) j++;
+  if (j != n) return 0;
+  *out = sign * acc;
+  return 1;
+}
+static int ft_parse_hex(const char* p, int n, int* out) {
+  if (n < 1) return 0;
+  int acc = 0, digits = 0, j = 0;
+  while (j < n) {
+    char c = p[j];
+    int d = -1;
+    if (c >= '0' && c <= '9') d = c - '0';
+    else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+    else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+    if (d >= 0) { acc = acc * 16 + d; digits++; j++; continue; }
+    if (c == '_') {
+      if (digits == 0) return 0;
+      int k = j;
+      while (k < n && p[k] == '_') k++;
+      if (k >= n) return 0;
+      char nk = p[k];
+      int ok = (nk >= '0' && nk <= '9') || (nk >= 'a' && nk <= 'f') || (nk >= 'A' && nk <= 'F');
+      if (!ok) return 0;
+      j = k;
+      continue;
+    }
+    break;
+  }
+  if (digits == 0 || j != n) return 0;
+  *out = acc;
+  return 1;
+}
+/* Python float() subset: [+-]?digits[.digits][eE[+-]?digits], no
+   underscores/inf/nan; value truncated toward zero (VM int(float(s))). */
+static int ft_parse_float(const char* p, int n, double* out) {
+  int i = 0, sign = 1, any = 0, frac = 0;
+  if (i < n && (p[i]=='+'||p[i]=='-')) { if (p[i]=='-') sign = -1; i++; }
+  double mant = 0.0;
+  while (i < n && p[i] >= '0' && p[i] <= '9') { mant = mant * 10.0 + (p[i]-'0'); i++; any = 1; }
+  if (i < n && p[i] == '.') {
+    i++;
+    while (i < n && p[i] >= '0' && p[i] <= '9') { mant = mant * 10.0 + (p[i]-'0'); frac++; i++; any = 1; }
+  }
+  if (!any) return 0;
+  int exp = 0;
+  if (i < n && (p[i]=='e'||p[i]=='E')) {
+    i++;
+    int esign = 1, eany = 0, eval = 0;
+    if (i < n && (p[i]=='+'||p[i]=='-')) { if (p[i]=='-') esign = -1; i++; }
+    while (i < n && p[i] >= '0' && p[i] <= '9') { eval = eval * 10 + (p[i]-'0'); i++; eany = 1; }
+    if (!eany) return 0;
+    exp = esign * eval;
+  }
+  if (i != n) return 0;
+  exp -= frac;
+  double scale = 1.0;
+  int e = exp < 0 ? -exp : exp;
+  for (int k = 0; k < e && k < 400; k++) scale *= 10.0;
+  double v = mant * (exp >= 0 ? scale : 1.0 / scale);
+  *out = sign * v;
+  return 1;
+}
+/* G(o, k, dflt) — VM _get: non-list → dflt; key int/bool by value, str via
+   plain int() (no 0x), else dflt; negative wrap; OOB → dflt. */
+static V ft_get(V o, V k, V dflt) {
+  if (o.t != T_LST) return dflt;
+  int i;
+  if (k.t == T_INT || k.t == T_BOO) i = k.v;
+  else if (k.t == T_STR) {
+    if (!ft_parse_dec(ft_str_ptr(k.v), ft_str_len(k.v), &i)) return dflt;
+  } else return dflt;
+  int n = ft_list_len(o.v);
+  if (i < 0) i += n;
+  if (i < 0 || i >= n) return dflt;
+  return ft_list_get(o.v, i);
+}
+/* Iv(x) — VM _int: int/bool pass; str → strip → int(s,10) → 0x →
+   int(float(s)); else die (i32 range limit documented in WASM.md). */
+static V ft_iv(V x) {
+  if (x.t == T_INT || x.t == T_BOO) return ft_vi(x.v);
+  if (x.t != T_STR) ft_die("Iv: cannot convert to int");
+  const char* p = ft_str_ptr(x.v);
+  int n = ft_str_len(x.v);
+  int lo = 0, hi = n;
+  while (lo < hi && (p[lo]==' '||p[lo]=='\t'||p[lo]=='\n'||p[lo]=='\r'||p[lo]=='\f'||p[lo]=='\v')) lo++;
+  while (hi > lo && (p[hi-1]==' '||p[hi-1]=='\t'||p[hi-1]=='\n'||p[hi-1]=='\r'||p[hi-1]=='\f'||p[hi-1]=='\v')) hi--;
+  int v;
+  if (ft_parse_dec(p + lo, hi - lo, &v)) return ft_vi(v);
+  if (hi - lo >= 2 && p[lo] == '0' && (p[lo+1] == 'x' || p[lo+1] == 'X')) {
+    if (ft_parse_hex(p + lo + 2, hi - lo - 2, &v)) return ft_vi(v);
+  }
+  double d;
+  if (ft_parse_float(p + lo, hi - lo, &d)) {
+    if (!(d >= -2147483648.0 && d <= 2147483647.0))
+      ft_die("Iv: cannot convert to int");
+    return ft_vi((int)d);
+  }
+  ft_die("Iv: cannot convert to int");
+  return ft_vn();
+}
+/* P(xs, v) — VM _push requires a list (str/int → attribute error). */
+static V ft_push(V xs, V v) {
+  if (xs.t != T_LST) ft_die("P: not a list");
+  ft_list_push(xs.v, v);
+  return xs;
 }
 """
 
@@ -504,6 +749,11 @@ class WasmMinGen:
                 self.fns[d.name] = d
                 if d.name == "main":
                     self.has_main = True
+            else:
+                # import / record decls are outside the freestanding subset
+                raise WasmMinError(
+                    f"decl not in freestanding subset: {type(d).__name__}"
+                )
         out: List[str] = [_C_RT + _LIT_HELPERS]
         body: List[str] = []
         self.lines = body
@@ -512,7 +762,9 @@ class WasmMinGen:
                 self.emit_fn(d)
         if self.has_main:
             body.append('__attribute__((export_name("ft_run_main")))')
-            body.append("int ft_run_main(void) { V r = f_main(); if (r.t != T_NUL) ft_show(r); return 0; }")
+            # main's return value is discarded (VM `ft run` prints nothing;
+            # programs that want output call O(...) explicitly)
+            body.append("int ft_run_main(void) { (void)f_main(); return 0; }")
         out.append("\n".join(body))
         return "\n".join(out) + "\n"
 
@@ -586,7 +838,8 @@ class WasmMinGen:
             if not n.indices:
                 self.w(f"{n.name} = {val};")
                 if last:
-                    self.w(f"return {n.name};")
+                    # VM: tail assignment yields null, not the assigned value
+                    self.w("return ft_vn();")
             else:
                 # x[i][j] = v  → walk to deepest container
                 idxs = [self.expr(ix) for ix in n.indices]
@@ -595,11 +848,11 @@ class WasmMinGen:
                 self.w(f"V {base} = {n.name};")
                 for ix in idxs[:-1]:
                     nx = self.fresh("c")
-                    self.w(f"V {nx} = ft_list_get({base}.v, ft_as_int({ix}));")
+                    self.w(f"V {nx} = ft_index({base}, {ix});")
                     base = nx
-                self.w(f"ft_list_set({base}.v, ft_as_int({idxs[-1]}), {val});")
+                self.w(f"ft_index_set({base}, {idxs[-1]}, {val});")
                 if last:
-                    self.w(f"return {n.name};")
+                    self.w("return ft_vn();")
         elif isinstance(n, A.While):
             self.w(f"while (ft_truthy({self.expr(n.cond)})) {{")
             self.indent += 1
@@ -613,32 +866,48 @@ class WasmMinGen:
                 self.w("return ft_vn();")
         elif isinstance(n, A.ForEach):
             it = n.iterable
-            # for x in Rg(n) / Rg(a,b) → integer for
+            # for x in Rg(n) / Rg(a,b) → integer for (VM _range uses int())
             if isinstance(it, A.Call) and isinstance(it.fn, A.Name) and it.fn.id in ("Rg", "range"):
                 args = it.args
+                if not 1 <= len(args) <= 2:
+                    raise WasmMinError("Rg() one or two args in subset")
                 if len(args) == 1:
-                    start, end = "0", f"ft_as_int({self.expr(args[0])})"
+                    start_e, end_e = "ft_vi(0)", self.expr(args[0])
                 else:
-                    start = f"ft_as_int({self.expr(args[0])})"
-                    end = f"ft_as_int({self.expr(args[1])})"
-                self.w(f"for (int {n.var} = {start}; {n.var} < {end}; {n.var}++) {{")
+                    start_e, end_e = self.expr(args[0]), self.expr(args[1])
+                # int temps ($ can't collide with FT identifiers); assign the
+                # hoisted V loop var each iteration so the body and the
+                # after-loop value see a V (VM keeps the last value)
+                sv, ev, iv = self.fresh("ft$rg"), self.fresh("ft$rg"), self.fresh("ft$i")
+                self.w(f"V {sv} = ft_iv({start_e});")
+                self.w(f"V {ev} = ft_iv({end_e});")
+                self.w(f"for (int {iv} = {sv}.v; {iv} < {ev}.v; {iv}++) {{")
                 self.indent += 1
                 self.loop_depth += 1
+                self.w(f"{n.var} = ft_vi({iv});")
                 for s in n.body:
                     self.stmt(s, False)
                 self.loop_depth -= 1
                 self.indent -= 1
                 self.w("}")
             else:
-                # for x in <list>
+                # for x in <list|str> (VM ITER_NEW: list materialisation;
+                # str iterates chars; anything else is not iterable)
                 seq = self.fresh("s")
                 ni = self.fresh("i")
                 nn = self.fresh("n")
                 self.w(f"V {seq} = {self.expr(it)};")
-                self.w(f"int {nn} = ft_list_len({seq}.v);")
+                self.w(f"int {nn} = 0;")
+                self.w(f"if ({seq}.t == T_LST) {nn} = ft_list_len({seq}.v);")
+                self.w(f"else if ({seq}.t == T_STR) {nn} = ft_str_len({seq}.v);")
+                self.w('else ft_die("not iterable");')
                 self.w(f"for (int {ni} = 0; {ni} < {nn}; {ni}++) {{")
                 self.indent += 1
-                self.w(f"V {n.var} = ft_list_get({seq}.v, {ni});")
+                self.w(
+                    f"{n.var} = ({seq}.t == T_LST) "
+                    f"? ft_list_get({seq}.v, {ni}) "
+                    f": ft_substr(ft_heap[{seq}.v + 1] + {ni}, 1);"
+                )
                 self.loop_depth += 1
                 for s in n.body:
                     self.stmt(s, False)
@@ -651,7 +920,9 @@ class WasmMinGen:
             self.w(f"if (ft_truthy({self.expr(n.cond)})) {{")
             self.indent += 1
             for s in n.then:
-                self.stmt(s, last and not n.other)
+                # then-branch keeps `last` even when an else exists (VM:
+                # taken-then tail value flows through both arms)
+                self.stmt(s, last)
             self.indent -= 1
             if n.other is not None:
                 self.w("} else {")
@@ -708,12 +979,8 @@ class WasmMinGen:
             # but MSVC-clang allows it. Prefer portable: use a small helper pattern.
             return self._list_lit(n)
         if isinstance(n, A.Index):
-            obj = self.expr(n.obj)
-            ix = self.expr(n.index)
-            t = self.fresh("ix")
-            # need statements; use a helper that is an expression via comma is hard.
-            # Use ft_list_get(ft_as_int path). Nested index is Index(Index(..)).
-            return f"ft_list_get(({obj}).v, ft_as_int({ix}))"
+            # VM index_get: list/str + int/bool key, negative wrap, else die
+            return f"ft_index({self.expr(n.obj)}, {self.expr(n.index)})"
         if isinstance(n, A.BinOp):
             op = n.op
             l, r = self.expr(n.left), self.expr(n.right)
@@ -764,8 +1031,6 @@ class WasmMinGen:
                 f"(ft_truthy({self.expr(n.cond)}) ? ({self.expr(n.then)}) "
                 f": ({self.expr(n.other)}))"
             )
-        if isinstance(n, A.Index):
-            return f"ft_list_get(({self.expr(n.obj)}).v, ft_as_int({self.expr(n.index)}))"
         raise WasmMinError(f"expr not in freestanding subset: {type(n).__name__}")
 
     def _str_lit(self, s: str) -> str:
@@ -829,6 +1094,8 @@ class WasmMinGen:
                 raise WasmMinError("O() one arg in subset")
             return f"(ft_show({self.expr(args[0])}), ft_vn())"
         if name == "Z":  # len (list or string)
+            if len(args) != 1:
+                raise WasmMinError("Z() one arg in subset")
             return f"ft_len({self.expr(args[0])})"
         if name in ("Sv", "str"):
             return f"ft_to_str({self.expr(args[0])})"
@@ -850,40 +1117,55 @@ class WasmMinGen:
             if len(args) != 2:
                 raise WasmMinError("C() two args in subset")
             return f"ft_cat({self.expr(args[0])}, {self.expr(args[1])})"
-        if name == "G":  # get
-            return f"ft_list_get(({self.expr(args[0])}).v, ft_as_int({self.expr(args[1])}))"
+        if name == "G":  # get (2-3 args, default when key missing/OOB)
+            if len(args) == 2:
+                return f"ft_get({self.expr(args[0])}, {self.expr(args[1])}, ft_vn())"
+            if len(args) == 3:
+                return (
+                    f"ft_get({self.expr(args[0])}, {self.expr(args[1])}, "
+                    f"{self.expr(args[2])})"
+                )
+            raise WasmMinError("G() two or three args in subset")
         if name == "P":  # push (mutates, returns list)
-            return (
-                f"ft_vl(ft_list_push(({self.expr(args[0])}).v, "
-                f"{self.expr(args[1])}))"
-            )
+            if len(args) != 2:
+                raise WasmMinError("P() two args in subset")
+            return f"ft_push({self.expr(args[0])}, {self.expr(args[1])})"
         if name == "Sm":  # sum
-            return self._sum_expr(args[0])
+            if len(args) != 1:
+                raise WasmMinError("Sm() one arg in subset")
+            return f"ft_sum_v({self.expr(args[0])})"
         if name == "Mn":
             return self._minmax_expr(args, is_min=True)
         if name == "Mx":
             return self._minmax_expr(args, is_min=False)
         if name == "Ab":
-            t = self.fresh("ab")
-            # avoid multi-eval: use nested ternary on a single call is hard in
-            # pure expr; fall back to runtime helper
+            if len(args) != 1:
+                raise WasmMinError("Ab() one arg in subset")
             return f"ft_abs({self.expr(args[0])})"
         if name == "Iv":
-            return f"ft_vi(ft_as_int({self.expr(args[0])}))"
+            if len(args) != 1:
+                raise WasmMinError("Iv() one arg in subset")
+            return f"ft_iv({self.expr(args[0])})"
         if name == "Srt":
-            return f"ft_srt(({self.expr(args[0])}).v)"
+            if len(args) != 1:
+                raise WasmMinError("Srt() one arg in subset")
+            return f"ft_srt({self.expr(args[0])})"
         if name == "Rv":
-            return f"ft_rv(({self.expr(args[0])}).v)"
+            if len(args) != 1:
+                raise WasmMinError("Rv() one arg in subset")
+            return f"ft_rv({self.expr(args[0])})"
         if name == "Sl":
             if len(args) == 3:
                 return (
-                    f"ft_sl(({self.expr(args[0])}).v, "
-                    f"ft_as_int({self.expr(args[1])}), ft_as_int({self.expr(args[2])}))"
+                    f"ft_sl({self.expr(args[0])}, {self.expr(args[1])}, "
+                    f"{self.expr(args[2])})"
                 )
-            return (
-                f"ft_sl(({self.expr(args[0])}).v, "
-                f"ft_as_int({self.expr(args[1])}), ft_list_len(({self.expr(args[0])}).v))"
-            )
+            if len(args) == 2:
+                # VM default b = None (to the end)
+                return (
+                    f"ft_sl({self.expr(args[0])}, {self.expr(args[1])}, ft_vn())"
+                )
+            raise WasmMinError("Sl() two or three args in subset")
         if name == "Lo":  # list-of-one / list
             if len(args) == 1:
                 return f"ft_lit1({self.expr(args[0])})"
@@ -897,19 +1179,26 @@ class WasmMinGen:
             return f"f_{name}({fa})"
         raise WasmMinError(f"unknown function {name}")
 
-    def _sum_expr(self, arg: A.Node) -> str:
-        # Sm(list) — use a runtime helper
-        return f"ft_sum(({self.expr(arg)}).v)"
-
     def _minmax_expr(self, args: List[A.Node], is_min: bool) -> str:
-        fn = "ft_min" if is_min else "ft_max"
+        msg = "min: empty sequence" if is_min else "max: empty sequence"
+        if not args:
+            # emitter-level guard: VM rejects via arity before running
+            return f'(ft_die("{msg}"), ft_vn())'
         if len(args) == 1:
-            return f"{fn}_list(({self.expr(args[0])}).v)"
-        # Mn(3,1,2) variadic scalars
-        cur = self.expr(args[0])
+            fn = "ft_min1" if is_min else "ft_max1"
+            return f"{fn}({self.expr(args[0])})"
+        # variadic: fold with single-eval $ temps + cmp3 (str/list/num ok);
+        # keep the FIRST operand on ties (Python min/max scan order)
+        out = self.expr(args[0])
         for a in args[1:]:
-            cur = f"ft_vi((ft_as_int({cur}) {'<' if is_min else '>'} ft_as_int({self.expr(a)})) ? ft_as_int({cur}) : ft_as_int({self.expr(a)}))"
-        return cur
+            t1, t2 = self.fresh("ft$mm"), self.fresh("ft$mm")
+            nx = self.expr(a)
+            keep_t1 = "<=" if is_min else ">="
+            out = (
+                f"({{ V {t1} = ({out}); V {t2} = ({nx}); "
+                f"ft_cmp3({t1}, {t2}) {keep_t1} 0 ? {t1} : {t2}; }})"
+            )
+        return out
 
 
 def emit_freestanding_c(src: str) -> str:

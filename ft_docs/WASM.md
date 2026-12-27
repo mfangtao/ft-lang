@@ -41,21 +41,30 @@ node ft_examples/run_wasm.js p.wasm
 
 | 能力 | freestanding (`wasm_min`) | full C (`buildw`/wasi-sdk) | 说明 |
 |---|---|---|---|
-| int 算术 / 比较 / 逻辑 | ✅ | ✅ | 地板除 `%` 与 VM 对齐 |
-| `if` / `while` / `break` / `return` | ✅ | ✅ | |
-| `for x in Rg(n)` / `Rg(a,b)` | ✅ | ✅ | 展开成 C `for` |
-| `for x in list` | ✅ | ✅ | 堆上迭代 |
+| int 算术 / 比较 / 逻辑 | ✅ | ✅ | 地板除 `%` 与 VM 对齐；算术仅收 int（`1+true`/`2*"3"`/`1/0` 与 VM 同报错），比较走 `ft_cmp3`（num/bool、str 字典序、list 递归 eq-first，其余报错） |
+| `if` / `while` / `break` / `return` | ✅ | ✅ | 尾赋值返回 null、`T …{…}:…` 两臂尾值与 VM 一致 |
+| `for x in Rg(n)` / `Rg(a,b)` / `0..n` | ✅ | ✅ | 展开成 C `for`；界走 `Iv` 强转（`Rg("2","5")` 可用），循环变量赋回提升的 V（循环后保留末值） |
+| `for x in list` / `for x in str` | ✅ | ✅ | 堆上迭代；str 逐字符，其它类型报 `not iterable` |
 | 列表字面量 / 嵌套列表 | ✅（≤8 元素/字面量） | ✅ | 之后 `P` 扩容 |
-| `P/Z/G/Sm/Mn/Mx/Ab/Iv` | ✅ | ✅ | |
-| `Srt/Rv/Sl` | ✅ | ✅ | 整数排序（插入排序） |
-| `O(...)` 打印 int / list / str | ✅ | ✅ | 格式与 VM 一致 |
+| 索引 `xs[i]` / `xs[i]=v`（含负下标） | ✅ | ✅ | 与 VM `index get/set` 同规则：仅 list/str + int/bool 键，负下标回绕，越界/坏键/串赋值报错 |
+| `G(o,k[,dflt])` | ✅ | ✅ | 非 list、键不可 `int()`、越界 → 默认值（键串只走十进制，无 0x） |
+| `P/Z/Sm/Mn/Mx/Ab/Iv` | ✅ | ✅ | 类型检查与 VM 一致：`Z` 仅 str/list、`Sm` 仅 int/bool 元素、`Mn/Mx` 空表报错、`Iv` 支持 0x/下划线/科学计数截断 |
+| `Srt/Rv/Sl` | ✅ | ✅ | `Srt` 走 `ft_cmp3`（str→字符表、混型报错、稳定）；`Rv` 收 list/str；`Sl` 为 Python 切片（负下标回绕、`null` 到尾） |
+| `O(...)` 打印 int / list / str | ✅ | ✅ | 格式与 VM 一致；`main` 返回值不打印（与 `ft run` 一致，输出一律走 `O`） |
 | 短 ASCII 字符串字面量 | ✅ | ✅ | 非 ASCII 字面量拒绝（见下） |
-| `Sv` / `to_str` · `C`/`+` 字符串拼接 | ✅ | ✅ | `to_str` 两侧；`Z`/`==` 支持 str |
-| float / map / record | ❌ | ✅（完整 C runtime） | freestanding 刻意排除 |
+| `Sv` / `to_str` · `C`/`+` 字符串拼接 | ✅ | ✅ | `to_str` 两侧；`Z`/`==` 支持 str；`C` 非可迭代参数报错 |
+| float / map / record | ❌ | ✅（完整 C runtime） | freestanding 刻意排除（编译期 `WasmMinError`） |
 | 字符串内置 `Sp`/`J` · UTF-8 长度 | ❌ | ✅ | 码点 vs 字节对齐另立阶段 |
 | lambda / `Mp`/`Flt` | ❌ | ✅ | 需闭包 |
-| import 多文件 | ❌ | ✅ | |
+| import 多文件 | ❌ | ✅ | 顶层 `I`/`R` 声明直接 `WasmMinError` |
 | WASI fd/文件 | ❌ | 需 wasi-sdk | |
+
+### 语义对拍与错误模型（freestanding）
+
+- **对拍门禁**：`ft_tests/test_wasm_parity.py` 三组——CLEAN（4 组程序 stdout 与 VM **逐字节**相等：索引/`G`/切片、比较/排序/`Mn`/`Rv`、`Iv`/`C`/`Sm`/`Z`、控制流/尾值/`Rg` for）、ERROR（27 个错误程序：VM 抛 `FTError`、wasm **trap**，单模块 `f_e{i}` 批量跑 `run_wasm_cases.js`）、SUBSET（11 个子集外构造必须 `WasmMinError`：float/import/record/map/lambda/`in`/多赋值/`Y`/`Ok`/`SrtK`/`Rg` 表达式）。
+- **错误模型**：运行时错误经 `ft_die(msg)` 打印消息后 `__builtin_trap()` → node 以非零码退出（**kind 对拍**：与 VM `FTError` 同为「失败」；消息文本与 VM 不同，与 C 后端同一策略）。trap 不毒化实例，后续导出函数仍可调用。
+- **子集外 = 编译期拒绝**（`WasmMinError`，不产出 `.wasm`）：浮点字面量、map/记录字面量、lambda、import/顶层 `R` 声明、`in` 操作符、多赋值、`Y`/`Ok`/`SrtK`/`H`/`Cn` 等未接线内建、`Rg` 作表达式（`for … in Rg(…)` 语法糖除外）、非 ASCII 字符串字面量、>8 元素列表字面量。
+- **已知 i32 上限**：freestanding `V.v` 为 i32——`2147483647+1` 回绕、超出 i32 的 `Iv` 转换报错（VM 任意精度 / C 后端 int64）。int64 化为独立重构项，对拍语料刻意避开溢出用例。
 
 ### Cookbook 程序 × wasm（Node `WebAssembly.instantiate`）
 
