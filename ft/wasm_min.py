@@ -84,14 +84,16 @@ static V ft_vs(int p) { V r; r.t = T_STR; r.v = p; return r; }
 
 /* runtime error: print message then trap (node runner exits non-zero,
    parity with VM FTError kind — message text differs, same policy as
-   the C backend) */
+   the C backend).  Macro pulls the length from sizeof so no libc strlen
+   is ever needed: ubuntu clang rewrites `while (msg[n]) n++)` into a
+   strlen import → LinkError (VS LLVM constant-folds it, hence the
+   platform split).  Every ft_die call site passes a string literal. */
 __attribute__((noreturn))
-static void ft_die(const char* msg) {
-  int n = 0;
-  while (msg[n]) n++;
+static void ft_die_n(const char* msg, int n) {
   ft_print_str(msg, n);
   __builtin_trap();
 }
+#define ft_die(msg) ft_die_n(msg, (int)sizeof(msg) - 1)
 
 static int ft_alloc(int n) {
   int p = ft_hp;
