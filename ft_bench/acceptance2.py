@@ -247,7 +247,9 @@ def run_row(label: str, item) -> tuple[bool, str]:
     out = r.stdout or ""
     err = r.stderr or ""
     if r.returncode != expect_code:
-        return False, (err or out)[:300]
+        # keep a generous slice: CI annotations are the only place the full
+        # traceback of a subprocess row ever surfaces
+        return False, (err or out)[:4000]
     if expect:
         missing = [e for e in expect if e not in out]
         if missing:
