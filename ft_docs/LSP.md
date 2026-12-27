@@ -50,10 +50,24 @@ python -m ft lsp --stdio    # 等价，便于编辑器配置显式声明
 ## VS Code
 
 语法高亮与语言配置（`//`/`#` 注释、括号配对、`.ft` 关联）随仓库
-[`editors/vscode/`](../editors/vscode/) 扩展提供，先装它再配 LSP 客户端。
+[`editors/vscode/`](../editors/vscode/) 扩展提供；**该扩展内置零依赖
+LSP 客户端**（`extension.js` + `lspc.js`，无 npm 依赖）——装好扩展即
+自动启动 `ft lsp`，诊断 / 补全 / 跳转 / 悬停 / 改名 / 签名提示 / 大纲 /
+lint 快速修复 / 格式化 / 工作区符号搜索开箱即用，无需再配客户端。
 
-1. 安装 [vscode-languageserver](https://code.visualstudio.com/api/language-extensions/language-server-extension-guide) 客户端扩展，或使用通用 LSP 客户端扩展（如 *vscode-lsp-client* / 任何能起 stdio server 的扩展）。
-2. 最小 `package.json` 启动配置示例：
+server 启动命令解析（`ft.serverCommand` 设置为空时自动探测）：
+
+1. 工作区根含 `ft/__init__.py`（仓库检出）→ `python -m ft lsp --stdio`，cwd = 工作区根；
+2. 否则 → PATH 上的 `ft lsp --stdio`（scoop/brew/zipapp shim），spawn 失败（ENOENT）时回退 `python -m ft lsp --stdio`。
+
+设置项：`ft.serverCommand`（精确命令数组，覆盖自动探测）、
+`ft.pythonPath`（`python -m ft` 用的解释器，默认 `python`）。
+启动日志在 Output 面板 **FT** 通道。
+
+### 高级：手动接入其它客户端
+
+不使用内置客户端、或接入其它编辑器时，任何能起 stdio server 的 LSP
+客户端均可，最小 `package.json` 启动配置示例：
 
 ```jsonc
 {
@@ -131,7 +145,8 @@ vim.api.nvim_create_autocmd("FileType", {
 无需编辑器：
 
 ```bash
-python -m pytest ft_tests/test_lsp.py -q
+python -m pytest ft_tests/test_lsp.py -q            # server 协议
+python -m pytest ft_tests/test_vscode_lsp_client.py -q  # VS Code 客户端（含 node 环回真 server）
 ```
 
 `ft.lsp.LSPHandler.handle(msg)` 直接接收 JSON-RPC 消息对象并返回待发送消息列表，

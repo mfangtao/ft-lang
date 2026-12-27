@@ -100,6 +100,7 @@ for _mod in (
     "ft_tests.test_pipeline_n",
     "ft_tests.test_perf_gate",
     "ft_tests.test_vscode_ext",
+    "ft_tests.test_vscode_lsp_client",
     "ft_tests.test_nvim_ext",
     "ft_tests.test_syntax_hl",
     "ft_tests.test_rename",

@@ -1,20 +1,26 @@
 {
   "name": "ft-lang",
   "displayName": "FT Language",
-  "description": "Syntax highlighting and language configuration for the FT programming language (.ft)",
+  "description": "Syntax highlighting, language configuration and built-in language server (diagnostics, completion, go-to-definition) for the FT programming language (.ft)",
   "version": "0.1.0",
   "publisher": "ft-lang",
   "license": "MIT",
+  "main": "./extension.js",
   "engines": {
     "vscode": "^1.60.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Linters"
   ],
   "keywords": [
     "ft",
     "ft-lang",
-    "syntax"
+    "syntax",
+    "lsp"
+  ],
+  "activationEvents": [
+    "onLanguage:ft"
   ],
   "contributes": {
     "languages": [
@@ -36,6 +42,24 @@
         "scopeName": "source.ft",
         "path": "./syntaxes/ft.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "FT",
+      "properties": {
+        "ft.serverCommand": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Exact command used to start the FT language server (e.g. `[\"python\", \"-m\", \"ft\", \"lsp\", \"--stdio\"]`). Leave empty to auto-detect: a workspace containing the `ft/` package runs `python -m ft lsp`, otherwise the `ft` shim on PATH (falling back to `python -m ft`). See `ft_docs/LSP.md`."
+        },
+        "ft.pythonPath": {
+          "type": "string",
+          "default": "python",
+          "markdownDescription": "Python interpreter used for the `python -m ft lsp` auto-detect/fallback command."
+        }
+      }
+    }
   }
 }
