@@ -135,6 +135,7 @@ prompt.md ──generate──▶ 首稿 .ft ──lint --fix──▶ 评分 �
 - **真实 CLI 示例（五形态）**：[ft_examples/cli/](ft_examples/cli/)（todo · inv · notes · logs · wc）· Cookbook 配方 [ft_docs/cookbook/](ft_docs/cookbook/)
 - 公开路线图（已完成 vs 下一步）：[docs/ROADMAP.md](docs/ROADMAP.md)
 - 把 [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) 交给 LLM 即可生成正确的 FT
+- **其它 AI / Agent 接入一页说明**（中英）：[docs/AI_ONBOARDING.md](docs/AI_ONBOARDING.md)（`ft docs --card` → 生成 → check/fmt/run → 可选 gen_pipeline）
 - **官方生成协议**（generate→grade→repair）：[docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · 入口 [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
 - 第三方模型生成评测（GPT/Claude/… 一键打分）：[ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - 工具链 [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · 规范 [ft_docs/SPEC.md](ft_docs/SPEC.md) · 破坏性变更政策 [ft_docs/BREAKING.md](ft_docs/BREAKING.md) · 发布流程 [ft_docs/RELEASE_RUNBOOK.md](ft_docs/RELEASE_RUNBOOK.md)

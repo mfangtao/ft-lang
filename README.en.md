@@ -144,6 +144,7 @@ prompt.md ──generate──▶ first .ft ──lint --fix──▶ grade ─�
 - **Real CLI examples (five shapes)**: [ft_examples/cli/](ft_examples/cli/) (todo · inv · notes · logs · wc) · cookbook recipes [ft_docs/cookbook/](ft_docs/cookbook/)
 - Public roadmap (done vs next): [docs/ROADMAP.md](docs/ROADMAP.md)
 - Give [ft_docs/AGENT_CARD.md](ft_docs/AGENT_CARD.md) to an LLM to generate FT
+- **One-page onboarding for other AIs / agents** (EN/中文): [docs/AI_ONBOARDING.md](docs/AI_ONBOARDING.md) (`ft docs --card` → generate → check/fmt/run → optional gen_pipeline)
 - **Official generation protocol** (generate→grade→repair): [docs/GEN_PIPELINE.md](docs/GEN_PIPELINE.md) · entry [scripts/gen_pipeline.py](scripts/gen_pipeline.py)
 - Score a third-party model on FT generation (GPT/Claude/…): [ft_bench/multimodel/RUNBOOK.md](ft_bench/multimodel/RUNBOOK.md)
 - Full toolchain: [ft_docs/TOOLCHAIN.md](ft_docs/TOOLCHAIN.md) · spec: [ft_docs/SPEC.md](ft_docs/SPEC.md) · breaking-change policy: [ft_docs/BREAKING.md](ft_docs/BREAKING.md) · release runbook: [ft_docs/RELEASE_RUNBOOK.md](ft_docs/RELEASE_RUNBOOK.md)

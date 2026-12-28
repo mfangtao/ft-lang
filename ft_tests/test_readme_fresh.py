@@ -70,6 +70,23 @@ def test_legacy_docs_spec_points_to_ft_spec() -> None:
     assert (ROOT / "ft_docs" / "SPEC.md").is_file()
 
 
+def test_readme_links_ai_onboarding() -> None:
+    for name in ("README.md", "README.en.md"):
+        text = _read(name)
+        assert "docs/AI_ONBOARDING.md" in text, f"{name}: missing AI_ONBOARDING link"
+    card = _read("docs/AI_ONBOARDING.md")
+    for needle in (
+        "AGENT_CARD",
+        "ft docs --card",
+        "check",
+        "gen_pipeline",
+        "first",
+        "中文",
+    ):
+        assert needle in card, f"AI_ONBOARDING missing {needle!r}"
+    assert (ROOT / "ft_docs" / "AGENT_CARD.md").is_file()
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0
